@@ -1,12 +1,15 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1795647747.26497,
+    "completed_head": "c398121bffedf678f19e0ad4c5a669c15f08c584",
+    "completed_tree": "163b4c382ec03ff7e829a25e9f1be9585e5fb219",
     "continuations": [],
     "last_phase": "phase 4",
     "lease_until": 1795654945.62269,
     "owner": "kiro:1",
     "started_by": "kiro:1",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-KQUANT-SCALES",
     "updated_at": 1795647745.62269,
     "workspaces": [
@@ -17,37 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "pre-existing untracked Reforge state",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/stage-run-1-1-283eff350137.md",
-          ".aikit/reforge.reviews/stage-run-1-10-44ddbfb1085a.md",
-          ".aikit/reforge.reviews/stage-run-1-2-5d6f02fcf6d8.md",
-          ".aikit/reforge.reviews/stage-run-1-3-3a2e4e35f471.md",
-          ".aikit/reforge.reviews/stage-run-1-4-eac2dc0d117a.md",
-          ".aikit/reforge.reviews/stage-run-1-5-0743d988586a.md",
-          ".aikit/reforge.reviews/stage-run-1-6-5e5fcae509b1.md",
-          ".aikit/reforge.reviews/stage-run-1-7-85be90ebdef3.md",
-          ".aikit/reforge.reviews/stage-run-1-8-c7c26acbaf8c.md",
-          ".aikit/reforge.reviews/stage-run-1-9-143ff8992588.md"
-        ],
-        "roots": [
-          "."
-        ]
-      },
-      "description": "Task 'TGE-LARGE-FFN-BAND' completed successfully.",
-      "head": "6496272d7fc81130d75a9115f40854d2a6c95aa7",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-LARGE-FFN-BAND",
-      "timestamp": 1795585046.79525,
-      "timestamp_str": "2026-11-25 08:37:26"
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[1/3] Baseline and prototype paired-row K-quant prefill; [2/4] bitwise differential and shape benchmark; [3/4] wire Q4_K_M prefill; [4/4] two-model A/B, docs/ADR/gates",
@@ -420,6 +392,23 @@
           "path": "projects/aegean-tge"
         }
       ]
+    },
+    {
+      "agent": "kiro:1",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-KQUANT-SCALES' completed successfully.",
+      "head": "c398121bffedf678f19e0ad4c5a669c15f08c584",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-KQUANT-SCALES",
+      "timestamp": 1795647747.26497,
+      "timestamp_str": "2026-11-26 02:02:27"
     }
   ],
   "version": 1
