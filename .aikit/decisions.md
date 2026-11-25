@@ -121,3 +121,10 @@ contract, a dependency, a data format or the architecture; IDs are consecutive a
 - **Context**: K-quant decode ran at 41-56% of the bandwidth ceiling; the Q6_K dot did 8-value 128-bit unpacking and recomputed scale factors, and the Q4_K dot did 14 shuffles per 64 values
 - **Decision**: Q6_K unpacks 32 values per 256-bit op with factors hoisted per 128 values; Q4_K widens bytes once with vpmovzxbd for both nibbles; per-accumulator FMA order, lane map and dequant rounding stay identical
 - **Consequences**: Bit-identical to dequantise-then-dot (memcmp tests); 1.5B Q4_K_M +5.9% and 3B +3.6% decode, 0.5B flat; fmsub dequant was rejected as no gain
+
+### ADR-017: Add fused single-row decode dots for Q5_0, Q5_1 and Q5_K
+- **Date**: 2026-11-26
+- **Status**: Accepted
+- **Context**: These formats decoded through dequantise-to-scratch then dot_f32, writing and re-reading every weight as float; 0.5B Q4_K_M is mostly Q5_0 and Q5_K_M models are mostly Q5_1
+- **Decision**: gemv_q5_fused_avx2 expands the 5-bit values in registers and FMAs each 8-value slice into the dot_f32 accumulator for its lane, with the stored path's dequant arithmetic; routed from Qwen2::matvec behind the existing FMA gate, with batch fallback for tokens > 1 or partial blocks
+- **Consequences**: Bit-identical to dequantise-then-dot (memcmp test over three kinds); decode +16-23% on Q5-heavy models, unchanged elsewhere

@@ -573,6 +573,177 @@ void dequantize_q5_k_avx2(const std::uint8_t* source, float* destination,
   }
 }
 
+namespace {
+
+/// Eight consecutive int8 values of a 32-value vector, widened to float.
+/// Slice `s` holds elements 8s..8s+7, which `dot_f32` would have accumulated
+/// in accumulator `s` of each 32-element stride.
+inline __m256 widen_slice(const __m256i values, int slice) {
+  const __m128i half = slice < 2 ? _mm256_castsi256_si128(values)
+                                 : _mm256_extracti128_si256(values, 1);
+  const __m128i eight = (slice & 1) != 0 ? _mm_srli_si128(half, 8) : half;
+  return _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(eight));
+}
+
+/// 0x10 in every byte whose bit of `bits` is set, byte k testing bit k.
+inline __m256i spread_bits_to_0x10(std::uint32_t bits) {
+  const __m256i selected = _mm256_shuffle_epi8(
+      _mm256_set1_epi32(static_cast<int>(bits)),
+      _mm256_setr_epi64x(0x0000000000000000LL, 0x0101010101010101LL,
+                         0x0202020202020202LL, 0x0303030303030303LL));
+  const __m256i mask = _mm256_set1_epi64x(
+      static_cast<long long>(0x8040201008040201ULL));
+  const __m256i present =
+      _mm256_cmpeq_epi8(_mm256_and_si256(selected, mask), mask);
+  return _mm256_and_si256(present, _mm256_set1_epi8(0x10));
+}
+
+/// The 32 weights of one Q5_0/Q5_1 block as 5-bit values 0..31: elements
+/// 0..15 are the low nibbles of the 16 quant bytes, 16..31 the high nibbles,
+/// each with its own bit of `high_bits` as bit 4 (the layout of
+/// `dequantize_group_q5_0`).
+inline __m256i legacy_q5_values(const std::uint8_t* quants,
+                                std::uint32_t high_bits) {
+  const __m128i bytes =
+      _mm_loadu_si128(reinterpret_cast<const __m128i*>(quants));
+  const __m256i both = _mm256_set_m128i(_mm_srli_epi16(bytes, 4), bytes);
+  return _mm256_or_si256(_mm256_and_si256(both, _mm256_set1_epi8(0x0F)),
+                         spread_bits_to_0x10(high_bits));
+}
+
+}  // namespace
+
+/// Fused Q5_0 single-row dot: `(q - 16) * d` per weight, multiply only, each
+/// 8-value slice FMA'd into the accumulator `dot_f32` uses for that lane.
+float dot_q5_0_row_avx2(const std::uint8_t* source, const float* input,
+                        int cols) {
+  constexpr int kLegacyElements = 32;
+  const int blocks = cols / kLegacyElements;
+  __m256 accumulators[4] = {_mm256_setzero_ps(), _mm256_setzero_ps(),
+                            _mm256_setzero_ps(), _mm256_setzero_ps()};
+  for (int block = 0; block < blocks; ++block) {
+    const std::uint8_t* entry = source + block * kQ5_0BlockBytes;
+    std::uint16_t scale_bits = 0;
+    std::uint32_t high_bits = 0;
+    std::memcpy(&scale_bits, entry, sizeof(scale_bits));
+    std::memcpy(&high_bits, entry + 2, sizeof(high_bits));
+    const __m256 scale = _mm256_set1_ps(half_to_float(scale_bits));
+    const __m256i values = _mm256_sub_epi8(
+        legacy_q5_values(entry + 6, high_bits), _mm256_set1_epi8(16));
+    const float* in = input + block * kLegacyElements;
+    for (int slice = 0; slice < 4; ++slice) {
+      accumulators[slice] = _mm256_fmadd_ps(
+          _mm256_mul_ps(scale, widen_slice(values, slice)),
+          _mm256_loadu_ps(in + slice * 8), accumulators[slice]);
+    }
+  }
+  return reduce_accumulators(accumulators);
+}
+
+/// Fused Q5_1 single-row dot: `d * q + m` per weight, multiply then add (no
+/// FMA), matching `dequantize_group_q5_1`.
+float dot_q5_1_row_avx2(const std::uint8_t* source, const float* input,
+                        int cols) {
+  constexpr int kLegacyElements = 32;
+  constexpr std::size_t kQ5_1BlockBytes = 24;
+  const int blocks = cols / kLegacyElements;
+  __m256 accumulators[4] = {_mm256_setzero_ps(), _mm256_setzero_ps(),
+                            _mm256_setzero_ps(), _mm256_setzero_ps()};
+  for (int block = 0; block < blocks; ++block) {
+    const std::uint8_t* entry = source + block * kQ5_1BlockBytes;
+    std::uint16_t scale_bits = 0;
+    std::uint16_t minimum_bits = 0;
+    std::uint32_t high_bits = 0;
+    std::memcpy(&scale_bits, entry, sizeof(scale_bits));
+    std::memcpy(&minimum_bits, entry + 2, sizeof(minimum_bits));
+    std::memcpy(&high_bits, entry + 4, sizeof(high_bits));
+    const __m256 scale = _mm256_set1_ps(half_to_float(scale_bits));
+    const __m256 minimum = _mm256_set1_ps(half_to_float(minimum_bits));
+    const __m256i values = legacy_q5_values(entry + 8, high_bits);
+    const float* in = input + block * kLegacyElements;
+    for (int slice = 0; slice < 4; ++slice) {
+      accumulators[slice] = _mm256_fmadd_ps(
+          _mm256_add_ps(_mm256_mul_ps(scale, widen_slice(values, slice)),
+                        minimum),
+          _mm256_loadu_ps(in + slice * 8), accumulators[slice]);
+    }
+  }
+  return reduce_accumulators(accumulators);
+}
+
+/// Fused Q5_K single-row dot: the chunk/scale/bit structure of
+/// `dequantize_q5_k_avx2` with multiply-then-subtract dequant, each 8-value
+/// slice FMA'd into its `dot_f32` accumulator (low-nibble group, then
+/// high-nibble group, per 64-weight chunk).
+float dot_q5k_row_avx2(const std::uint8_t* source, const float* input,
+                       int cols) {
+  const int blocks = cols / kKBlockElements;
+  __m256 accumulators[4] = {_mm256_setzero_ps(), _mm256_setzero_ps(),
+                            _mm256_setzero_ps(), _mm256_setzero_ps()};
+  const __m256i nibble = _mm256_set1_epi8(0x0F);
+  for (int block = 0; block < blocks; ++block) {
+    const std::uint8_t* entry = source + block * kQ5_KBlockBytes;
+    std::uint16_t scale_bits = 0;
+    std::uint16_t minimum_bits = 0;
+    std::memcpy(&scale_bits, entry, sizeof(scale_bits));
+    std::memcpy(&minimum_bits, entry + 2, sizeof(minimum_bits));
+    const float d = half_to_float(scale_bits);
+    const float dmin = half_to_float(minimum_bits);
+    const std::uint8_t* scales = entry + 4;
+    const __m256i high = _mm256_loadu_si256(
+        reinterpret_cast<const __m256i*>(entry + 16));
+    const std::uint8_t* low = entry + 48;
+    const float* in = input + block * kKBlockElements;
+
+    int scale_index = 0;
+    int bit = 0;
+    for (int chunk = 0; chunk < kKBlockElements; chunk += 64) {
+      std::uint8_t sc = 0;
+      std::uint8_t m = 0;
+      unpack_scale_min(scale_index + 0, scales, sc, m);
+      const __m256 factor_low = _mm256_set1_ps(d * sc);
+      const __m256 base_low = _mm256_set1_ps(dmin * m);
+      unpack_scale_min(scale_index + 1, scales, sc, m);
+      const __m256 factor_high = _mm256_set1_ps(d * sc);
+      const __m256 base_high = _mm256_set1_ps(dmin * m);
+
+      const __m256i bytes =
+          _mm256_loadu_si256(reinterpret_cast<const __m256i*>(low));
+      const __m256i bit_low = _mm256_set1_epi8(static_cast<char>(1 << bit));
+      const __m256i bit_high =
+          _mm256_set1_epi8(static_cast<char>(1 << (bit + 1)));
+      const __m256i top_low = _mm256_and_si256(
+          _mm256_cmpeq_epi8(_mm256_and_si256(high, bit_low), bit_low),
+          _mm256_set1_epi8(0x10));
+      const __m256i top_high = _mm256_and_si256(
+          _mm256_cmpeq_epi8(_mm256_and_si256(high, bit_high), bit_high),
+          _mm256_set1_epi8(0x10));
+      const __m256i low_values =
+          _mm256_or_si256(_mm256_and_si256(bytes, nibble), top_low);
+      const __m256i high_values = _mm256_or_si256(
+          _mm256_and_si256(_mm256_srli_epi16(bytes, 4), nibble), top_high);
+
+      for (int slice = 0; slice < 4; ++slice) {
+        accumulators[slice] = _mm256_fmadd_ps(
+            _mm256_sub_ps(
+                _mm256_mul_ps(widen_slice(low_values, slice), factor_low),
+                base_low),
+            _mm256_loadu_ps(in + chunk + slice * 8), accumulators[slice]);
+        accumulators[slice] = _mm256_fmadd_ps(
+            _mm256_sub_ps(
+                _mm256_mul_ps(widen_slice(high_values, slice), factor_high),
+                base_high),
+            _mm256_loadu_ps(in + chunk + 32 + slice * 8),
+            accumulators[slice]);
+      }
+      low += 32;
+      scale_index += 2;
+      bit += 2;
+    }
+  }
+  return reduce_accumulators(accumulators);
+}
+
 void dequantize_row_avx2(QuantKind kind, const std::uint8_t* source,
                          float* destination, int cols) {
   const bool k_quant = kind == QuantKind::Q4_K || kind == QuantKind::Q6_K ||

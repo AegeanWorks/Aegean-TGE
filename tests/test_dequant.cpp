@@ -615,6 +615,58 @@ TGE_TEST(dequant_q6k_fused_row_matches_batch) {
   }
 }
 
+TGE_TEST(dequant_q5_fused_row_matches_batch) {
+  // Q5_0, Q5_1 and Q5_K fused decode dots must equal dequantise-then-dot bit
+  // for bit, over several row counts so more than one band runs.
+  struct Case {
+    tge::cpu::QuantKind kind;
+    int block_elements;
+  };
+  const Case cases[] = {{tge::cpu::QuantKind::Q5_0, 32},
+                        {tge::cpu::QuantKind::Q5_1, 32},
+                        {tge::cpu::QuantKind::Q5_K, kBlockElements}};
+  for (const Case& entry : cases) {
+    for (const int cols : {entry.block_elements * 3, 1536}) {
+      for (const int rows : {1, 7}) {
+        const int blocks = rows * cols / entry.block_elements;
+        const std::uint32_t seed = 0x5F5F0000u + static_cast<std::uint32_t>(cols);
+        const std::vector<std::uint8_t> matrix =
+            entry.kind == tge::cpu::QuantKind::Q5_0
+                ? make_q5_0_matrix(blocks, seed)
+                : entry.kind == tge::cpu::QuantKind::Q5_1
+                      ? make_q5_1_matrix(blocks, seed)
+                      : make_q5_k_matrix(blocks, seed);
+        std::vector<float> input(static_cast<std::size_t>(cols));
+        std::uint32_t state = 0x7E57ED01u + static_cast<std::uint32_t>(rows);
+        for (float& value : input) {
+          state = state * 1664525u + 1013904223u;
+          value = (static_cast<float>((state >> 8) & 0xFFFFu) / 32768.0F) - 1.0F;
+        }
+        std::vector<float> reference(static_cast<std::size_t>(rows), 0.0F);
+        std::vector<float> fused(static_cast<std::size_t>(rows), 0.0F);
+
+        tge::cpu::DequantBatchArgs args;
+        args.data = matrix.data();
+        args.kind = entry.kind;
+        args.rows = rows;
+        args.cols = cols;
+        args.input = input.data();
+        args.tokens = 1;
+        tge::core::ThreadPool pool(3, false);
+        const tge::cpu::GemvConfig config{3, &pool};
+
+        args.out = reference.data();
+        tge::cpu::gemv_dequant_batch_avx2(args, config);
+        args.out = fused.data();
+        tge::cpu::gemv_q5_fused_avx2(args, config);
+
+        TGE_CHECK(std::memcmp(reference.data(), fused.data(),
+                              reference.size() * sizeof(float)) == 0);
+      }
+    }
+  }
+}
+
 TGE_TEST(q4k_avx2_nibble_halves_are_distinct) {
   // A row where every low nibble is 0 and every high nibble is 15. If the two
   // halves were taken from the wrong byte range, or swapped, the block would

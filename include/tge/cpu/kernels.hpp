@@ -212,6 +212,17 @@ float dot_q6k_row_avx2(const std::uint8_t* source, const float* input,
                        int cols);
 void gemv_q6k_fused_avx2(const DequantBatchArgs& args,
                          const GemvConfig& config);
+/// Same contract for Q5_0, Q5_1 and Q5_K weights. `gemv_q5_fused_avx2` picks
+/// the row dot from `args.kind` and falls back to the batch kernel for any
+/// other kind or tokens > 1.
+float dot_q5_0_row_avx2(const std::uint8_t* source, const float* input,
+                        int cols);
+float dot_q5_1_row_avx2(const std::uint8_t* source, const float* input,
+                        int cols);
+float dot_q5k_row_avx2(const std::uint8_t* source, const float* input,
+                       int cols);
+void gemv_q5_fused_avx2(const DequantBatchArgs& args,
+                        const GemvConfig& config);
 
 void gemv_dequant_batch_scalar(const DequantBatchArgs& args,
                                const GemvConfig& config);

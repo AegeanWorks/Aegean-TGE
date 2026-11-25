@@ -1043,6 +1043,12 @@ void Qwen2::matvec(const Matrix& weight, const float* input,
         phase_matvec_ns_ += clock_ns() - t0;
         return;
       }
+      if (kind == cpu::QuantKind::Q5_0 || kind == cpu::QuantKind::Q5_1 ||
+          kind == cpu::QuantKind::Q5_K) {
+        cpu::gemv_q5_fused_avx2(args, config);
+        phase_matvec_ns_ += clock_ns() - t0;
+        return;
+      }
     }
     kernels().gemv_dequant_batch(args, config);
     phase_matvec_ns_ += clock_ns() - t0;

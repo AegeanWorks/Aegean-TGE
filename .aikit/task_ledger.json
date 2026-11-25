@@ -3,12 +3,12 @@
     "active_phase": 4,
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1795650888.18882,
+    "lease_until": 1795651482.75671,
     "owner": "kiro:1",
     "started_by": "kiro:1",
     "status": "in_progress",
     "task_id": "TGE-KQUANT-DECODE",
-    "updated_at": 1795643688.18882,
+    "updated_at": 1795644282.75671,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -17,47 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/4] Baseline and tiled-kernel prototype; [2/4] bitwise differential and shape benchmark; [3/4] two-model prefill A/B; [4/4] ADR/README/log, gates and delivery",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Verified 4-12 percent prefill throughput gains on two Q8_0 model sizes",
-        "mitigation": "2x8 register/L1 tile; output and unsupported shapes keep shipped kernel; bitwise tests and interleaved A/B",
-        "risks": "contract: layer-sized Q8 batch dispatch; dependency: none; concurrency: same pool; state: none",
-        "why": "Paired-row prefill can reuse activation loads without changing per-token FMA order"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "498369219cbdc9e0642ce0f66ab9fd7723901138288e3405c859e7e4c7f5f528",
-      "status": "in_progress",
-      "task_id": "TGE-PREFILL-TILE",
-      "timestamp": 1795580304.8256133,
-      "timestamp_str": "2026-11-25 07:18:24",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[4/4] ADR-014, README and measurement log updated; final tiled prefill gains verified on two model sizes",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-PREFILL-TILE",
-      "timestamp": 1795580437.3704162,
-      "timestamp_str": "2026-11-25 07:20:37",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "checklists": "passed",
@@ -453,6 +412,41 @@
       "task_id": "TGE-KQUANT-DECODE",
       "timestamp": 1795643688.18882,
       "timestamp_str": "2026-11-26 00:54:48",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kiro:1",
+      "description": "[2/2] Fused single-row decode dots for Q5_0, Q5_1 and Q5_K (no fused path today; generic dequantise-to-scratch then dot), bit-identical",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-KQUANT-DECODE",
+      "timestamp": 1795643800.03031,
+      "timestamp_str": "2026-11-26 00:56:40",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kiro:1",
+      "checklists": "passed",
+      "description": "[milestone 2/2] Fused Q5_0/Q5_1/Q5_K decode dots; Q5-heavy models +16-23%, bitwise-tested, tests and gates pass",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-KQUANT-DECODE",
+      "timestamp": 1795644282.75671,
+      "timestamp_str": "2026-11-26 01:04:42",
       "workspaces": [
         {
           "name": "aegean-tge",

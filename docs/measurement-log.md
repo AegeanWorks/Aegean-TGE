@@ -7077,3 +7077,32 @@ identical in every pair. The machine carried unrelated load (CPU 50-99%), so
 | Qwen2.5-0.5B Q8_0 (untouched path) | 12 | 10 | 4 | 92.69 -> 91.75 t/s | -1.0% (noise floor) |
 Tests **192/192**, including `dequant_q4k_fused_row_matches_batch` and
 `dequant_q6k_fused_row_matches_batch` (memcmp against dequantise-then-dot).
+
+## 2026-11-26 - Fused Q5_0 / Q5_1 / Q5_K decode dots (KEPT, +16-23% on models with Q5 weights)
+Target: decode tokens/s with unchanged output. Q5_0, Q5_1 and Q5_K had no fused
+decode path: each row was dequantised into a per-thread scratch buffer and then
+dotted, so every weight was written and read back as float. Qwen2.5-0.5B Q4_K_M
+is mostly Q5_0 (q/k/v/o/gate/up), and Q5_K_M models are mostly Q5_1.
+Baseline (HEAD d3879ba, built in a separate worktree): Qwen2.5-0.5B Q4_K_M
+71.0 t/s, Q5_K_M 65.9 t/s, SmolLM2-135M Q4_K_M 189.3 t/s. Each new row dot
+expands the 5-bit values in registers (bit spread via vpshufb/vpcmpeqb), widens
+8 values per slice and FMAs into the accumulator `dot_f32` would use for that
+lane, with the stored path's dequant arithmetic (Q5_0 `d*(q-16)`, Q5_1
+`d*q+m` mul-then-add, Q5_K mul-then-subtract). Dispatch reuses the existing
+FMA-safe gate; anything but tokens == 1 or a whole block falls back.
+Interleaved A/B against HEAD, deterministic id prompts, alternating order, ids
+identical in every pair; machine under unrelated load, so pairs are the evidence:
+| model | threads | pairs | wins | median HEAD -> new | throughput |
+|---|---:|---:|---:|---|---:|
+| SmolLM2-135M Q4_K_M | 12 | 10 | 10 | 189.34 -> 232.96 t/s | **+23.0%** |
+| Qwen2.5-0.5B Q5_K_M | 12 | 12 | 12 | 65.86 -> 77.28 t/s | **+17.3%** |
+| Qwen2.5-0.5B Q4_K_M | 12 | 12 | 12 | 71.01 -> 82.58 t/s | **+16.3%** |
+| Qwen2.5-0.5B Q4_K_M | 1 | 6 | 6 | 15.34 -> 16.91 t/s | **+10.2%** |
+| Qwen2.5-1.5B Q4_K_M (no Q5) | 12 | 8 | 4 | 30.95 -> 30.70 t/s | -0.8% (noise) |
+| Llama-3.2-3B Q4_K_M (no Q5) | 12 | 6 | 2 | 14.92 -> 14.83 t/s | -0.6% (noise) |
+| Qwen2.5-0.5B Q8_0 (untouched) | 12 | 16 | 9 | 89.88 -> 89.87 t/s | 0.0% |
+| Qwen2.5-Coder-1.5B Q8_0 (untouched) | 12 | 8 | 5 | 32.45 -> 32.77 t/s | +1.0% |
+A first Q8_0 batch read -5.7% (5/8 wins) on unchanged code; the 16-pair rerun is
+flat, so it was load noise. Tests **193/193**: new
+`dequant_q5_fused_row_matches_batch` memcmps all three kinds against
+dequantise-then-dot over 1 and 7 rows and two widths each.
