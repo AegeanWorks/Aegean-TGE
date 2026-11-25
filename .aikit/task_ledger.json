@@ -1,17 +1,14 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795646482.83335,
-    "completed_head": "00ce3025a8fa4b2a9170530fee44035d46bb354b",
-    "completed_tree": "289382e0619623daff9ff513831d511ca0125892",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1795653681.30827,
+    "lease_until": 1795654945.62269,
     "owner": "kiro:1",
     "started_by": "kiro:1",
-    "status": "completed",
-    "task_id": "TGE-KQUANT-DECODE",
-    "updated_at": 1795646481.30827,
+    "status": "in_progress",
+    "task_id": "TGE-KQUANT-SCALES",
+    "updated_at": 1795647745.62269,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,41 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[3/3] Large-FFN factor 16 rejected: Coder flat, train flat at 512 and +2.2% at 2048; full revert, 191/191 tests",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-LARGE-FFN-BAND",
-      "timestamp": 1795584924.2172651,
-      "timestamp_str": "2026-11-25 08:35:24",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "checklists": "passed",
-      "description": "checklists: passed; reverted tree 4/4 gates and 191/191 tests; large-FFN rejection recorded",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-LARGE-FFN-BAND",
-      "timestamp": 1795584957.300891,
-      "timestamp_str": "2026-11-25 08:35:57",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "delivery": {
@@ -416,6 +378,48 @@
       "task_id": "chore-1795647077",
       "timestamp": 1795647077.64908,
       "timestamp_str": "2026-11-26 01:51:17"
+    },
+    {
+      "agent": "kiro:1",
+      "description": "[1/1] Vectorise per-block scale and minimum factors in fused Q4_K/Q5_K/Q6_K decode dots",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Higher K-quant decode t/s, identical tokens",
+        "mitigation": "Existing memcmp fused-row tests for Q4_K, Q5_K, Q6_K; interleaved quiet-machine A/B",
+        "risks": "contract: bit-identical to dequantise-then-dot; dependency: none; concurrency: none; state: none",
+        "why": "Scalar scale handling matched the vector body in cost; K-quant decode still compute-bound per core"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "29457aae7fc0ccdd6f08325b9e7a3e19eb23d1f32a33b0c5694a602d90bfa181",
+      "status": "in_progress",
+      "task_id": "TGE-KQUANT-SCALES",
+      "timestamp": 1795647733.06027,
+      "timestamp_str": "2026-11-26 02:02:13",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kiro:1",
+      "checklists": "passed",
+      "description": "[milestone 1/1] Vector scale/min factors in fused K-quant dots; 1.5B +9.3%, 3B +11.7%, tests and gates pass",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-KQUANT-SCALES",
+      "timestamp": 1795647745.62269,
+      "timestamp_str": "2026-11-26 02:02:25",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1

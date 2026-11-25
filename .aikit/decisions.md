@@ -142,3 +142,10 @@ contract, a dependency, a data format or the architecture; IDs are consecutive a
 - **Context**: Four bands per worker left the last band on a slow E-core as the tail of every Q8_0 decode matvec; the fused-dot kernels already needed a row-floored finer split
 - **Decision**: kernels.hpp exposes inline decode_band_rows(rows, threads, bands_per_worker) with a 16-row floor and 16-row multiples; Q8_0 single and group gemv use 8, fused K-quant/Q5 dots use 16; group task estimate and stack buffer sized to 8 per worker and 512 slots
 - **Consequences**: Partition only, results bit-identical; Q8_0 decode +2.3-3.1% on a quiet machine
+
+### ADR-020: Vector scale and minimum factors for fused Q4_K, Q5_K and Q6_K decode dots
+- **Date**: 2026-11-26
+- **Status**: Accepted
+- **Context**: Per 256-weight block the fused dots spent about as many instructions on scalar scale unpacking, multiplies and broadcasts as on the vector body, leaving K-quant decode compute-bound per core
+- **Decision**: k_scale_min_factors unpacks Q4_K/Q5_K scales and minimums with 32-bit integer ops and converts and multiplies them as vectors; Q6_K converts its int8 scales as a vector; the dots broadcast factors from a stack array
+- **Consequences**: Same integers and same single float multiplies, so bit-identical (memcmp tests); 1.5B Q4_K_M +9.3% and 3B +11.7% decode, small models flat

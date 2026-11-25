@@ -7191,3 +7191,32 @@ default (`resolve_decode_threads`) has no model information, so 12 stays.
 Single-thread rates after this work: 1.5B Q4_K_M 7.85 t/s (7.1 GiB/s of weights),
 Coder-1.5B Q8_0 8.67 t/s (11.3 GiB/s): K-quant decode is still compute-bound per
 core, while Q8_0 is near the bandwidth limit.
+
+## 2026-11-26 - Vector scale and minimum factors in the fused Q4_K/Q5_K/Q6_K dots (KEPT, +9-12% on 1.5B/3B)
+Target: K-quant decode tokens/s, output unchanged. Single-thread K-quant decode
+ran at 7.1 GiB/s of weights against 11-14 GiB/s for Q8_0, so the dots were still
+compute-bound per core. Per 256-weight block the Q4_K/Q5_K dots did scalar work
+that cost about as many instructions as the vector body: eight branchy
+`unpack_scale_min` calls, sixteen scalar `d * scale` multiplies and sixteen
+scalar-to-vector broadcasts. Q6_K converted and multiplied eight int8 scales
+per 128 weights the same way.
+Change: `k_scale_min_factors` unpacks the 12 packed bytes into 8 scales and 8
+minimums with four 32-bit integer expressions (the bits `unpack_scale_min`
+selects), converts both to float and multiplies by `d` / `dmin` as two vectors;
+the dots broadcast each factor from a 32-byte stack array. Q6_K does the same
+for its 8 int8 scales per half. Every factor is the same single multiply of the
+same two exact values, so results are bit-identical. Baseline is the preceding
+commit's binary (0ca01d1); machine load 3% before the batch; ids identical in
+every pair:
+| model | pairs | wins | median old -> new | throughput |
+|---|---:|---:|---|---:|
+| Llama-3.2-3B Q4_K_M | 6 | 6 | 18.36 -> 20.51 t/s | **+11.7%** |
+| Qwen2.5-1.5B Q4_K_M | 10 | 10 | 41.13 -> 44.94 t/s | **+9.3%** |
+| Qwen2.5-0.5B Q5_K_M | 10 | 7 | 88.88 -> 89.35 t/s | +0.5% |
+| Qwen2.5-0.5B Q4_K_M | 10 | 7 | 91.55 -> 92.00 t/s | +0.5% |
+The 0.5B models have K-quant tensors only in FFN-down (Q5_0 elsewhere), so the
+gain is small there. Tests **193/193** (the existing bitwise fused-row tests
+cover all three formats).
+Rejected on the way: hardware `vcvtph2ps` for the block scales (the fused-dot gate
+is pinned to AVX2+FMA by a unit test, and the predictable software conversion
+costs about the same).

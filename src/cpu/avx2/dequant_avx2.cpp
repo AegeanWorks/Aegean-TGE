@@ -69,13 +69,10 @@ inline void write32(const std::uint8_t* quants, bool high_nibble, float scale,
 /// 32-bit domain, so the integers, the multiply-then-subtract dequant and the
 /// per-accumulator FMA order (low group, then high group) are exactly those of
 /// the stored path; only the byte shuffles are halved.
-inline void fma64(const std::uint8_t* quants, float scale_low, float offset_low,
-                  float scale_high, float offset_high, const float* input_low,
-                  const float* input_high, __m256* accumulators) {
-  const __m256 factor_low = _mm256_set1_ps(scale_low);
-  const __m256 base_low = _mm256_set1_ps(offset_low);
-  const __m256 factor_high = _mm256_set1_ps(scale_high);
-  const __m256 base_high = _mm256_set1_ps(offset_high);
+inline void fma64(const std::uint8_t* quants, __m256 factor_low,
+                  __m256 base_low, __m256 factor_high, __m256 base_high,
+                  const float* input_low, const float* input_high,
+                  __m256* accumulators) {
   const __m256i mask = _mm256_set1_epi32(0x0F);
   for (int lane = 0; lane < 4; ++lane) {
     const __m256i wide = _mm256_cvtepu8_epi32(_mm_loadl_epi64(
@@ -89,6 +86,45 @@ inline void fma64(const std::uint8_t* quants, float scale_low, float offset_low,
         _mm256_sub_ps(_mm256_mul_ps(high, factor_high), base_high),
         _mm256_loadu_ps(input_high + lane * 8), accumulators[lane]);
   }
+}
+
+/// The eight 6-bit scales and eight 6-bit minimums of a Q4_K/Q5_K super-block
+/// as floats `d * scale[i]` and `dmin * minimum[i]`, written to `factors` and
+/// `bases`. The 12 packed bytes are unpacked with four 32-bit integer
+/// expressions that select exactly the bits `unpack_scale_min` does (scales 0-3
+/// and minimums 0-3 are the low six bits of bytes 0-3 and 4-7; entries 4-7 join
+/// the low or high nibble of bytes 8-11 with the top two bits of bytes 0-3 or
+/// 4-7). Each float is the same single multiply of two exact values as the
+/// scalar `d * sc`, so every factor is bit-identical.
+inline void k_scale_min_factors(const std::uint8_t* scales, float d,
+                                float dmin, float* factors, float* bases) {
+  std::uint32_t word0 = 0;
+  std::uint32_t word1 = 0;
+  std::uint32_t word2 = 0;
+  std::memcpy(&word0, scales, sizeof(word0));
+  std::memcpy(&word1, scales + 4, sizeof(word1));
+  std::memcpy(&word2, scales + 8, sizeof(word2));
+  constexpr std::uint32_t kSix = 0x3F3F3F3Fu;
+  constexpr std::uint32_t kLowNibble = 0x0F0F0F0Fu;
+  constexpr std::uint32_t kTwoBits = 0x03030303u;
+  const std::uint32_t scale_low = word0 & kSix;
+  const std::uint32_t scale_high =
+      (word2 & kLowNibble) | (((word0 >> 6) & kTwoBits) << 4);
+  const std::uint32_t minimum_low = word1 & kSix;
+  const std::uint32_t minimum_high =
+      ((word2 >> 4) & kLowNibble) | (((word1 >> 6) & kTwoBits) << 4);
+  const __m128i scale_bytes = _mm_set_epi32(
+      0, 0, static_cast<int>(scale_high), static_cast<int>(scale_low));
+  const __m128i minimum_bytes = _mm_set_epi32(
+      0, 0, static_cast<int>(minimum_high), static_cast<int>(minimum_low));
+  _mm256_storeu_ps(factors,
+                   _mm256_mul_ps(_mm256_set1_ps(d),
+                                 _mm256_cvtepi32_ps(
+                                     _mm256_cvtepu8_epi32(scale_bytes))));
+  _mm256_storeu_ps(bases,
+                   _mm256_mul_ps(_mm256_set1_ps(dmin),
+                                 _mm256_cvtepi32_ps(
+                                     _mm256_cvtepu8_epi32(minimum_bytes))));
 }
 
 /// Reduces four 8-lane accumulators exactly like `dot_f32`.
@@ -166,19 +202,16 @@ float dot_q4k_row_avx2(const std::uint8_t* source, const float* input,
     const std::uint8_t* quants = entry + 16;
     const float* in = input + block * kKBlockElements;
 
+    alignas(32) float factors[8];
+    alignas(32) float bases[8];
+    k_scale_min_factors(scales, d, dmin, factors, bases);
     int scale_index = 0;
     for (int chunk = 0; chunk < kKBlockElements; chunk += 64) {
-      std::uint8_t sc = 0;
-      std::uint8_t m = 0;
-      unpack_scale_min(scale_index + 0, scales, sc, m);
-      const float d1 = d * sc;
-      const float m1 = dmin * m;
-      unpack_scale_min(scale_index + 1, scales, sc, m);
-      const float d2 = d * sc;
-      const float m2 = dmin * m;
-
-      fma64(quants, d1, m1, d2, m2, in + chunk, in + chunk + 32,
-            accumulators);
+      fma64(quants, _mm256_broadcast_ss(factors + scale_index),
+            _mm256_broadcast_ss(bases + scale_index),
+            _mm256_broadcast_ss(factors + scale_index + 1),
+            _mm256_broadcast_ss(bases + scale_index + 1), in + chunk,
+            in + chunk + 32, accumulators);
       quants += 32;
       scale_index += 2;
     }
@@ -315,13 +348,12 @@ float dot_q6k_row_avx2(const std::uint8_t* source, const float* input,
       };
       // Scale factor of group g over values 0..15 (c = 0) and 16..31 (c = 1),
       // computed as `d * (float)scale` exactly like the stored path.
-      __m256 factors[4][2];
-      for (int group = 0; group < 4; ++group) {
-        for (int c = 0; c < 2; ++c) {
-          factors[group][c] =
-              _mm256_set1_ps(d * static_cast<float>(scales[c + 2 * group]));
-        }
-      }
+      alignas(32) float scale_factors[8];
+      _mm256_storeu_ps(
+          scale_factors,
+          _mm256_mul_ps(_mm256_set1_ps(d),
+                        _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(
+                            reinterpret_cast<const __m128i*>(scales))))));
       // Accumulator j sees groups 0..3 in order for values 8j..8j+7, the same
       // lane map and FMA order as the 8-value loop it replaces.
       for (int slice = 0; slice < 4; ++slice) {
@@ -333,7 +365,7 @@ float dot_q6k_row_avx2(const std::uint8_t* source, const float* input,
                                     ? _mm_srli_si128(lanes, 8)
                                     : lanes;
           const __m256 scaled = _mm256_mul_ps(
-              factors[group][slice >> 1],
+              _mm256_broadcast_ss(scale_factors + (slice >> 1) + 2 * group),
               _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(eight)));
           accumulators[slice] = _mm256_fmadd_ps(
               scaled,
@@ -695,17 +727,17 @@ float dot_q5k_row_avx2(const std::uint8_t* source, const float* input,
     const std::uint8_t* low = entry + 48;
     const float* in = input + block * kKBlockElements;
 
+    alignas(32) float factors[8];
+    alignas(32) float bases[8];
+    k_scale_min_factors(scales, d, dmin, factors, bases);
     int scale_index = 0;
     int bit = 0;
     for (int chunk = 0; chunk < kKBlockElements; chunk += 64) {
-      std::uint8_t sc = 0;
-      std::uint8_t m = 0;
-      unpack_scale_min(scale_index + 0, scales, sc, m);
-      const __m256 factor_low = _mm256_set1_ps(d * sc);
-      const __m256 base_low = _mm256_set1_ps(dmin * m);
-      unpack_scale_min(scale_index + 1, scales, sc, m);
-      const __m256 factor_high = _mm256_set1_ps(d * sc);
-      const __m256 base_high = _mm256_set1_ps(dmin * m);
+      const __m256 factor_low = _mm256_broadcast_ss(factors + scale_index);
+      const __m256 base_low = _mm256_broadcast_ss(bases + scale_index);
+      const __m256 factor_high =
+          _mm256_broadcast_ss(factors + scale_index + 1);
+      const __m256 base_high = _mm256_broadcast_ss(bases + scale_index + 1);
 
       const __m256i bytes =
           _mm256_loadu_si256(reinterpret_cast<const __m256i*>(low));
