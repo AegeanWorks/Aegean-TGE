@@ -7220,3 +7220,28 @@ cover all three formats).
 Rejected on the way: hardware `vcvtph2ps` for the block scales (the fused-dot gate
 is pinned to AVX2+FMA by a unit test, and the predictable software conversion
 costs about the same).
+
+## 2026-11-26 - Final cumulative validation of the lossless decode stack
+All kept changes of this session (wider Q6_K/Q4_K dots, fused Q5_0/Q5_1/Q5_K dots,
+bounded 16-band split for fused dots, bounded 8-band split for Q8_0, vector
+K-quant scale factors) against the binary built before the session. Machine load
+1% before the batch, interleaved pairs, alternating order, deterministic id prompts,
+generated ids identical in every pair of every model:
+| model | pairs | wins | median before -> after | throughput |
+|---|---:|---:|---|---:|
+| Llama-3.2-3B Q4_K_M | 6 | 6 | 15.56 -> 20.06 t/s | **+28.9%** |
+| Qwen2.5-Coder-1.5B Q4_K_M | 8 | 8 | 31.21 -> 39.79 t/s | **+27.5%** |
+| Qwen2.5-1.5B Q4_K_M | 10 | 10 | 32.06 -> 40.14 t/s | **+25.2%** |
+| Qwen2.5-0.5B Q4_K_M | 10 | 10 | 84.88 -> 104.96 t/s | **+23.7%** |
+| Qwen2.5-0.5B Q5_K_M | 10 | 10 | 74.67 -> 89.93 t/s | **+20.4%** |
+| SmolLM2-135M Q4_K_M | 10 | 10 | 222.06 -> 260.31 t/s | **+17.2%** |
+| Qwen2.5-0.5B Q8_0 | 10 | 8 | 103.96 -> 105.75 t/s | +1.7% |
+| Qwen2.5-Coder-1.5B Q8_0 | 8 | 6 | 34.93 -> 35.50 t/s | +1.6% |
+Q8_0 0.5B now moves 500.8 MiB per token at 105.75 t/s, 55.5 GB/s against 59.4 GB/s
+measured memory read (about 93%), so Q8_0 decode has no kernel headroom left.
+Rejected late in the session, no code ships: spilling the 32 Q5 values to the stack
+and widening slices from memory instead of extracting lanes (0.5B Q4_K_M 104.48 ->
+101.18 t/s -3.2%, Q5_K_M -3.4%, SmolLM2 -3.3%, 2-3 wins of 10-12); `--pin-threads 1`
+(-37% to -64% on 1.5B Q4_K_M, 0.5B Q4_K_M and Coder-1.5B Q8_0, 0 wins of 10);
+default-on `--speculative` on natural text (-1.2% to -3.3%, 0-1 wins of 6, ids
+identical). Tests 193/193, gates 4/4 at every commit.

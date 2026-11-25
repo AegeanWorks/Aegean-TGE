@@ -142,8 +142,8 @@ aegean-tge/
 | No-init KV + scratch buffers | Llama-3B ctx 4096 load median 201.4 -> 36.6 ms (5.5x, 5/5 pairs); ids identical on f32/f16/i8/spec/spec+i8 and the continuous bench; `reset()` still zeroes |
 | Tokenizer state cache (`--tokenizer-cache`) | Llama-3B warm: load+tokenizer 64.8 -> 29.9 ms median (2.2x, 5/5 pairs), 83.9 -> 29.9 against the pre-flat build; Qwen-0.5B 52.6 -> 21 ms; warm tokenizer 29.7 -> 21.1 ms; ids identical on prose/CJK/control/Qwen; first run writes a 24.6 MB sidecar (+~115 ms, one-time) |
 | Fused Q4_K/Q6_K decode row dot | Llama-3B Q4_K_M 63 tok: Q4_K 6.55 -> 9.20 t/s (1.40x), Q6_K increment 9.36 -> 10.69 t/s (1.14x); ids identical, fidelity 1.157e-11 / 199/199 |
-| Wider K-quant decode dots | Q6_K unpacks 32 values per 256-bit op, Q4_K widens each byte once; Qwen2.5-1.5B Q4_K_M +5.9%, Llama-3B +3.6%; ids identical, bitwise-tested |
-| Fused Q5_0/Q5_1/Q5_K decode dots | no scratch round trip; 0.5B Q4_K_M +16.3%, Q5_K_M +17.3%, SmolLM2-135M Q4_K_M +23.0%; ids identical, bitwise-tested |
+| K-quant decode dots (Q4_K, Q5_0/1, Q5_K, Q6_K) | wider unpack, fused Q5 paths, vector scale factors, 16 bounded bands per worker; vs the pre-change binary, quiet machine, ids identical and bitwise-tested: 0.5B Q4_K_M +23.7%, Q5_K_M +20.4%, SmolLM2-135M +17.2%, Coder-1.5B Q4_K_M +27.5%, 1.5B +25.2%, Llama-3B +28.9% |
+| Q8_0 decode bands | 8 bounded bands per worker; 0.5B +1.7%, Coder-1.5B +1.6%, ids identical (0.5B Q8_0 now about 92% of the measured memory ceiling) |
 | Sampled sixth verifier row | 0.5B locked 128 tok: 22 -> 19 steps, 4.86 -> 5.79 accepted/step, 116 vs 93 t/s best; story neutral; sampled ids identical |
 | Vectorized softmax max/sum | sampler phase 1.4-1.6x faster (top-p and no-cut); sampled ids identical on every config; greedy unchanged |
 | GEMV f32 4096² | 18.4 GB/s on 1 thread, 35.4 GB/s on 16 |

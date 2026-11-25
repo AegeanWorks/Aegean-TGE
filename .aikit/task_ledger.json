@@ -22,30 +22,6 @@
   "checkpoints": [
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/3] Baseline and prototype paired-row K-quant prefill; [2/4] bitwise differential and shape benchmark; [3/4] wire Q4_K_M prefill; [4/4] two-model A/B, docs/ADR/gates",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Potential lossless prefill gain on Q4_K_M models with unchanged dequantization and dot reduction",
-        "mitigation": "Exact four-accumulator paired dot; two scratch rows; bitwise tests across formats/shapes; microbench before model wiring; two-model A/B and revert on no win",
-        "risks": "contract: new paired dequant kernel; dependency: none; concurrency: same pool/banding; state: none",
-        "why": "K-quant prefill dequantizes one row then reloads each activation for every output row; paired rows can reuse activation loads"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "6f730890a6a55e0d28f40a828938e1cf3c15fc752e03ba31a4b55eea0b4ee1f7",
-      "status": "in_progress",
-      "task_id": "TGE-KQUANT-TILE",
-      "timestamp": 1795585359.9332032,
-      "timestamp_str": "2026-11-25 08:42:39",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[1/4] Baseline and paired-row prototype; [2/4] bitwise differential and shape benchmark; [3/4] wire Q4_K_M prefill; [4/4] two-model A/B, docs/ADR/gates",
       "files_affected": [],
       "impact_assessment": {
@@ -409,6 +385,17 @@
       "task_id": "TGE-KQUANT-SCALES",
       "timestamp": 1795647747.26497,
       "timestamp_str": "2026-11-26 02:02:27"
+    },
+    {
+      "agent": "kiro:1",
+      "chore": true,
+      "description": "final cumulative decode validation, README rows and late rejections",
+      "phase": "chore",
+      "phase_num": 1,
+      "status": "completed",
+      "task_id": "chore-1795648176",
+      "timestamp": 1795648176.50173,
+      "timestamp_str": "2026-11-26 02:09:36"
     }
   ],
   "version": 1
