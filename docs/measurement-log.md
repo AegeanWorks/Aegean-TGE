@@ -7128,3 +7128,23 @@ unrelated load:
 | Qwen2.5-0.5B Q4_K_M | 12 | 8 | 83.78 -> 83.94 t/s | +0.2% |
 | SmolLM2-135M Q4_K_M | 10 | 5 | 242.81 -> 243.95 t/s | +0.5% |
 Rejected inside this entry: unbounded 16 bands per worker (SmolLM2 -14.2%).
+
+## 2026-11-26 - Eight bounded bands per worker for Q8_0 decode matvec (KEPT, +2.3-3.1%)
+Target: Q8_0 decode tokens/s, output unchanged. Same E-core tail reasoning as the
+fused-dot entry above, applied to `gemv_q8_0_avx2` and `gemv_q8_0_group_avx2`
+(four bands per worker, no row floor). They now use the shared
+`decode_band_rows(rows, threads, 8)` (never under 16 rows, multiples of 16); the
+fused kernels use the same helper at 16 bands per worker. The group call's task
+estimate and stack buffer grew to match (8 per worker, 512 slots), so a Q/K/V
+group no longer falls back to a heap vector on every call. Partition only.
+A first batch ran while another job held the CPU at 70-90% (baseline 41 t/s on
+0.5B Q8_0 instead of 95) and read +7.2% / +25.3% / +3.8%; finer bands help under
+contention, so that batch was discarded. Quiet-machine batches (load 2% before)
+against the preceding commit 5a2c63c, ids identical in every pair:
+| model | pairs | wins | median old -> new | throughput |
+|---|---:|---:|---|---:|
+| Qwen2.5-0.5B Q8_0 | 12 | 12 | 95.38 -> 97.54 t/s | **+2.3%** |
+| Qwen2.5-Coder-1.5B Q8_0 | 8 | 8 | 33.89 -> 34.74 t/s | **+2.5%** |
+| train-run16a Q8_0 | 8 | 8 | 33.84 -> 34.88 t/s | **+3.1%** |
+(first quiet batch with the pre-helper inline expression: +2.8% / +2.8% / +2.7%,
+14/14, 10/10, 8/8.) Tests **193/193**.

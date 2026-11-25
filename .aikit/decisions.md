@@ -135,3 +135,10 @@ contract, a dependency, a data format or the architecture; IDs are consecutive a
 - **Context**: With four bands per worker the last band on a slow E-core ends every compute-heavy fused matvec; unbounded finer bands made small models write the same output cache line (SmolLM2 -14.2%)
 - **Decision**: fused_decode_band_rows uses rows / (threads * 16), at least 16 rows, rounded up to a multiple of 16, for the Q4_K, Q6_K and Q5 fused gemv kernels
 - **Consequences**: Partition only, results bit-identical; 1.5B +8.1% and 3B +12.7% decode, small models unchanged
+
+### ADR-019: Shared decode_band_rows helper; Q8_0 decode uses eight bounded bands per worker
+- **Date**: 2026-11-26
+- **Status**: Accepted
+- **Context**: Four bands per worker left the last band on a slow E-core as the tail of every Q8_0 decode matvec; the fused-dot kernels already needed a row-floored finer split
+- **Decision**: kernels.hpp exposes inline decode_band_rows(rows, threads, bands_per_worker) with a 16-row floor and 16-row multiples; Q8_0 single and group gemv use 8, fused K-quant/Q5 dots use 16; group task estimate and stack buffer sized to 8 per worker and 512 slots
+- **Consequences**: Partition only, results bit-identical; Q8_0 decode +2.3-3.1% on a quiet machine

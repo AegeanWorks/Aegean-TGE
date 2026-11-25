@@ -79,10 +79,7 @@ void gemv_q8_0_avx2(const Q8GemvArgs& args, const GemvConfig& config) {
   const std::size_t row_bytes =
       static_cast<std::size_t>(blocks) * kQ8BlockBytes;
 
-  int band_rows = args.rows / (threads * 4);
-  if (band_rows < 1) {
-    band_rows = 1;
-  }
+  const int band_rows = decode_band_rows(args.rows, threads, 8);
   const int bands = (args.rows + band_rows - 1) / band_rows;
 
   pool.parallel_for(bands, 1, [&](int band) {
@@ -119,12 +116,12 @@ void gemv_q8_0_group_avx2(const Q8GemvArgs* args, std::size_t count,
     int end;
   };
   const std::size_t bands_per_matrix =
-      static_cast<std::size_t>(threads) * 4;
+      static_cast<std::size_t>(threads) * 8;
   if (count > std::numeric_limits<std::size_t>::max() / bands_per_matrix) {
     throw std::length_error("gemv_q8_0_group: too many matrices");
   }
   const std::size_t expected = count * bands_per_matrix;
-  constexpr std::size_t kStackTasks = 256;
+  constexpr std::size_t kStackTasks = 512;
   std::array<Task, kStackTasks> stack_tasks;
   std::vector<Task> heap_tasks;
   bool use_stack = expected <= kStackTasks;
@@ -161,10 +158,7 @@ void gemv_q8_0_group_avx2(const Q8GemvArgs* args, std::size_t count,
     const int blocks = item.cols / kQ8BlockElements;
     const std::size_t row_bytes =
         static_cast<std::size_t>(blocks) * kQ8BlockBytes;
-    int band_rows = item.rows / (threads * 4);
-    if (band_rows < 1) {
-      band_rows = 1;
-    }
+    const int band_rows = decode_band_rows(item.rows, threads, 8);
     for (int begin = 0; begin < item.rows; begin += band_rows) {
       const int end = std::min(item.rows, begin + band_rows);
       append_task(Task{item.data + static_cast<std::size_t>(begin) * row_bytes,

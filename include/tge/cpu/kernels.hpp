@@ -500,6 +500,19 @@ float softmax_exp_avx2(const float* logits, int count, float temperature,
 /// Turns a requested thread count into a usable one.
 int resolve_thread_count(int requested);
 
+/// Rows per band for a single-row decode matvec split over `threads` workers
+/// with about `bands_per_worker` bands each. Finer bands shorten the tail where
+/// the last band runs on a slow efficiency core. A band is never under 16 rows
+/// and is a multiple of 16, so two workers never write the same 64-byte line of
+/// the output (false sharing dominated bands of 3-4 rows on small models).
+inline int decode_band_rows(int rows, int threads, int bands_per_worker) {
+  int band_rows = rows / (threads * bands_per_worker);
+  if (band_rows < 16) {
+    band_rows = 16;
+  }
+  return (band_rows + 15) / 16 * 16;
+}
+
 /// Thread count for memory-bound decode work.
 ///
 /// Deliberately below the logical processor count. Measured on this 6P+4E part:

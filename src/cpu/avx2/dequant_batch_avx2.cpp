@@ -101,17 +101,10 @@ inline void dot_pair_f32(const float* left0, const float* left1,
   }
 }
 
-/// Rows per band for the fused single-row decode kernels. These dots are
-/// compute-heavy, so the last band on a slow efficiency core is the tail of
-/// every matvec: sixteen bands per worker keep that tail short. A band is never
-/// under 16 rows and is a multiple of 16, so two workers do not write the same
-/// 64-byte line of `out` (false sharing dominated tiny bands on small models).
+/// The fused dots are compute-heavy, so the last band on a slow efficiency
+/// core is the tail of every matvec: sixteen bands per worker keep it short.
 inline int fused_decode_band_rows(int rows, int threads) {
-  int band_rows = rows / (threads * 16);
-  if (band_rows < 16) {
-    band_rows = 16;
-  }
-  return (band_rows + 15) / 16 * 16;
+  return decode_band_rows(rows, threads, 16);
 }
 
 }  // namespace
