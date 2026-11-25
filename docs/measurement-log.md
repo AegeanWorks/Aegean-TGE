@@ -7171,3 +7171,23 @@ these quiet-machine totals confirm the combined effect. The F16 GGUF has no
 decode line in `generate`, so it was not measured. Tests 193/193, gates 4/4.
 Not tried: row-paired fused K-quant dots (shared activation loads); the
 `fmsub` Q4_K dequant was measured and rejected earlier in this task.
+
+## 2026-11-26 - Fused-multiply dequant and 14 decode threads: rejected (no code ships)
+Two follow-ups to the K-quant decode work, both measured on a quiet machine
+(load 0-3% before each batch), interleaved pairs, ids identical in every pair.
+Fused-multiply dequant: `fmsub(q, d, m)` for Q4_K and Q5_K and `fmadd(q, d, m)` for
+Q5_1 replace multiply-then-subtract/add. It is bit-exact by construction (q*d needs
+at most 22 mantissa bits, so the product is exact and one rounding equals two) and
+the 193 tests passed, but it saves one vector uop per 8 weights and the speed did not
+follow: 1.5B Q4_K_M 42.20 -> 40.70 t/s (-3.6%, 2/10 wins), 0.5B Q5_K_M 88.64 -> 88.62
+(0.0%), 0.5B Q4_K_M 95.61 -> 94.14 (-1.5%), 3B Q4_K_M 18.19 -> 18.00 (-1.0%). An
+earlier try during this task had read the same way under heavy load; the quiet rerun
+settles it. Reverted in full; source matches HEAD, 193/193.
+Decode thread count 12 -> 14, after the kernel and band changes: 1.5B Q4_K_M
+36.00 -> 36.49 t/s (+1.4%, 10/12 wins), 3B 17.46 -> 18.24 (+4.5%, 7/8), Coder-1.5B
+Q8_0 34.78 -> 35.74 (+2.8%, 10/12), but 0.5B Q8_0 100.40 -> 99.40 (-1.0%, 4/12) and
+0.5B Q4_K_M 94.04 -> 92.17 (-2.0%, 2/12). Large models gain, small ones lose, and the
+default (`resolve_decode_threads`) has no model information, so 12 stays.
+Single-thread rates after this work: 1.5B Q4_K_M 7.85 t/s (7.1 GiB/s of weights),
+Coder-1.5B Q8_0 8.67 t/s (11.3 GiB/s): K-quant decode is still compute-bound per
+core, while Q8_0 is near the bandwidth limit.
