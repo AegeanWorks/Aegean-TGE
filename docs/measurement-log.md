@@ -7148,3 +7148,26 @@ against the preceding commit 5a2c63c, ids identical in every pair:
 | train-run16a Q8_0 | 8 | 8 | 33.84 -> 34.88 t/s | **+3.1%** |
 (first quiet batch with the pre-helper inline expression: +2.8% / +2.8% / +2.7%,
 14/14, 10/10, 8/8.) Tests **193/193**.
+
+## 2026-11-26 - TGE-KQUANT-DECODE cumulative validation (all five changes, quiet machine)
+Five kept changes, all lossless: Q6_K 256-bit unpack and Q4_K shared-widen dots,
+fused Q5_0/Q5_1/Q5_K decode dots, finer bounded bands for the fused dots, and
+finer bounded bands for Q8_0 decode. Final binary against the binary built before
+the task started (the baseline of this task's first entry). Machine load 2-8%
+before each batch, interleaved pairs with alternating order, deterministic ids,
+generated ids identical in every pair of every model:
+| model | pairs | wins | median before -> after | throughput |
+|---|---:|---:|---|---:|
+| Qwen2.5-0.5B Q4_K_M | 10 | 10 | 72.36 -> 88.75 t/s | **+22.7%** |
+| Llama-3.2-3B Q4_K_M | 6 | 6 | 14.65 -> 17.07 t/s | **+16.5%** |
+| Qwen2.5-1.5B Q4_K_M | 10 | 10 | 29.63 -> 34.40 t/s | **+16.1%** |
+| Qwen2.5-0.5B Q5_K_M | 8 | 8 | 83.19 -> 95.84 t/s | **+15.2%** |
+| Qwen2.5-Coder-1.5B Q4_K_M | 6 | 6 | 31.01 -> 35.57 t/s | **+14.7%** |
+| SmolLM2-135M Q4_K_M | 8 | 8 | 231.58 -> 253.77 t/s | **+9.6%** |
+| Qwen2.5-0.5B Q8_0 | 8 | 6 | 93.89 -> 97.74 t/s | +4.1% |
+| Qwen2.5-Coder-1.5B Q8_0 | 6 | 4 | 32.87 -> 33.24 t/s | +1.1% |
+The K-quant band-split gain was first measured while another job loaded the CPU;
+these quiet-machine totals confirm the combined effect. The F16 GGUF has no
+decode line in `generate`, so it was not measured. Tests 193/193, gates 4/4.
+Not tried: row-paired fused K-quant dots (shared activation loads); the
+`fmsub` Q4_K dequant was measured and rejected earlier in this task.

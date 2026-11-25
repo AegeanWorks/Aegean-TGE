@@ -3,12 +3,12 @@
     "active_phase": 4,
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1795653311.76069,
+    "lease_until": 1795653681.30827,
     "owner": "kiro:1",
     "started_by": "kiro:1",
     "status": "in_progress",
     "task_id": "TGE-KQUANT-DECODE",
-    "updated_at": 1795646111.76069,
+    "updated_at": 1795646481.30827,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -17,24 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "checklists": "passed",
-      "description": "checklists: passed; reverted tree 4/4 gates and 191/191 tests; band-sweep rejection recorded",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-TILE-BANDS",
-      "timestamp": 1795583331.667413,
-      "timestamp_str": "2026-11-25 08:08:51",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "delivery": {
@@ -434,6 +416,24 @@
       "task_id": "TGE-KQUANT-DECODE",
       "timestamp": 1795646111.76069,
       "timestamp_str": "2026-11-26 01:35:11",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kiro:1",
+      "checklists": "passed",
+      "description": "[milestone 3/3] Cumulative quiet-machine validation: Q4_K_M/Q5_K_M +9.6-22.7%, Q8_0 +1.1-4.1%, ids identical, tests and gates pass",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-KQUANT-DECODE",
+      "timestamp": 1795646481.30827,
+      "timestamp_str": "2026-11-26 01:41:21",
       "workspaces": [
         {
           "name": "aegean-tge",
