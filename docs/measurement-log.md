@@ -7048,3 +7048,32 @@ prompts, `--n 1`, 12 decode threads, and checked the generated token:
 Generated tokens were identical in every pair. Tests **192/192**, including
 `dequant_batch_tiled_matches_shipped_bitwise`. ADR-015 records the contract and
 scope.
+
+## 2026-11-26 - Wider Q6_K fused decode dot and shared-widen Q4_K dot (KEPT, +3.6-5.9% K-quant decode)
+Target: decode tokens/s on K-quant models without changing output. Before the
+edit, decode ran at 41-56% of the memory ceiling on Q4_K_M models (Llama-3B
+14.3 t/s, Qwen2.5-1.5B 33 t/s, Qwen2.5-0.5B 70 t/s) against 78-83% on Q8_0;
+`measure.ps1` baseline: gemv f32 21.23 GFLOPS, memory read 59.38 GB/s. Q6_K
+(output, FFN-down, some V) is about 36% of the bytes read per token on 1.5B.
+The Q6_K fused dot unpacked 8 values per 128-bit op sequence and recomputed
+four scalar scale factors per 8 values. It now unpacks 32 values per 256-bit
+op and computes the eight factors once per 128 values. The Q4_K fused dot
+widens each 8-byte slice once with vpmovzxbd and takes both nibbles in the
+32-bit domain (4 shuffles per 64 values instead of 14). Integers, dequant
+rounding, lane map and per-accumulator FMA order are unchanged.
+Tried and reverted inside this task: `fmsub` for the Q4_K dequant (exact because
+q*d fits in 21 bits, but 1.5B +0.6%, 0.5B -1.2%, 3B -1.1%: not a port-0/1 limit).
+Interleaved old/new A/B, deterministic id prompts, alternating order, ids
+identical in every pair. The machine carried unrelated load (CPU 50-99%), so
+`measure.ps1` after-numbers were not comparable (f32 kernels I did not touch read
+2x slower) and the pairs are the evidence:
+| model | threads | pairs | wins | median old -> new | throughput |
+|---|---:|---:|---:|---|---:|
+| Qwen2.5-1.5B Q4_K_M | 12 | 16 | 16 | 28.86 -> 30.55 t/s | **+5.9%** |
+| Llama-3.2-3B Q4_K_M | 12 | 10 | 10 | 14.01 -> 14.51 t/s | **+3.6%** |
+| Qwen2.5-0.5B Q4_K_M | 12 | 16 / 12 | 5 / 7 | 71.76 -> 70.00 / 71.62 -> 72.91 t/s | -2.5% / +1.8% (noise) |
+| Qwen2.5-1.5B Q4_K_M | 1 | 5 | 4 | 4.41 -> 4.72 t/s | +7.0% |
+| Llama-3.2-3B Q4_K_M | 1 | 4 | 3 | 2.01 -> 2.46 t/s | +22.4% |
+| Qwen2.5-0.5B Q8_0 (untouched path) | 12 | 10 | 4 | 92.69 -> 91.75 t/s | -1.0% (noise floor) |
+Tests **192/192**, including `dequant_q4k_fused_row_matches_batch` and
+`dequant_q6k_fused_row_matches_batch` (memcmp against dequantise-then-dot).

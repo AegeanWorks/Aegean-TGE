@@ -1,67 +1,22 @@
 {
-  "version": 1,
   "active_task": {
-    "task_id": "TGE-KQUANT-TILE",
-    "last_phase": "phase 4",
-    "active_phase": 5,
-    "status": "completed",
-    "updated_at": 1795587602.6985862,
-    "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-    "lease_until": 1795594802.6985862,
-    "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+    "active_phase": 4,
     "continuations": [],
+    "last_phase": "phase 4",
+    "lease_until": 1795650888.18882,
+    "owner": "kiro:1",
+    "started_by": "kiro:1",
+    "status": "in_progress",
+    "task_id": "TGE-KQUANT-DECODE",
+    "updated_at": 1795643688.18882,
     "workspaces": [
       {
         "name": "aegean-tge",
         "path": "projects/aegean-tge"
       }
-    ],
-    "completed_at": 1795587978.9065275,
-    "completed_head": "84e05b1261692503dec966009bfe796c56d4521f",
-    "completed_tree": "eb59a33068e959fc8de088f41363ea297f7c0bf7"
+    ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/3] Prototype 2x8 Q8 prefill tile with bitwise differential and shape benchmark; [2/3] wire layer-sized matrices only; [3/3] two-model interleaved A/B, docs/ADR/gates",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Measured 3-23 percent kernel gains on 0.5B layer shapes and 7-11 percent on 1.5B",
-        "mitigation": "Bitwise differential first; 2x8 with row1 L1 scratch; exclude output and non-aligned/odd/VNNI/scalar cases; two-model A/B and revert on no win",
-        "risks": "contract: new prefill kernel selection; dependency: none; concurrency: same pool/banding; state: none",
-        "why": "Layer prefill reloads activation vectors for every output row; a paired-row tile can reuse each activation load while preserving FMA order"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "cea5e366433fda2d81e0b53fa5733f7b06ae23ba54f30123d364c5419930aa69",
-      "status": "in_progress",
-      "task_id": "TGE-PREFILL-TILE",
-      "timestamp": 1795578494.315304,
-      "timestamp_str": "2026-11-25 06:48:14",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[3/4] Tiled prefill kept: final 0.5B 11/12 +5.9% and 11/12 +4.0%; 1.5B 8/8 +11.7% and 8/8 +9.0%; tokens identical",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-PREFILL-TILE",
-      "timestamp": 1795580273.696725,
-      "timestamp_str": "2026-11-25 07:17:53",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[1/4] Baseline and tiled-kernel prototype; [2/4] bitwise differential and shape benchmark; [3/4] two-model prefill A/B; [4/4] ADR/README/log, gates and delivery",
@@ -462,6 +417,49 @@
       "task_id": "TGE-KQUANT-TILE",
       "timestamp": 1795587978.9803784,
       "timestamp_str": "2026-11-25 09:26:18"
+    },
+    {
+      "agent": "kiro:1",
+      "description": "[1/2] Q4_K fused decode dot: one vpmovzxbd per 8 bytes feeds both nibbles, bit-identical",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Higher decode t/s on Q4_K_M models with identical tokens",
+        "mitigation": "Same integers, same FMA order per accumulator; memcmp differential test plus interleaved A/B with identical ids; revert on any miss",
+        "risks": "contract: fused dot must stay bit-identical to dequantise-then-dot; dependency: none; concurrency: none; state: none",
+        "why": "K-quant decode runs at 41-56% of the bandwidth ceiling (Q8_0: 78-83%); the Q4_K dot is ALU/port-5 bound"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "5109ec960d22efaf7bd6e1858877dc290e3db0c0b1a0b50b526c889b9cc59b75",
+      "status": "in_progress",
+      "task_id": "TGE-KQUANT-DECODE",
+      "timestamp": 1795641994.07883,
+      "timestamp_str": "2026-11-26 00:26:34",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kiro:1",
+      "checklists": "passed",
+      "description": "[milestone 1/2] Q6_K 256-bit unpack and Q4_K shared-widen fused decode dots; 1.5B +5.9%, 3B +3.6%, tests and gates pass",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-KQUANT-DECODE",
+      "timestamp": 1795643688.18882,
+      "timestamp_str": "2026-11-26 00:54:48",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
-  ]
+  ],
+  "version": 1
 }

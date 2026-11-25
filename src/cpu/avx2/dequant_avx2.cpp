@@ -63,38 +63,31 @@ inline void write32(const std::uint8_t* quants, bool high_nibble, float scale,
   }
 }
 
-/// Dequantises 32 packed nibbles in registers and FMAs them with the
-/// activation at the same lane offsets `write32`/`dot_f32` use. The dequant
-/// stays multiply-then-subtract (no FMA) so the fused dot is bit-identical to
-/// the dequantise-then-dot path.
-inline void fma32(const std::uint8_t* quants, bool high_nibble, float scale,
-                  float offset, const float* input, __m256* accumulators) {
-  const __m256i bytes =
-      _mm256_loadu_si256(reinterpret_cast<const __m256i*>(quants));
-  const __m256i nibbles =
-      high_nibble
-          ? _mm256_and_si256(_mm256_srli_epi16(bytes, 4), _mm256_set1_epi8(0x0F))
-          : _mm256_and_si256(bytes, _mm256_set1_epi8(0x0F));
-
-  const __m256 factor = _mm256_set1_ps(scale);
-  const __m256 base = _mm256_set1_ps(offset);
-
-  const __m128i first = _mm256_castsi256_si128(nibbles);
-  const __m128i second = _mm256_extracti128_si256(nibbles, 1);
-
-  const __m256 lanes[4] = {
-      _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(first)),
-      _mm256_cvtepi32_ps(
-          _mm256_cvtepi8_epi32(_mm_srli_si128(first, 8))),
-      _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(second)),
-      _mm256_cvtepi32_ps(
-          _mm256_cvtepi8_epi32(_mm_srli_si128(second, 8))),
-  };
+/// Two 32-value groups sharing the same 32 packed bytes: the low nibbles
+/// (scale `scale_low`) then the high nibbles (scale `scale_high`). Each 8-byte
+/// slice is widened once with vpmovzxbd and both nibbles are taken in the
+/// 32-bit domain, so the integers, the multiply-then-subtract dequant and the
+/// per-accumulator FMA order (low group, then high group) are exactly those of
+/// the stored path; only the byte shuffles are halved.
+inline void fma64(const std::uint8_t* quants, float scale_low, float offset_low,
+                  float scale_high, float offset_high, const float* input_low,
+                  const float* input_high, __m256* accumulators) {
+  const __m256 factor_low = _mm256_set1_ps(scale_low);
+  const __m256 base_low = _mm256_set1_ps(offset_low);
+  const __m256 factor_high = _mm256_set1_ps(scale_high);
+  const __m256 base_high = _mm256_set1_ps(offset_high);
+  const __m256i mask = _mm256_set1_epi32(0x0F);
   for (int lane = 0; lane < 4; ++lane) {
-    const __m256 scaled =
-        _mm256_sub_ps(_mm256_mul_ps(lanes[lane], factor), base);
+    const __m256i wide = _mm256_cvtepu8_epi32(_mm_loadl_epi64(
+        reinterpret_cast<const __m128i*>(quants + lane * 8)));
+    const __m256 low = _mm256_cvtepi32_ps(_mm256_and_si256(wide, mask));
+    const __m256 high = _mm256_cvtepi32_ps(_mm256_srli_epi32(wide, 4));
     accumulators[lane] = _mm256_fmadd_ps(
-        scaled, _mm256_loadu_ps(input + lane * 8), accumulators[lane]);
+        _mm256_sub_ps(_mm256_mul_ps(low, factor_low), base_low),
+        _mm256_loadu_ps(input_low + lane * 8), accumulators[lane]);
+    accumulators[lane] = _mm256_fmadd_ps(
+        _mm256_sub_ps(_mm256_mul_ps(high, factor_high), base_high),
+        _mm256_loadu_ps(input_high + lane * 8), accumulators[lane]);
   }
 }
 
@@ -184,8 +177,7 @@ float dot_q4k_row_avx2(const std::uint8_t* source, const float* input,
       const float d2 = d * sc;
       const float m2 = dmin * m;
 
-      fma32(quants, /*high_nibble=*/false, d1, m1, in + chunk, accumulators);
-      fma32(quants, /*high_nibble=*/true, d2, m2, in + chunk + 32,
+      fma64(quants, d1, m1, d2, m2, in + chunk, in + chunk + 32,
             accumulators);
       quants += 32;
       scale_index += 2;
@@ -220,29 +212,6 @@ inline void dequantize_group_q6_k(const std::uint8_t* low,
   const __m256 values =
       _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(combined));
   _mm256_storeu_ps(out, _mm256_mul_ps(_mm256_set1_ps(factor), values));
-}
-
-/// Fused form of `dequantize_group_q6_k`: the same decode stays
-/// multiply-only, then the scaled 8 values are FMA'd into the accumulator
-/// `dot_f32` would have used at that lane offset.
-inline void fma_group_q6_k(const std::uint8_t* low, const std::uint8_t* high,
-                           int low_shift, int high_shift, float factor,
-                           const float* input, __m256& accumulator) {
-  const __m128i low8 = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(low));
-  const __m128i high8 =
-      _mm_loadl_epi64(reinterpret_cast<const __m128i*>(high));
-  const __m128i lo_nibbles = _mm_and_si128(
-      _mm_srli_epi16(low8, low_shift), _mm_set1_epi8(0x0F));
-  const __m128i hi_bits = _mm_slli_epi16(
-      _mm_and_si128(_mm_srli_epi16(high8, high_shift),
-                    _mm_set1_epi8(0x03)),
-      4);
-  const __m128i combined =
-      _mm_sub_epi8(_mm_or_si128(lo_nibbles, hi_bits), _mm_set1_epi8(32));
-  const __m256 values =
-      _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(combined));
-  const __m256 scaled = _mm256_mul_ps(_mm256_set1_ps(factor), values);
-  accumulator = _mm256_fmadd_ps(scaled, _mm256_loadu_ps(input), accumulator);
 }
 
 void dequantize_q6_k_avx2(const std::uint8_t* source, float* destination,
@@ -304,22 +273,73 @@ float dot_q6k_row_avx2(const std::uint8_t* source, const float* input,
     const float* in = input + block * kKBlockElements;
 
     for (int half = 0; half < kKBlockElements; half += 128) {
-      for (int index = 0; index < 32; index += 8) {
-        const int within = index / 16;
-        const float f1 = d * static_cast<float>(scales[within + 0]);
-        const float f2 = d * static_cast<float>(scales[within + 2]);
-        const float f3 = d * static_cast<float>(scales[within + 4]);
-        const float f4 = d * static_cast<float>(scales[within + 6]);
-        __m256& accumulator = accumulators[index / 8];
-        const float* base = in + half + index;
-        fma_group_q6_k(low + index, high + index, 0, 0, f1, base,
-                       accumulator);
-        fma_group_q6_k(low + index + 32, high + index, 0, 2, f2,
-                       base + 32, accumulator);
-        fma_group_q6_k(low + index, high + index, 4, 4, f3,
-                       base + 64, accumulator);
-        fma_group_q6_k(low + index + 32, high + index, 4, 6, f4,
-                       base + 96, accumulator);
+      // Same 6-bit decode as `dequantize_group_q6_k`, 32 values per op: group
+      // g (0..3) is the low or high nibble of low[0..31] (g 0,2) or
+      // low[32..63] (g 1,3) plus the 2-bit field g of high[0..31], minus 32.
+      const __m256i nibble = _mm256_set1_epi8(0x0F);
+      const __m256i two_bits = _mm256_set1_epi8(0x03);
+      const __m256i bias = _mm256_set1_epi8(32);
+      const __m256i low_a =
+          _mm256_loadu_si256(reinterpret_cast<const __m256i*>(low));
+      const __m256i low_b =
+          _mm256_loadu_si256(reinterpret_cast<const __m256i*>(low + 32));
+      const __m256i top =
+          _mm256_loadu_si256(reinterpret_cast<const __m256i*>(high));
+      const __m256i groups[4] = {
+          _mm256_sub_epi8(
+              _mm256_or_si256(
+                  _mm256_and_si256(low_a, nibble),
+                  _mm256_slli_epi16(_mm256_and_si256(top, two_bits), 4)),
+              bias),
+          _mm256_sub_epi8(
+              _mm256_or_si256(
+                  _mm256_and_si256(low_b, nibble),
+                  _mm256_slli_epi16(
+                      _mm256_and_si256(_mm256_srli_epi16(top, 2), two_bits),
+                      4)),
+              bias),
+          _mm256_sub_epi8(
+              _mm256_or_si256(
+                  _mm256_and_si256(_mm256_srli_epi16(low_a, 4), nibble),
+                  _mm256_slli_epi16(
+                      _mm256_and_si256(_mm256_srli_epi16(top, 4), two_bits),
+                      4)),
+              bias),
+          _mm256_sub_epi8(
+              _mm256_or_si256(
+                  _mm256_and_si256(_mm256_srli_epi16(low_b, 4), nibble),
+                  _mm256_slli_epi16(
+                      _mm256_and_si256(_mm256_srli_epi16(top, 6), two_bits),
+                      4)),
+              bias),
+      };
+      // Scale factor of group g over values 0..15 (c = 0) and 16..31 (c = 1),
+      // computed as `d * (float)scale` exactly like the stored path.
+      __m256 factors[4][2];
+      for (int group = 0; group < 4; ++group) {
+        for (int c = 0; c < 2; ++c) {
+          factors[group][c] =
+              _mm256_set1_ps(d * static_cast<float>(scales[c + 2 * group]));
+        }
+      }
+      // Accumulator j sees groups 0..3 in order for values 8j..8j+7, the same
+      // lane map and FMA order as the 8-value loop it replaces.
+      for (int slice = 0; slice < 4; ++slice) {
+        for (int group = 0; group < 4; ++group) {
+          const __m128i lanes =
+              slice < 2 ? _mm256_castsi256_si128(groups[group])
+                        : _mm256_extracti128_si256(groups[group], 1);
+          const __m128i eight = (slice & 1) != 0
+                                    ? _mm_srli_si128(lanes, 8)
+                                    : lanes;
+          const __m256 scaled = _mm256_mul_ps(
+              factors[group][slice >> 1],
+              _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(eight)));
+          accumulators[slice] = _mm256_fmadd_ps(
+              scaled,
+              _mm256_loadu_ps(in + half + slice * 8 + group * 32),
+              accumulators[slice]);
+        }
       }
       low += 64;
       high += 32;

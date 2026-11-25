@@ -114,3 +114,10 @@ contract, a dependency, a data format or the architecture; IDs are consecutive a
 - **Context**: The float K-quant prefill kernel dequantized one output row at a time and reloaded every activation vector for each row. Integer KQ8 prefill and fused decode dots were already separate paths and could not share this optimization without changing their arithmetic.
 - **Decision**: Add a two-row dequantize-then-dot prefill kernel. Dequantize two weight rows into per-worker scratch, then compute both four-accumulator dots with one set of activation loads. Route only the existing float dequant prefill branch through it when AVX2+FMA is present, rows are even and tokens exceed one. Integer KQ8, decode, scalar and odd-row paths keep their existing kernels.
 - **Consequences**: Bitwise differentials pass for Q4_K/Q6_K, even and odd-row fallback shapes, and multiple column/token sizes. Interleaved prefill throughput improved 16.8/15.4 percent on Qwen2.5-0.5B Q4_K_M, 13.8/11.0 percent on SmolLM2-135M Q4_K_M, and 41.7/18.5 percent on Qwen2.5-0.5B Q5_K_M at 512/2048 tokens. Generated tokens were identical. Tests increased from 191 to 192.
+
+### ADR-016: Fused K-quant decode dots use wider unpack with unchanged arithmetic
+- **Date**: 2026-11-26
+- **Status**: Accepted
+- **Context**: K-quant decode ran at 41-56% of the bandwidth ceiling; the Q6_K dot did 8-value 128-bit unpacking and recomputed scale factors, and the Q4_K dot did 14 shuffles per 64 values
+- **Decision**: Q6_K unpacks 32 values per 256-bit op with factors hoisted per 128 values; Q4_K widens bytes once with vpmovzxbd for both nibbles; per-accumulator FMA order, lane map and dequant rounding stay identical
+- **Consequences**: Bit-identical to dequantise-then-dot (memcmp tests); 1.5B Q4_K_M +5.9% and 3B +3.6% decode, 0.5B flat; fmsub dequant was rejected as no gain
