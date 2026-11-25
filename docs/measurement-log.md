@@ -7106,3 +7106,25 @@ A first Q8_0 batch read -5.7% (5/8 wins) on unchanged code; the 16-pair rerun is
 flat, so it was load noise. Tests **193/193**: new
 `dequant_q5_fused_row_matches_batch` memcmps all three kinds against
 dequantise-then-dot over 1 and 7 rows and two widths each.
+
+## 2026-11-26 - Sixteen bands per worker for fused K-quant/Q5 decode (KEPT, +8-13% on 1.5B/3B)
+Target: decode tokens/s, output unchanged. The fused decode dots are compute
+heavy, so with four bands per worker the last band on a slow efficiency core
+(i5-14400F: 6 P-cores with SMT, 4 E-cores) set the end of every matvec.
+Baseline is the committed milestone-2 binary (584193c). First sweep on 1.5B/3B
+Q4_K_M, bands per worker 4 -> 8: +7.2% (12/12 wins) and +11.2% (6/6); 8 -> 16:
++2.0% (8/10) and +4.4% (5/6); 8 -> 32: +1.5% and +1.7%, so 16 is the knee.
+Plain 16 hurt small models: SmolLM2-135M Q4_K_M -14.2% (0/10 wins), because
+bands of 3-4 rows made workers write the same 64-byte line of `out`. Final rule
+`fused_decode_band_rows`: rows / (threads * 16), never under 16 rows and a
+multiple of 16. Partitioning only; each row's dot is untouched, so results are
+bit-identical. Interleaved A/B, ids identical in every pair, machine under
+unrelated load:
+| model | pairs | wins | median 584193c -> new | throughput |
+|---|---:|---:|---|---:|
+| Llama-3.2-3B Q4_K_M | 6 | 6 | 14.77 -> 16.65 t/s | **+12.7%** |
+| Qwen2.5-1.5B Q4_K_M | 12 | 12 | 30.46 -> 32.94 t/s | **+8.1%** |
+| Qwen2.5-0.5B Q5_K_M | 10 | 8 | 78.27 -> 78.76 t/s | +0.6% |
+| Qwen2.5-0.5B Q4_K_M | 12 | 8 | 83.78 -> 83.94 t/s | +0.2% |
+| SmolLM2-135M Q4_K_M | 10 | 5 | 242.81 -> 243.95 t/s | +0.5% |
+Rejected inside this entry: unbounded 16 bands per worker (SmolLM2 -14.2%).

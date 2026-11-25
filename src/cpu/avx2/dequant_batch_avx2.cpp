@@ -101,6 +101,19 @@ inline void dot_pair_f32(const float* left0, const float* left1,
   }
 }
 
+/// Rows per band for the fused single-row decode kernels. These dots are
+/// compute-heavy, so the last band on a slow efficiency core is the tail of
+/// every matvec: sixteen bands per worker keep that tail short. A band is never
+/// under 16 rows and is a multiple of 16, so two workers do not write the same
+/// 64-byte line of `out` (false sharing dominated tiny bands on small models).
+inline int fused_decode_band_rows(int rows, int threads) {
+  int band_rows = rows / (threads * 16);
+  if (band_rows < 16) {
+    band_rows = 16;
+  }
+  return (band_rows + 15) / 16 * 16;
+}
+
 }  // namespace
 
 void gemv_q4k_fused_avx2(const DequantBatchArgs& args,
@@ -124,10 +137,7 @@ void gemv_q4k_fused_avx2(const DequantBatchArgs& args,
   core::ThreadPool& pool =
       config.pool != nullptr ? *config.pool : core::acquire_pool(threads);
 
-  int band_rows = rows / (threads * 4);
-  if (band_rows < 1) {
-    band_rows = 1;
-  }
+  const int band_rows = fused_decode_band_rows(rows, threads);
   const int bands = (rows + band_rows - 1) / band_rows;
 
   pool.parallel_for(bands, 1, [&](int band) {
@@ -172,10 +182,7 @@ void gemv_q5_fused_avx2(const DequantBatchArgs& args,
   core::ThreadPool& pool =
       config.pool != nullptr ? *config.pool : core::acquire_pool(threads);
 
-  int band_rows = rows / (threads * 4);
-  if (band_rows < 1) {
-    band_rows = 1;
-  }
+  const int band_rows = fused_decode_band_rows(rows, threads);
   const int bands = (rows + band_rows - 1) / band_rows;
 
   pool.parallel_for(bands, 1, [&](int band) {
@@ -211,10 +218,7 @@ void gemv_q6k_fused_avx2(const DequantBatchArgs& args,
   core::ThreadPool& pool =
       config.pool != nullptr ? *config.pool : core::acquire_pool(threads);
 
-  int band_rows = rows / (threads * 4);
-  if (band_rows < 1) {
-    band_rows = 1;
-  }
+  const int band_rows = fused_decode_band_rows(rows, threads);
   const int bands = (rows + band_rows - 1) / band_rows;
 
   pool.parallel_for(bands, 1, [&](int band) {
