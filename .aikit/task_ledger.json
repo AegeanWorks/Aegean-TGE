@@ -1,17 +1,14 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795736373.02532,
-    "completed_head": "c97d145499a30dbfadc123fa5840e04bde97a96f",
-    "completed_tree": "6d630fc03cbd7790a3d1f1a9e67bcda245409927",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1795743515.77599,
+    "lease_until": 1795744135.07404,
     "owner": "kilo:1",
     "started_by": "kilo:1",
-    "status": "completed",
-    "task_id": "TGE-KQ8-X2",
-    "updated_at": 1795736315.77599,
+    "status": "in_progress",
+    "task_id": "TGE-KQ8-X2Q6",
+    "updated_at": 1795736935.07404,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,41 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "kiro:1",
-      "checklists": "passed",
-      "description": "[milestone 1/1] Two-pass GQA attention for f16 KV; 0.5B +11.9% at 2k, ids identical, tests and gates pass",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-ATTN-F16",
-      "timestamp": 1795686809.81539,
-      "timestamp_str": "2026-11-26 12:53:29",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kiro:1",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-ATTN-F16' completed successfully.",
-      "head": "92b3e1bc94ab3534c8c8a0cf007614c8499c6e92",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-ATTN-F16",
-      "timestamp": 1795686811.49942,
-      "timestamp_str": "2026-11-26 12:53:31"
-    },
     {
       "agent": "kilo:1",
       "description": "[1/1] Two-pass i8 GQA decode attention: q8 score pass, precise vector exp, per-32-scaled value sum",
@@ -402,6 +364,48 @@
       "task_id": "TGE-KQ8-X2",
       "timestamp": 1795736373.02532,
       "timestamp_str": "2026-11-27 02:39:33"
+    },
+    {
+      "agent": "kilo:1",
+      "description": "[1/2] Q6_K two-token dot, entry extension to both K-quant kinds, exact-match test; [2/2] measure real prefill and commit or revert",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Same weight-decode sharing as the Q4_K pair, applied to the Q6_K share",
+        "mitigation": "Exactness test over 2/3/5 tokens, interleaved old/new prefill pairs with ids on two models",
+        "risks": "contract: bit-identical, proven by memcmp; dependency: none; concurrency: none; state: none",
+        "why": "Q6_K tensors are a large share of weight bytes in Q4_K_M models and still ran one token per weight pass"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "3d37734218dc2193acd4a525e6ae53434e986932de6128450e6c906764bf5cab",
+      "status": "in_progress",
+      "task_id": "TGE-KQ8-X2Q6",
+      "timestamp": 1795736880.31278,
+      "timestamp_str": "2026-11-27 02:48:00",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:1",
+      "checklists": "passed",
+      "description": "[milestone 2/2] Q6_K pairing kept: bench +41.7% at 64 tokens and +30.9% at 256, real prefill +4.3% on 1.5B and +7.6% on Llama-3B on top of the Q4_K pair, ids identical in 6/6 pairs, bit-identical by memcmp test, tests 195/195, gates 4/4",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-KQ8-X2Q6",
+      "timestamp": 1795736935.07404,
+      "timestamp_str": "2026-11-27 02:48:55",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1

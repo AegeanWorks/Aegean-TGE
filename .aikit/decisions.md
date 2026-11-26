@@ -191,3 +191,10 @@ contract, a dependency, a data format or the architecture; IDs are consecutive a
 - **Context**: The kq8 kernel re-decodes every weight block once per token; weight traffic outweighs activation traffic about 37:1, and the three earlier structural experiments all left that ratio unchanged
 - **Decision**: Add dot_q4k_q8k_x2, which applies one decoded Q4_K block to two activation rows with each token's operation order unchanged, plus gemv_dequant_batch_kq8_x2_avx2 walking token pairs inside each row band with a single-token tail; route Q4_K prefill to it while Q6_K keeps the single-token entry; reject the four-token variant after measurement
 - **Consequences**: Bit-identical output proven by an exact memcmp differential over 2/3/6/7 tokens. Bench 4864x1536 improves 416.0 -> 534.6 GFLOPS at 64 tokens (+28.5%) and 389.9 -> 554.8 at 256 (+42.3%). Real prefill rises +18.6% on Qwen2.5-1.5B Q4_K_M (149.1 -> 176.9 t/s median) and +18.3% on Llama-3.2-3B Q4_K_M, ids identical in all pairs, 0.5B Q4_K_M +5.9% amid noise. The four-token variant was equal or worse (register pressure) and is not kept. Tests 194/194
+
+### ADR-027: Paired-token prefill extended to Q6_K
+- **Date**: 2026-11-27
+- **Status**: Accepted
+- **Context**: Q4_K_M keeps Q6_K for the output head and some attn_v/ffn_down tensors, a large share of weight bytes that still ran one token per weight pass after the Q4_K pairing
+- **Decision**: Add dot_q6k_q8k_x2 with the same structure as the Q4_K pair - one decoded block applied to two activation rows, sharing ql/qh loads, six-bit decode and scale shuffles - and extend the paired batch entry to serve both K-quant kinds
+- **Consequences**: Bit-identical proven by an exact memcmp differential over 2/3/5 tokens. Bench 3072x1536 Q6_K improves 276.3 -> 391.6 GFLOPS at 64 tokens (+41.7%) and 335.1 -> 438.6 at 256 (+30.9%). Real prefill gains +4.3% on Qwen2.5-1.5B Q4_K_M and +7.6% on Llama-3.2-3B Q4_K_M over the Q4_K-only pairing, ids identical in all pairs. Tests 195/195
