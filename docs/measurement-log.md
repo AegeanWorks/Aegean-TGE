@@ -7401,3 +7401,32 @@ repack GEMM is AVX-512-only in source and cannot run on this CPU, so the cause
 sits in its matmul scheduling rather than in the dot, and is the open prefill
 item. Both cheap structural alternatives (row pair, loop flip) were measured and
 rejected above.
+
+## 2026-11-26 - Reused Q8_K activation scratch in the kq8 batch kernel (KEPT, +4.0-8.8% bench)
+The kq8 prefill entry built a fresh `std::vector<Q8KBlock>` on every matvec
+(112 KB at 64x1536, 7.3 MB at 512x8192) and value-initialised all of it, then
+`quantize_row_q8k` cleared every block again before writing all of its fields. The
+single-row entry already kept its scratch in a thread-local vector for exactly this
+reason. Change: the batch entry reuses a thread-local vector sized to the largest
+call, and the quantizer clears a block only on the zero-maximum path, which skips the
+writes below and needs the deterministic bsums.
+
+One trap worth recording: the band lambda runs on pool threads, where a thread_local
+name resolves to the worker's own empty scratch; it must read the filled buffer
+through a plain pointer (`quantized_rows`) captured by the lambda. The first build
+crashed the kq8 differential test with an access violation before this was fixed.
+
+Standalone `bench batch --format q4k --kernel kq8`, 4864x1536, best of 5, old/new
+alternating in one window (machine load 0-48%):
+
+| tokens | old GFLOPS (3 runs) | new GFLOPS (3 runs) | median |
+|---|---|---|---|
+| 64 | 409.0, 346.7, 403.9 | 420.8, 420.0, 406.8 | 403.9 -> 420.0 (**+4.0%**) |
+| 512 | 410.6, 381.6, 344.3 | 417.0, 415.0, 402.6 | 381.6 -> 415.0 (**+8.8%**) |
+
+Real-model interleaved prefill, ids identical in every pair: 1.5B Q4_K_M 512 tokens
+117.3/116.2/115.2 -> 118.4/117.4/118.9 t/s (median 116.2 -> 117.4, +1.0%; one pair
+-6.1% in the loaded window); 0.5B Q8_0 512 tokens flat (405.9 -> 402.8; the other
+pair's old run read 254.5, clearly contaminated). Bit-identical by construction: the
+non-zero blocks write qs, bsums and d in full, and the zero block is still cleared.
+Tests **193/193**.

@@ -58,15 +58,11 @@ inline int nearest_int(float fval) {
 // Scalar per-row Q8_K activation quantizer. Semantics match llama.cpp
 // quantize_row_q8_K_ref at cd8427d exactly (negated int8 quants via a
 // negative iscale, bsums per 16, d = 1/iscale), including the zero-block
-// path — except the whole block is cleared first so bsums are
-// deterministic even when d == 0 kills their contribution anyway.
+// path, whose block is cleared so bsums are deterministic even when d == 0
+// kills their contribution anyway.
 void quantize_row_q8k(const float* x, Q8KBlock* y, int count) {
   const int blocks = count / 256;
   for (int i = 0; i < blocks; ++i) {
-    // Value-init, not memset: the struct is non-trivial for the
-    // -Wclass-memaccess gate (default member initializers), and the
-    // static_assert above proves there is no padding to miss.
-    y[i] = Q8KBlock{};
     float max = 0.0F;
     float amax = 0.0F;
     for (int j = 0; j < 256; ++j) {
@@ -77,6 +73,12 @@ void quantize_row_q8k(const float* x, Q8KBlock* y, int count) {
       }
     }
     if (amax == 0.0F) {
+      // Value-init, not memset: the struct is non-trivial for the
+      // -Wclass-memaccess gate (default member initializers), and the
+      // static_assert above proves there is no padding to miss. Only the
+      // zero block needs the clear: it skips the writes below, and bsums must
+      // be deterministic even though d == 0 kills their contribution.
+      y[i] = Q8KBlock{};
       x += 256;
       continue;
     }
@@ -343,14 +345,24 @@ void gemv_dequant_batch_kq8_avx2(const DequantBatchArgs& args,
 
   // Activation quant is per token row and independent of the weight rows,
   // so it runs once per call, shared read-only across bands. At 64x8192
-  // this is ~600 KB: L3-resident, amortized over every weight row.
-  std::vector<Q8KBlock> quantized(
-      static_cast<std::size_t>(tokens) * static_cast<std::size_t>(blocks));
+  // this is ~600 KB: L3-resident, amortized over every weight row. The
+  // scratch is thread-local for the same reason as the single-row entry
+  // below: a fresh vector per matvec paid a heap round trip and a
+  // value-initialised the whole buffer before the quantizer overwrote it.
+  thread_local std::vector<Q8KBlock> quantized;
+  const std::size_t quantized_blocks =
+      static_cast<std::size_t>(tokens) * static_cast<std::size_t>(blocks);
+  if (quantized.size() < quantized_blocks) {
+    quantized.resize(quantized_blocks);
+  }
   for (int token = 0; token < tokens; ++token) {
     quantize_row_q8k(
         args.input + static_cast<std::size_t>(token) * cols,
         quantized.data() + static_cast<std::size_t>(token) * blocks, cols);
   }
+  // The bands run on pool threads, where the thread_local name would resolve
+  // to a worker's own empty scratch; hand them the filled buffer's pointer.
+  const Q8KBlock* quantized_rows = quantized.data();
 
   const int threads = resolve_thread_count(config.threads);
   core::ThreadPool& pool =
@@ -372,7 +384,7 @@ void gemv_dequant_batch_kq8_avx2(const DequantBatchArgs& args,
     for (int index = begin; index < end; ++index) {
       for (int token = 0; token < tokens; ++token) {
         const Q8KBlock* q8 =
-            quantized.data() + static_cast<std::size_t>(token) * blocks;
+            quantized_rows + static_cast<std::size_t>(token) * blocks;
         const float dot =
             is_q4k
                 ? dot_q4k_q8k(reinterpret_cast<const Q4KBlock*>(row), q8,
