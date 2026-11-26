@@ -1,12 +1,15 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1795736373.02532,
+    "completed_head": "c97d145499a30dbfadc123fa5840e04bde97a96f",
+    "completed_tree": "6d630fc03cbd7790a3d1f1a9e67bcda245409927",
     "continuations": [],
     "last_phase": "phase 4",
     "lease_until": 1795743515.77599,
     "owner": "kilo:1",
     "started_by": "kilo:1",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-KQ8-X2",
     "updated_at": 1795736315.77599,
     "workspaces": [
@@ -17,30 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "kiro:1",
-      "description": "[1/1] Template the two-pass GQA attention over f16 KV",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Faster long-context f16-KV decode with unchanged tokens",
-        "mitigation": "Existing f16 group test, id comparison, fidelity run",
-        "risks": "contract: exp differs at 1e-7 from the streaming kernel; dependency: none; concurrency: none; state: none",
-        "why": "f16 KV GQA path still paid scalar exp per token per head"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "de891a9cdd4a1f350afb8d6b8c3a05b77b05e008952468f122b0ce38a22e2073",
-      "status": "in_progress",
-      "task_id": "TGE-ATTN-F16",
-      "timestamp": 1795686795.1838,
-      "timestamp_str": "2026-11-26 12:53:15",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "kiro:1",
       "checklists": "passed",
@@ -406,6 +385,23 @@
           "path": "projects/aegean-tge"
         }
       ]
+    },
+    {
+      "agent": "kilo:1",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-KQ8-X2' completed successfully.",
+      "head": "c97d145499a30dbfadc123fa5840e04bde97a96f",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-KQ8-X2",
+      "timestamp": 1795736373.02532,
+      "timestamp_str": "2026-11-27 02:39:33"
     }
   ],
   "version": 1
