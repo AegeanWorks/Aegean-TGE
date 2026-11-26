@@ -620,6 +620,119 @@ void group_head_two_pass(const AttentionGroupArgs& args, const Element* keys,
   args.maxima[head] = maximum;
   args.sums[head] = total;
 }
+
+/// One query head of a GQA chunk over an int8 KV range, as a two-pass
+/// softmax. The score dot is the streaming kernel's q8 dot, so scores are
+/// unchanged; only the exp and the value sum differ. Int8 values are widened
+/// and scaled per 32-value block, and the result is the same chunk state the
+/// streaming kernel returns: the chunk maximum, the sum of exp(score - max)
+/// and the unnormalised value sum.
+void group_head_two_pass_q8(const AttentionGroupArgs& args, int head,
+                            float* scores) {
+  const int head_dim = args.head_dim;
+  const int stride = args.kv_stride;
+  const int count = args.count;
+  const int scale_stride = stride / 32;
+  const float* query = args.queries + static_cast<std::size_t>(head) * head_dim;
+  float* accumulators =
+      args.accumulators + static_cast<std::size_t>(head) * head_dim;
+
+  float maximum = -INFINITY;
+  for (int token = 0; token < count; ++token) {
+    const std::size_t row = static_cast<std::size_t>(token) * stride;
+    const float score =
+        q8_dot_avx2(query, args.keys_q8 + row,
+                    args.keys_q8_scales +
+                        static_cast<std::size_t>(token) * scale_stride,
+                    head_dim) *
+        args.scale;
+    scores[token] = score;
+    maximum = std::max(maximum, score);
+  }
+
+  float total = 0.0F;
+  {
+    const __m256 vmax = _mm256_set1_ps(maximum);
+    __m256 vsum = _mm256_setzero_ps();
+    int token = 0;
+    const int blocked = count & ~7;
+    for (; token < blocked; token += 8) {
+      const __m256 e = exp_avx2_precise(
+          _mm256_sub_ps(_mm256_loadu_ps(scores + token), vmax));
+      _mm256_storeu_ps(scores + token, e);
+      vsum = _mm256_add_ps(vsum, e);
+    }
+    total = horizontal_sum(vsum);
+    for (; token < count; ++token) {
+      const float value = std::exp(scores[token] - maximum);
+      scores[token] = value;
+      total += value;
+    }
+  }
+
+  if (head_dim == 64) {
+    __m256 a0 = _mm256_setzero_ps();
+    __m256 a1 = _mm256_setzero_ps();
+    __m256 a2 = _mm256_setzero_ps();
+    __m256 a3 = _mm256_setzero_ps();
+    __m256 a4 = _mm256_setzero_ps();
+    __m256 a5 = _mm256_setzero_ps();
+    __m256 a6 = _mm256_setzero_ps();
+    __m256 a7 = _mm256_setzero_ps();
+    for (int token = 0; token < count; ++token) {
+      const std::size_t row = static_cast<std::size_t>(token) * stride;
+      const std::int8_t* value = args.values_q8 + row;
+      const float* vscales = args.values_q8_scales +
+                             static_cast<std::size_t>(token) * scale_stride;
+      const __m256 weight = _mm256_set1_ps(scores[token]);
+      const __m256 s0 = _mm256_mul_ps(weight, _mm256_set1_ps(vscales[0]));
+      const __m256 s1 = _mm256_mul_ps(weight, _mm256_set1_ps(vscales[1]));
+      a0 = _mm256_fmadd_ps(widen_i8(value + 0), s0, a0);
+      a1 = _mm256_fmadd_ps(widen_i8(value + 8), s0, a1);
+      a2 = _mm256_fmadd_ps(widen_i8(value + 16), s0, a2);
+      a3 = _mm256_fmadd_ps(widen_i8(value + 24), s0, a3);
+      a4 = _mm256_fmadd_ps(widen_i8(value + 32), s1, a4);
+      a5 = _mm256_fmadd_ps(widen_i8(value + 40), s1, a5);
+      a6 = _mm256_fmadd_ps(widen_i8(value + 48), s1, a6);
+      a7 = _mm256_fmadd_ps(widen_i8(value + 56), s1, a7);
+    }
+    _mm256_storeu_ps(accumulators, a0);
+    _mm256_storeu_ps(accumulators + 8, a1);
+    _mm256_storeu_ps(accumulators + 16, a2);
+    _mm256_storeu_ps(accumulators + 24, a3);
+    _mm256_storeu_ps(accumulators + 32, a4);
+    _mm256_storeu_ps(accumulators + 40, a5);
+    _mm256_storeu_ps(accumulators + 48, a6);
+    _mm256_storeu_ps(accumulators + 56, a7);
+  } else {
+    for (int index = 0; index < head_dim; ++index) {
+      accumulators[index] = 0.0F;
+    }
+    for (int token = 0; token < count; ++token) {
+      const std::size_t row = static_cast<std::size_t>(token) * stride;
+      const std::int8_t* value = args.values_q8 + row;
+      const float* vscales = args.values_q8_scales +
+                             static_cast<std::size_t>(token) * scale_stride;
+      const __m256 weight = _mm256_set1_ps(scores[token]);
+      int index = 0;
+      for (; index + 8 <= head_dim; index += 8) {
+        const __m256 ws = _mm256_mul_ps(
+            weight, _mm256_set1_ps(vscales[index / 32]));
+        _mm256_storeu_ps(
+            accumulators + index,
+            _mm256_fmadd_ps(widen_i8(value + index), ws,
+                            _mm256_loadu_ps(accumulators + index)));
+      }
+      for (; index < head_dim; ++index) {
+        accumulators[index] +=
+            scores[token] * static_cast<float>(value[index]) *
+            vscales[index / 32];
+      }
+    }
+  }
+  args.maxima[head] = maximum;
+  args.sums[head] = total;
+}
 }  // namespace
 
 void attention_group_avx2(const AttentionGroupArgs& args) {
@@ -632,13 +745,15 @@ void attention_group_avx2(const AttentionGroupArgs& args) {
   const bool q8 = args.q8;
   const int scale_stride = stride / 32;
 
-  if (!q8 && head_dim % 8 == 0 && count > 0) {
+  if (head_dim % 8 == 0 && count > 0) {
     thread_local std::vector<float> scores;
     if (scores.size() < static_cast<std::size_t>(count)) {
       scores.resize(static_cast<std::size_t>(count));
     }
     for (int head = 0; head < args.group_heads; ++head) {
-      if (half) {
+      if (q8) {
+        group_head_two_pass_q8(args, head, scores.data());
+      } else if (half) {
         group_head_two_pass(args, half_keys, half_values, head, scores.data());
       } else {
         group_head_two_pass(args, args.keys, args.values, head, scores.data());

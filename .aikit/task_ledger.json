@@ -1,17 +1,14 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795686811.49942,
-    "completed_head": "92b3e1bc94ab3534c8c8a0cf007614c8499c6e92",
-    "completed_tree": "574c134034825c790c42e3704248136235ce4175",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1795694009.81539,
-    "owner": "kiro:1",
-    "started_by": "kiro:1",
-    "status": "completed",
-    "task_id": "TGE-ATTN-F16",
-    "updated_at": 1795686809.81539,
+    "lease_until": 1795718968.39585,
+    "owner": "kilo:1",
+    "started_by": "kilo:1",
+    "status": "in_progress",
+    "task_id": "TGE-ATTN-I8",
+    "updated_at": 1795711768.39585,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,58 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "kiro:1",
-      "description": "[2/2] Fused single-row decode dots for Q5_0, Q5_1 and Q5_K (no fused path today; generic dequantise-to-scratch then dot), bit-identical",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-KQUANT-DECODE",
-      "timestamp": 1795643800.03031,
-      "timestamp_str": "2026-11-26 00:56:40",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kiro:1",
-      "checklists": "passed",
-      "description": "[milestone 2/2] Fused Q5_0/Q5_1/Q5_K decode dots; Q5-heavy models +16-23%, bitwise-tested, tests and gates pass",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQUANT-DECODE",
-      "timestamp": 1795644282.75671,
-      "timestamp_str": "2026-11-26 01:04:42",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kiro:1",
-      "description": "[milestone 3 of re-plan] band rows x16 bounded to 16-row multiples for fused decode kernels",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-KQUANT-DECODE",
-      "timestamp": 1795645158.14972,
-      "timestamp_str": "2026-11-26 01:19:18",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "kiro:1",
       "description": "[1/3] Re-plan after milestones 1-2: (1) finer bounded bands for fused decode kernels, (2) same tail fix for Q8_0 decode matvec if it measures, (3) cross-model validation",
@@ -376,6 +321,66 @@
       "task_id": "TGE-ATTN-F16",
       "timestamp": 1795686811.49942,
       "timestamp_str": "2026-11-26 12:53:31"
+    },
+    {
+      "agent": "kilo:1",
+      "description": "[1/1] Two-pass i8 GQA decode attention: q8 score pass, precise vector exp, per-32-scaled value sum",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Faster long-context decode for the memory-saving i8 KV tier, same chunk state and merge",
+        "mitigation": "Existing i8 scalar-oracle differential at its 1e-4 tolerance, id comparison on long runs, fidelity KL/top-1, interleaved quiet-machine A/B",
+        "risks": "contract: exp differs at ~1e-7 from the streaming kernel (same accepted change as f32/f16 two-pass); dependency: none; concurrency: none; state: chunk maxima/sums/accumulators unchanged",
+        "why": "The i8 GQA chunk kernel still runs the online softmax with scalar std::exp per token per head; at ~2k context attention is 23% of decode for i8 KV versus 13-16% for f16/f32"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "bbea6a8f8c6ab32a48535a059f2bff1828d1c91761c4b9d3cd9c23e2f06557e2",
+      "status": "in_progress",
+      "task_id": "TGE-ATTN-I8",
+      "timestamp": 1795707491.54399,
+      "timestamp_str": "2026-11-26 18:38:11",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:1",
+      "checklists": "passed",
+      "description": "[milestone 1/1] Two-pass int8 GQA decode attention; 0.5B +7.3% at 1,953-token context and +21.4% at 3,857, attention phase -31%/-48%, ids identical, fidelity top-1 unchanged, tests 193/193 and gates 4/4",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-ATTN-I8",
+      "timestamp": 1795709769.59025,
+      "timestamp_str": "2026-11-26 19:16:09",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:1",
+      "checklists": "passed",
+      "description": "[milestone 1/1] Two-pass int8 GQA decode attention with weight-folded per-32 value scaling; 0.5B +9.5% at 1,953-token context and +17.1% at 3,857, attention phase -38%/-38%, ids identical, fidelity KL 3.450e-2 vs 3.441e-2 with one near-tie top-1 flip, tests 193/193 and gates 4/4",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-ATTN-I8",
+      "timestamp": 1795711768.39585,
+      "timestamp_str": "2026-11-26 19:49:28",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1

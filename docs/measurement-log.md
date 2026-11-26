@@ -7309,3 +7309,32 @@ Quiet-machine interleaved A/B, original pre-session binary against HEAD, 5 pairs
 tokens, ids identical in every pair: 11.18 -> 15.44 t/s (**+38.1%**, 5/5 wins). It is
 the largest gain of any model because most of its bytes are Q4_K/Q6_K at 3072 columns,
 where the wider unpack, vector scale factors and bounded bands all apply.
+
+## 2026-11-26 - Two-pass GQA decode attention extended to int8 KV (KEPT, +9.5% at 2k and +17% at 3.8k context)
+The int8 KV branch of `attention_group_avx2` was the last decode attention path still
+on the streaming online softmax: scalar `std::exp` once per token per query head, and
+every improvement of the running maximum rescaled all value accumulators. At a
+1,953-token context on Qwen2.5-0.5B Q8_0 `--kv i8` the attention phase took 23% of
+decode (98.6-100.6 ms over 31 tokens) against 13-16% for f16/f32. The new
+`group_head_two_pass_q8` keeps the streaming kernel's `q8_dot_avx2` scores and
+`exp_avx2_precise`, then sums the int8 values widened and scaled per 32-value block;
+head_dim 64 keeps eight value accumulators in registers and other aligned head dims
+use the generic per-block loop. The softmax weight is folded into the block scale
+(2 multiplies per token instead of 8 in the 64-dim path). Int8 joins the existing
+two-pass dispatch when head_dim is a multiple of 8. Quiet-machine interleaved A/B
+against the preceding commit's binary, ids identical in every pair:
+| context | model | pairs | wins | median old -> new | throughput | attention phase |
+|---|---|---:|---:|---|---:|---:|
+| 1,953 tokens | Qwen2.5-0.5B Q8_0 | 4 | 4 | 69.16 -> 75.76 t/s | **+9.5%** | 101.6 -> 62.6 ms (-38%) |
+| 3,857 tokens | Qwen2.5-0.5B Q8_0 | 2 | 2 | 56.05 -> 65.65 t/s | **+17.1%** | 760.0 -> 470.4 ms (-38%) |
+Quality: generated ids identical to the old binary over 120 tokens at the 3,857-token
+context, and over 63 tokens on Phi-3.5-mini Q4_K_M (head_dim 96, generic loop; 2
+pairs, decode +1.3-2.1%, attention -17%) and Qwen2.5-1.5B Q4_K_M (head_dim 128; 3
+pairs, decode +0.4% median, attention -6%). `tge fidelity --kv i8` against the scalar
+oracle on docs/measurement-log.md (1,023 positions): mean KL 3.450e-2 (before
+3.441e-2), worst 6.162 (before 6.119) nats, top-1 940/1023 (before 941/1023, one
+near-tie). The i8 tier's own KV quantization dominates that divergence; the exp and
+weight-fold changes are at the 1e-7 level, as in the f32/f16 two-pass work, so the
+kernel is not bit-identical but the ids were. Tests **193/193** (the existing
+`attention_group_i8_matches_float` differential covers the new branch at its
+unchanged 1e-4 tolerance).

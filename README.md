@@ -145,6 +145,7 @@ aegean-tge/
 | K-quant decode dots (Q4_K, Q5_0/1, Q5_K, Q6_K) | wider unpack, fused Q5 paths, vector scale factors, 16 bounded bands per worker; vs the pre-change binary, quiet machine, ids identical and bitwise-tested: 0.5B Q4_K_M +23.7%, Q5_K_M +20.4%, SmolLM2-135M +17.2%, Coder-1.5B Q4_K_M +27.5%, 1.5B +25.2%, Llama-3B +28.9%, Phi-3.5-mini +38.1% |
 | Q8_0 decode bands | 8 bounded bands per worker; 0.5B +1.7%, Coder-1.5B +1.6%, ids identical (0.5B Q8_0 now about 92% of the measured memory ceiling) |
 | Two-pass GQA decode attention (f32 KV) | vector exp with ~1e-7 error replaces per-token scalar exp, single-pass chunk merge on the pool; 0.5B Q8_0 at 2k context +8.9% (attention phase -40%); ids identical on 6 long runs, fidelity KL 7.5e-12, top-1 1023/1023 |
+| Two-pass GQA decode attention (int8 KV) | precise vector exp replaces per-token scalar exp, per-32-scaled value sum; 0.5B Q8_0 +9.5% at 2k and +17.1% at 3.8k context (attention phase -38%); ids identical, fidelity KL within noise (940/1023 vs 941/1023, one near-tie) |
 | Sampled sixth verifier row | 0.5B locked 128 tok: 22 -> 19 steps, 4.86 -> 5.79 accepted/step, 116 vs 93 t/s best; story neutral; sampled ids identical |
 | Vectorized softmax max/sum | sampler phase 1.4-1.6x faster (top-p and no-cut); sampled ids identical on every config; greedy unchanged |
 | GEMV f32 4096² | 18.4 GB/s on 1 thread, 35.4 GB/s on 16 |
@@ -156,7 +157,7 @@ aegean-tge/
 | kq8d opt-in, `--kq8d attn` | f32 KV: mean KL 1.000e-3, top-1 195/199 at 199 positions; 1,199-position top-1 97.83%; decode median 1.017x at 1.2k, not stackable with head+down |
 | Quantized formats | Q8_0, Q5_0, Q5_1, Q4_0, Q4_K, Q5_K, Q6_K |
 | Context | 4096 by default, `--context` up to 32768 |
-| Tests | 192 cases, all passing |
+| Tests | 193 cases, all passing |
 
 Greedy output matched llama.cpp token for token on the original arithmetic, on
 Q8_0 and on Q4_K_M (which mixes four quantized formats in one file). On the

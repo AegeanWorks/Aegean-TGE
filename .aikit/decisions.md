@@ -163,3 +163,10 @@ contract, a dependency, a data format or the architecture; IDs are consecutive a
 - **Context**: The f16 KV GQA chunk kernel still called scalar std::exp per token per head
 - **Decision**: group_head_two_pass is a template over f32 and f16 elements, reusing the f16 key dot of the streaming kernel and the precise vector exp; int8 KV keeps the streaming kernel
 - **Consequences**: Scores unchanged, exp differs at 1e-7; ids identical in three long runs, fidelity mean KL unchanged, top-1 1022/1023 versus 1023/1023; 0.5B Q8_0 f16 KV +11.9% at 2k
+
+### ADR-023: Two-pass GQA decode attention also serves int8 KV
+- **Date**: 2026-11-26
+- **Status**: Accepted
+- **Context**: The int8 KV GQA chunk kernel still streamed an online softmax with scalar std::exp per token per head and rescaled the value accumulators whenever the running maximum moved; at a 1,953-token context attention took 23% of decode for i8 KV versus 13-16% for f16/f32
+- **Decision**: group_head_two_pass_q8 scores with the streaming kernel's q8 dot, applies exp_avx2_precise to the score array, then accumulates the int8 values widened and scaled per 32-value block with the softmax weight folded into the block scale; head_dim 64 keeps eight value accumulators in registers, other aligned head dims use the generic per-block loop; int8 KV joins the existing two-pass dispatch when head_dim is a multiple of 8
+- **Consequences**: Scores are unchanged and only the exp, weight-order and value sum differ at about 1e-7; ids identical in every A/B pair and on Phi-3.5-mini (head_dim 96, 2 pairs) and Qwen2.5-1.5B (head_dim 128, 3 pairs) cross-checks; fidelity against the scalar oracle is unchanged within noise (mean KL 3.450e-2 vs 3.441e-2, top-1 940/1023 vs 941/1023, one near-tie); i8 KV decode +9.5% at 2k context and +17.1% at 3.8k, with the attention phase 38% faster at both; tests stay 193/193 through the existing attention_group_i8_matches_float differential
