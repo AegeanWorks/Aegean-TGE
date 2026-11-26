@@ -4,6 +4,10 @@
 #include <cstdint>
 #include <cstring>
 
+#if defined(__F16C__)
+#include <immintrin.h>
+#endif
+
 #include "tge/core/thread_pool.hpp"
 
 namespace tge::cpu {
@@ -394,6 +398,23 @@ inline float half_to_float(std::uint16_t value) {
   std::memcpy(&result, &bits, sizeof(result));
   return result;
 }
+
+/// Same conversion through the F16C instruction where the translation unit is
+/// built with it (every AVX2 kernel TU). IEEE half-to-float is exact, so the
+/// result matches `half_to_float` bit for bit on every finite value, zero and
+/// infinity; the only difference is that hardware quiets a signalling-NaN
+/// scale field, which no GGUF quantizer and no test produces. The reference
+/// function above stays the definition of the semantics for scalar, oracle
+/// and test code.
+#if defined(__F16C__)
+inline float half_to_float_fast(std::uint16_t value) {
+  return _cvtsh_ss(value);
+}
+#else
+inline float half_to_float_fast(std::uint16_t value) {
+  return half_to_float(value);
+}
+#endif
 
 /// Converts one float to IEEE half, round to nearest even. Used by the f16 KV
 /// store; keeps the conversion identical for the scalar and vector paths.

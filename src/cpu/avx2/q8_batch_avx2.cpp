@@ -86,7 +86,7 @@ void gemv_q8_batch_avx2(const Q8BatchArgs& args, const GemvConfig& config) {
       for (int b = 0; b < blocks; ++b) {
         std::uint16_t sb = 0;
         std::memcpy(&sb, weight_row + b * kQ8BlockBytes, sizeof(sb));
-        scale_row[static_cast<std::size_t>(b)] = half_to_float(sb);
+        scale_row[static_cast<std::size_t>(b)] = half_to_float_fast(sb);
       }
 
       // Full and partial groups share one widened weight block across every
@@ -250,8 +250,8 @@ void gemv_q8_batch_tiled_avx2(const Q8BatchArgs& args,
         std::uint16_t bits1 = 0;
         std::memcpy(&bits0, weight0 + block * kQ8BlockBytes, 2);
         std::memcpy(&bits1, weight1 + block * kQ8BlockBytes, 2);
-        scale0[static_cast<std::size_t>(block)] = half_to_float(bits0);
-        scale1[static_cast<std::size_t>(block)] = half_to_float(bits1);
+        scale0[static_cast<std::size_t>(block)] = half_to_float_fast(bits0);
+        scale1[static_cast<std::size_t>(block)] = half_to_float_fast(bits1);
       }
       for (int token = 0; token < tokens; token += 8) {
         __m256 r0a0 = _mm256_setzero_ps();

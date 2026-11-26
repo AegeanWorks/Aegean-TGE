@@ -151,8 +151,8 @@ float dot_q4k_q8k(const Q4KBlock* x, const Q8KBlock* y, int blocks) {
   std::uint32_t utmp[4] = {};
 
   for (int i = 0; i < blocks; ++i) {
-    const float d = y[i].d * half_to_float(x[i].d_bits);
-    const float dmin = -y[i].d * half_to_float(x[i].dmin_bits);
+    const float d = y[i].d * half_to_float_fast(x[i].d_bits);
+    const float dmin = -y[i].d * half_to_float_fast(x[i].dmin_bits);
 
     std::memcpy(utmp, x[i].scales, 12);
     utmp[3] = ((utmp[2] >> 4) & kmask2) | (((utmp[1] >> 6) & kmask3) << 4);
@@ -226,7 +226,7 @@ float dot_q6k_q8k(const Q6KBlock* x, const Q8KBlock* y, int blocks) {
   __m256 acc = _mm256_setzero_ps();
 
   for (int i = 0; i < blocks; ++i) {
-    const float d = y[i].d * half_to_float(x[i].d_bits);
+    const float d = y[i].d * half_to_float_fast(x[i].d_bits);
 
     const std::uint8_t* q4 = x[i].ql;
     const std::uint8_t* qh = x[i].qh;

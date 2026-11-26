@@ -1,17 +1,14 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795711958.01044,
-    "completed_head": "476c323a4509b503089e09227462787d83747f2c",
-    "completed_tree": "2caa0eaa60d307b4d6deb3332b6ec4da31a11d82",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1795718968.39585,
+    "lease_until": 1795728877.44395,
     "owner": "kilo:1",
     "started_by": "kilo:1",
-    "status": "completed",
-    "task_id": "TGE-ATTN-I8",
-    "updated_at": 1795711768.39585,
+    "status": "in_progress",
+    "task_id": "TGE-F16C-SCALE",
+    "updated_at": 1795721677.44395,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,42 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "kiro:1",
-      "checklists": "passed",
-      "description": "[milestone 1/3] Bounded sixteen-band split for fused decode kernels; 1.5B +8.1%, 3B +12.7%, small models flat, tests and gates pass",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQUANT-DECODE",
-      "timestamp": 1795645185.47493,
-      "timestamp_str": "2026-11-26 01:19:45",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kiro:1",
-      "checklists": "passed",
-      "description": "[milestone 2/3] Shared decode_band_rows; Q8_0 decode eight bounded bands per worker, +2.3-3.1% quiet-machine, tests and gates pass",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQUANT-DECODE",
-      "timestamp": 1795646111.76069,
-      "timestamp_str": "2026-11-26 01:35:11",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "kiro:1",
       "checklists": "passed",
@@ -377,6 +338,48 @@
       "task_id": "TGE-ATTN-I8",
       "timestamp": 1795711958.01044,
       "timestamp_str": "2026-11-26 19:52:38"
+    },
+    {
+      "agent": "kilo:1",
+      "description": "[1/1] F16C scale decode in hot quant kernels: half_to_float_fast behind __F16C__ for kq8 batch dots, fused K-quant decode dots and Q8_0 kernels",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Faster K-quant prefill (the weakest metric vs llama.cpp) and slightly faster fused decode dots, with no change to any produced value",
+        "mitigation": "Reference half_to_float untouched for scalar/oracle/test code; tests 193/193; ids and bench A/B on every model",
+        "risks": "contract: hardware conversion is exact for finite values, zero and infinity and differs only by quieting a signalling-NaN scale field; dependency: none; concurrency: none; state: none",
+        "why": "half_to_float is a branchy software converter; the compiler emitted its special-case chain inside the per-256-weight block loop of the kq8 prefill dots and per-block scale decode of decode kernels, and disassembly showed the branch chain in dot_q4k_q8k"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "93d7b2d2bc8803d2caafeed9539e3b4f5a1025a944e476c9f82047b4d177999d",
+      "status": "in_progress",
+      "task_id": "TGE-F16C-SCALE",
+      "timestamp": 1795721348.71699,
+      "timestamp_str": "2026-11-26 22:29:08",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:1",
+      "checklists": "passed",
+      "description": "[milestone 1/1] F16C half-to-float for block scales; kq8 prefill 306.6 -> 346.6-381.6 GFLOPS at 64 tokens and 340 -> 411 at 256, q6_K +6%, fused q4_K decode +5-8%, real 1.5B prefill +15% with ids identical in 6/6 pairs, tests 193/193 and gates 4/4",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-F16C-SCALE",
+      "timestamp": 1795721677.44395,
+      "timestamp_str": "2026-11-26 22:34:37",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1

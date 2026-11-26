@@ -135,7 +135,7 @@ void gemv_q8_batch_vnni(const Q8BatchArgs& args, const GemvConfig& config) {
           const std::uint8_t* entry = weight_row + block * kQ8BlockBytes;
           std::uint16_t scale_bits = 0;
           std::memcpy(&scale_bits, entry, sizeof(scale_bits));
-          const float weight_scale = half_to_float(scale_bits);
+          const float weight_scale = half_to_float_fast(scale_bits);
 
           const __m256i weights = _mm256_loadu_si256(
               reinterpret_cast<const __m256i*>(entry + 2));
@@ -177,7 +177,7 @@ void gemv_q8_batch_vnni(const Q8BatchArgs& args, const GemvConfig& config) {
           const std::uint8_t* entry = weight_row + block * kQ8BlockBytes;
           std::uint16_t scale_bits = 0;
           std::memcpy(&scale_bits, entry, sizeof(scale_bits));
-          const float weight_scale = half_to_float(scale_bits);
+          const float weight_scale = half_to_float_fast(scale_bits);
 
           const __m256i weights = _mm256_loadu_si256(
               reinterpret_cast<const __m256i*>(entry + 2));

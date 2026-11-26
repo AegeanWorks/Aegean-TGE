@@ -7338,3 +7338,53 @@ weight-fold changes are at the 1e-7 level, as in the f32/f16 two-pass work, so t
 kernel is not bit-identical but the ids were. Tests **193/193** (the existing
 `attention_group_i8_matches_float` differential covers the new branch at its
 unchanged 1e-4 tolerance).
+
+## 2026-11-26 - F16C scale decode in the hot quant kernels (KEPT, +14-21% kq8 prefill)
+`half_to_float` is a branchy software IEEE half converter written for the scalar
+oracle. Every K-quant block stores its `d`/`dmin` as fp16, so the kq8 prefill dots
+and the fused K-quant decode dots called it once or twice per 256-weight block, and
+the Q8_0 kernels once per 32-weight block. GCC emitted the converter's full
+special-case chain (exponent tests, `bsr`, shifts, NaN branches) *inside* the block
+loop: `objdump` of `dot_q4k_q8k` shows the branch chain between the load of the
+scale bits and the multiply. The translation units already carry `-mf16c`, so the
+hardware conversion is a single `vcvtph2ps`.
+
+Change: `tge::cpu::half_to_float_fast` uses `_cvtsh_ss` when `__F16C__` is defined
+(all AVX2 kernel TUs) and falls back to `half_to_float` otherwise; the reference
+`half_to_float` is untouched for scalar, oracle and test code. IEEE half-to-float is
+exact, so the fast path returns the same bits for every finite value, zero and
+infinity; the only difference is that hardware quiets a signalling-NaN scale field,
+which no GGUF quantizer and no test produces. Call sites switched: the kq8 batch
+dots (`dot_q4k_q8k`, `dot_q6k_q8k`), every fused dequant dot and the stored
+dequantizers in `dequant_avx2.cpp`, and the Q8_0 batch/gemv/VNNI kernels.
+
+Standalone shapes, best of 5, 16 threads, old/new binaries run back to back:
+
+| shape | before | after | change |
+|---|---:|---:|---:|
+| kq8 q4_K 4864x1536, 64 tokens | 306.6 GFLOPS | 346.6-381.6 GFLOPS | +13-24% |
+| kq8 q4_K 4864x1536, 256 tokens | 340.2 GFLOPS | 411.5 GFLOPS | +21% |
+| kq8 q6_K 3072x3072, 256 tokens | 340.2 GFLOPS | 360.3 GFLOPS | +6% |
+| fused q4_K decode 896x4864, 1 token | 30.3-32.8 GFLOPS | 32.7-34.7 GFLOPS | +5-8% |
+
+Interleaved old/new pairs on real models, deterministic id prompts, ids identical in
+every pair. The machine carried unrelated load (48-58%) through this batch, so the
+ratios are the signal and the absolute rates are low:
+
+| model / prompt | pairs | median prefill old -> new | throughput |
+|---|---:|---|---:|
+| Qwen2.5-1.5B Q4_K_M, 512 tokens | 6 | 76.1 -> 87.4 t/s | **+15%** |
+| Llama-3.2-3B Q4_K_M, 256 tokens | 2 | 42.1 -> 47.6 t/s | +13% |
+| Phi-3.5-mini Q4_K_M, 256 tokens | 2 | 22.2 -> 21.2 t/s | flat (loaded) |
+| Qwen2.5-0.5B Q8_0, 512 tokens | 4 | 489.1 -> 496.6 t/s | +1.5% |
+
+The kq8 path gains most because its block loop is the tightest and it is the
+weakest prefill shape against llama.cpp (132 vs 298 t/s before this change).
+Tests **193/193**; no assertion changed.
+
+Rejected in the same session, reverted in full: a row-paired kq8 batch dot
+(`dot_q4k_q8k_pair`, `dot_q6k_q8k_pair`, two weight rows sharing every activation
+load, wired into the band loop before the F16C change). Bench throughput stayed
+flat (both variants about 350 GFLOPS at 64 and 512 tokens) and real prefill on the
+1.5B was 84.6 -> 83.3 t/s median under the same loaded machine, so the kernel is
+compute-bound, not activation-traffic bound, and the pair was removed.

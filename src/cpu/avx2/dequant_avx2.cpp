@@ -148,8 +148,8 @@ void dequantize_q4_k_avx2(const std::uint8_t* source, float* destination,
     std::uint16_t minimum_bits = 0;
     std::memcpy(&scale_bits, entry, sizeof(scale_bits));
     std::memcpy(&minimum_bits, entry + 2, sizeof(minimum_bits));
-    const float d = half_to_float(scale_bits);
-    const float dmin = half_to_float(minimum_bits);
+    const float d = half_to_float_fast(scale_bits);
+    const float dmin = half_to_float_fast(minimum_bits);
 
     const std::uint8_t* scales = entry + 4;
     const std::uint8_t* quants = entry + 16;
@@ -195,8 +195,8 @@ float dot_q4k_row_avx2(const std::uint8_t* source, const float* input,
     std::uint16_t minimum_bits = 0;
     std::memcpy(&scale_bits, entry, sizeof(scale_bits));
     std::memcpy(&minimum_bits, entry + 2, sizeof(minimum_bits));
-    const float d = half_to_float(scale_bits);
-    const float dmin = half_to_float(minimum_bits);
+    const float d = half_to_float_fast(scale_bits);
+    const float dmin = half_to_float_fast(minimum_bits);
 
     const std::uint8_t* scales = entry + 4;
     const std::uint8_t* quants = entry + 16;
@@ -257,7 +257,7 @@ void dequantize_q6_k_avx2(const std::uint8_t* source, float* destination,
     const auto* scales = reinterpret_cast<const std::int8_t*>(entry + 192);
     std::uint16_t scale_bits = 0;
     std::memcpy(&scale_bits, entry + 208, sizeof(scale_bits));
-    const float d = half_to_float(scale_bits);
+    const float d = half_to_float_fast(scale_bits);
 
     float* out = destination + block * kKBlockElements;
     for (int half = 0; half < kKBlockElements; half += 128) {
@@ -302,7 +302,7 @@ float dot_q6k_row_avx2(const std::uint8_t* source, const float* input,
     const auto* scales = reinterpret_cast<const std::int8_t*>(entry + 192);
     std::uint16_t scale_bits = 0;
     std::memcpy(&scale_bits, entry + 208, sizeof(scale_bits));
-    const float d = half_to_float(scale_bits);
+    const float d = half_to_float_fast(scale_bits);
     const float* in = input + block * kKBlockElements;
 
     for (int half = 0; half < kKBlockElements; half += 128) {
@@ -444,7 +444,7 @@ void dequantize_q5_0_avx2(const std::uint8_t* source, float* destination,
     const std::uint8_t* entry = source + block * kQ5_0BlockBytes;
     std::uint16_t scale_bits = 0;
     std::memcpy(&scale_bits, entry, sizeof(scale_bits));
-    const float d = half_to_float(scale_bits);
+    const float d = half_to_float_fast(scale_bits);
     std::uint32_t high_bits = 0;
     std::memcpy(&high_bits, entry + 2, sizeof(high_bits));
     const std::uint8_t* quants = entry + 6;
@@ -505,8 +505,8 @@ void dequantize_q5_1_avx2(const std::uint8_t* source, float* destination,
     std::uint16_t minimum_bits = 0;
     std::memcpy(&scale_bits, entry, sizeof(scale_bits));
     std::memcpy(&minimum_bits, entry + 2, sizeof(minimum_bits));
-    const float d = half_to_float(scale_bits);
-    const float m = half_to_float(minimum_bits);
+    const float d = half_to_float_fast(scale_bits);
+    const float m = half_to_float_fast(minimum_bits);
     std::uint32_t high_bits = 0;
     std::memcpy(&high_bits, entry + 4, sizeof(high_bits));
     const std::uint8_t* quants = entry + 8;
@@ -572,8 +572,8 @@ void dequantize_q5_k_avx2(const std::uint8_t* source, float* destination,
     std::uint16_t minimum_bits = 0;
     std::memcpy(&scale_bits, entry, sizeof(scale_bits));
     std::memcpy(&minimum_bits, entry + 2, sizeof(minimum_bits));
-    const float d = half_to_float(scale_bits);
-    const float dmin = half_to_float(minimum_bits);
+    const float d = half_to_float_fast(scale_bits);
+    const float dmin = half_to_float_fast(minimum_bits);
 
     const std::uint8_t* scales = entry + 4;
     const std::uint8_t* high = entry + 16;
@@ -659,7 +659,7 @@ float dot_q5_0_row_avx2(const std::uint8_t* source, const float* input,
     std::uint32_t high_bits = 0;
     std::memcpy(&scale_bits, entry, sizeof(scale_bits));
     std::memcpy(&high_bits, entry + 2, sizeof(high_bits));
-    const __m256 scale = _mm256_set1_ps(half_to_float(scale_bits));
+    const __m256 scale = _mm256_set1_ps(half_to_float_fast(scale_bits));
     const __m256i values = _mm256_sub_epi8(
         legacy_q5_values(entry + 6, high_bits), _mm256_set1_epi8(16));
     const float* in = input + block * kLegacyElements;
@@ -689,8 +689,8 @@ float dot_q5_1_row_avx2(const std::uint8_t* source, const float* input,
     std::memcpy(&scale_bits, entry, sizeof(scale_bits));
     std::memcpy(&minimum_bits, entry + 2, sizeof(minimum_bits));
     std::memcpy(&high_bits, entry + 4, sizeof(high_bits));
-    const __m256 scale = _mm256_set1_ps(half_to_float(scale_bits));
-    const __m256 minimum = _mm256_set1_ps(half_to_float(minimum_bits));
+    const __m256 scale = _mm256_set1_ps(half_to_float_fast(scale_bits));
+    const __m256 minimum = _mm256_set1_ps(half_to_float_fast(minimum_bits));
     const __m256i values = legacy_q5_values(entry + 8, high_bits);
     const float* in = input + block * kLegacyElements;
     for (int slice = 0; slice < 4; ++slice) {
@@ -719,8 +719,8 @@ float dot_q5k_row_avx2(const std::uint8_t* source, const float* input,
     std::uint16_t minimum_bits = 0;
     std::memcpy(&scale_bits, entry, sizeof(scale_bits));
     std::memcpy(&minimum_bits, entry + 2, sizeof(minimum_bits));
-    const float d = half_to_float(scale_bits);
-    const float dmin = half_to_float(minimum_bits);
+    const float d = half_to_float_fast(scale_bits);
+    const float dmin = half_to_float_fast(minimum_bits);
     const std::uint8_t* scales = entry + 4;
     const __m256i high = _mm256_loadu_si256(
         reinterpret_cast<const __m256i*>(entry + 16));

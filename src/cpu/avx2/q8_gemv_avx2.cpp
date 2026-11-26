@@ -35,7 +35,7 @@ inline float dot_row_q8(const std::uint8_t* row, const float* vector,
     const std::uint8_t* entry = row + block * kQ8BlockBytes;
     std::uint16_t scale_bits = 0;
     std::memcpy(&scale_bits, entry, sizeof(scale_bits));
-    const __m256 scale = _mm256_set1_ps(half_to_float(scale_bits));
+    const __m256 scale = _mm256_set1_ps(half_to_float_fast(scale_bits));
 
     const auto* values = reinterpret_cast<const std::int8_t*>(entry + 2);
     const float* vector_block = vector + block * kQ8BlockElements;
