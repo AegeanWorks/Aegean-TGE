@@ -7484,3 +7484,28 @@ above point the same way. The whole prototype was reverted (kernel, packer, test
 bench hook, header changes). Consequence for the roadmap: llama.cpp's prefill lead is
 still unexplained, and the next attempt should profile llama.cpp's prefill per kernel
 rather than assume the 8x8 layout is the cause.
+
+## 2026-11-26 - Where the remaining gap actually sits (diagnostics, no change)
+Two comparisons bound the remaining work. First, the batch harness is not
+K-quant-specific: at 4864x1536 x 64 tokens in one window, the Q8_0 batch kernel (the
+8-token widened-weight design) reads 427.1/450.7 GFLOPS while the integer kq8 path
+reads 289.3/302.2 GFLOPS for Q4_K and 286.1/296.5 for Q6_K. Earlier windows put kq8
+at 420-452, so the machine still swings +-30% between windows; only same-window
+pairs are comparable. llama.cpp's effective prefill on the 1.5B is ~1.1 TFLOP/s, and
+its Q8_0 prefill on the 0.5B (~570 t/s) is ~0.72 TFLOP/s, so its K-quant path is
+faster per MAC than its own Q8_0 path - consistent with the installed Alder Lake
+AVX-VNNI backend doing the K-quant dots in the integer domain.
+
+Second, on Llama-3.2-3B Q4_K_M at 12 threads, 256-token prompt, 1024 context:
+tge decode 20.5 and 18.2 t/s versus llama-bench tg32 22.13 and 23.00; the phase line
+shows decode matvec at 95%, attention 4%, norm 0%. The 1.5B is 39.5-40.0 versus
+llama tg32 ~44.6. So the whole remaining decode deficit is the K-quant matvec dot,
+on both model sizes, and attention/norm are done.
+
+Open candidates for the next session, in cost order: (1) an opt-in AVX-VNNI variant
+of the Q4_K x Q8_K dot (dpbusd on the nibble bytes with the standard Q8_K activation
+block, per-sub-block float scale) compiled in its own TU the way q8_batch_vnni.cpp
+is; the earlier VNNI trial that lost 0.62-0.99x changed the activation layout, which
+this does not. It lifts prefill and the opt-in integer decode, not the default
+lossless float decode. (2) per-kernel timing of a real llama.cpp prefill before
+writing anything else.
