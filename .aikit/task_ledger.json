@@ -1,17 +1,18 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1795732068.19827,
-    "completed_head": "9519d344b26849a1793b839e57eb4c33df5c2144",
-    "completed_tree": "b837ca42acec20b9c356b4fe275f2fef7c3fbcc4",
+    "completed_at": 1795732598.22524,
+    "completed_head": "3b15d9230bbd4d3321316e4362599beb762f1110",
+    "completed_tree": "951a3727e855c67455baed35fd1bc3e48dbeea2e",
+    "completed_without_impact_assessment": true,
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1795739168.99604,
+    "lease_until": 1795739797.77468,
     "owner": "kilo:1",
     "started_by": "kilo:1",
     "status": "completed",
-    "task_id": "TGE-KQ8-REPACK",
-    "updated_at": 1795731968.99604,
+    "task_id": "TGE-GAP-NOTES",
+    "updated_at": 1795732597.77468,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,48 +21,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "kiro:1",
-      "description": "[1/1] Two-pass f32 GQA decode attention, precise vector exp, parallel single-pass chunk merge",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Faster long-context decode with unchanged tokens",
-        "mitigation": "Scalar-oracle test at unchanged 1e-4 tolerance, id comparison on six long runs, fidelity harness KL and top-1",
-        "risks": "contract: not bit-identical to the streaming kernel; dependency: none; concurrency: merge now runs on the pool over disjoint heads; state: group state buffers unchanged",
-        "why": "Attention was 16-21% of decode at 2k context and about 3x off its bandwidth roofline due to scalar exp and a serial merge"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "b33782d57d6422ff1b12e707a4c7b179f8bceb8a7ceb5e1a9cf0ea41b6071373",
-      "status": "in_progress",
-      "task_id": "TGE-ATTN-GQA",
-      "timestamp": 1795673627.47002,
-      "timestamp_str": "2026-11-26 09:13:47",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kiro:1",
-      "checklists": "passed",
-      "description": "[milestone 1/1] Two-pass f32 GQA attention + parallel merge; 0.5B +8.9% at 2k, ids identical, fidelity unchanged, tests and gates pass",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-ATTN-GQA",
-      "timestamp": 1795673753.69541,
-      "timestamp_str": "2026-11-26 09:15:53",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "kiro:1",
       "delivery": {
@@ -402,6 +361,41 @@
       "task_id": "TGE-KQ8-REPACK",
       "timestamp": 1795732068.19827,
       "timestamp_str": "2026-11-27 01:27:48"
+    },
+    {
+      "agent": "kilo:1",
+      "checklists": "passed",
+      "description": "[milestone 1/1] Record the same-window batch-format comparison and the Llama-3B decode phase split in the measurement log; docs only, no code change",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-GAP-NOTES",
+      "timestamp": 1795732597.77468,
+      "timestamp_str": "2026-11-27 01:36:37",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:1",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-GAP-NOTES' completed successfully.",
+      "head": "3b15d9230bbd4d3321316e4362599beb762f1110",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-GAP-NOTES",
+      "timestamp": 1795732598.22524,
+      "timestamp_str": "2026-11-27 01:36:38"
     }
   ],
   "version": 1
