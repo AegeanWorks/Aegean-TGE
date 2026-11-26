@@ -7245,3 +7245,36 @@ and widening slices from memory instead of extracting lanes (0.5B Q4_K_M 104.48 
 (-37% to -64% on 1.5B Q4_K_M, 0.5B Q4_K_M and Coder-1.5B Q8_0, 0 wins of 10);
 default-on `--speculative` on natural text (-1.2% to -3.3%, 0-1 wins of 6, ids
 identical). Tests 193/193, gates 4/4 at every commit.
+
+## 2026-11-26 - Two-pass GQA decode attention and parallel single-pass merge (KEPT, +8.9% at 2k context)
+Target: decode tokens/s at long context, no quality loss. At a 2,000-token context
+the attention phase took 21% of decode on Qwen2.5-0.5B Q8_0 (130 ms over 47 tokens,
+2.8 ms/token against about 0.8 ms at memory bandwidth) and 16% on the 1.5B Q4_K_M.
+Two causes in the GQA path used from position 256: `attention_group_avx2` streamed an
+online softmax and called scalar `std::exp` once per token per query head, and
+`merge_gqa_chunks` ran serially on the calling thread, 14 heads x 12 chunks x two
+`std::exp` per layer.
+Changes: (1) for f32 KV the chunk kernel is now a two-pass softmax like
+`attention_head_avx2` (scores, vector exp, weighted value sum), with the 64-wide
+value sum held in eight registers; it returns the same state (chunk max, sum of
+exp(score - max), unnormalised value sum). It uses a new `exp_avx2_precise`
+(Cody-Waite reduction plus the Cephes minimax polynomial, about 1e-7 relative):
+the first version with the shared `exp_avx2` (~1e-6) failed
+`attention_group_avx2_matches_scalar` at its absolute 1e-4 on sums near 150, and the
+test was kept unchanged. f16 and int8 KV keep the streaming kernel. (2) the merge
+takes the global maximum, one exp per chunk, no accumulator rescale, and runs over
+heads on the pool. Attention phase 142.8 -> 85.3 ms on the 0.5B (-40%).
+Quiet-machine interleaved A/B at a 2,000-token context against the preceding commit's
+binary, ids identical in every pair:
+| model | pairs | wins | median old -> new | throughput |
+|---|---:|---:|---|---:|
+| Qwen2.5-0.5B Q8_0 | 6 | 6 | 74.46 -> 81.05 t/s | **+8.9%** |
+| Qwen2.5-1.5B Q4_K_M | 5 | 4 | 29.54 -> 30.18 t/s | +2.2% |
+Quality: generated ids identical to the old binary over 200 tokens at a 1,000-token
+context, 120 tokens at 3,800, 150 on the 1.5B at 2,000, 80 on Llama-3B (head_dim 128)
+at 1,000, and 300 tokens of natural text on 0.5B Q8_0 and Coder-1.5B Q8_0. `tge
+fidelity` against the scalar oracle on docs/measurement-log.md (1,023 positions):
+mean KL 7.545e-12 (before 7.402e-12), worst 5.3e-10, max logit difference 1.24e-4
+(before 1.18e-4), top-1 1023/1023. Tests **193/193**.
+Not bit-identical to the old streaming kernel (different exp), unlike the matvec
+work; the numerical change is at the 1e-7 level and priced by the fidelity run.

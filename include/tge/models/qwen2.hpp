@@ -459,11 +459,12 @@ class Qwen2 {
   /// before `uses_gqa`, so sparse takes the per-head loop at long context;
   /// GQA keeps the exact dense path whenever sparse does not apply.
   bool uses_sparse(int position) const;
-  /// Merges one query head's per-chunk online-softmax states.
+  /// Merges one query head's per-chunk softmax states into its output: one pass
+  /// over the chunks against the global maximum, one exp per chunk.
   static void merge_gqa_chunks(const float* maxima, const float* sums,
                                const float* accumulators, std::size_t base,
                                int chunks, int group, int group_head,
-                               int head_dim, float* reduction, float* out);
+                               int head_dim, float* out);
 
   gguf::File file_;
   Qwen2Config config_;
@@ -531,7 +532,6 @@ class Qwen2 {
   std::vector<float> group_maxima_;
   std::vector<float> group_sums_;
   std::vector<float> group_acc_;
-  std::vector<float> reduction_acc_;
   // Cosine and sine for every position and rotary half, built once at load.
   std::vector<float> rope_cos_;
   std::vector<float> rope_sin_;

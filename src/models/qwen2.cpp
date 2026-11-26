@@ -619,8 +619,6 @@ std::unique_ptr<Qwen2> Qwen2::load(const std::string& path, std::string& error,
     model->group_sums_.assign(gqa_states, 0.0F);
     model->group_acc_.assign(
         gqa_states * static_cast<std::size_t>(config.head_dim), 0.0F);
-    model->reduction_acc_.assign(
-        static_cast<std::size_t>(config.head_dim), 0.0F);
     model->batch_x_.assign(prefill_rows * static_cast<std::size_t>(dim), 0.0F);
     model->batch_h_.assign(prefill_rows * static_cast<std::size_t>(dim), 0.0F);
     model->batch_q_.assign(prefill_rows * static_cast<std::size_t>(dim), 0.0F);
@@ -1527,7 +1525,7 @@ void Qwen2::attention_gqa(int sequence, int layer, int position,
   });
 
   // Merge the per-chunk online-softmax states for each query head.
-  for (int head = 0; head < heads; ++head) {
+  pool.parallel_for(heads, 1, [&](int head) {
     const int kv_head = head / group;
     const int group_head = head % group;
     const std::size_t base =
@@ -1536,58 +1534,56 @@ void Qwen2::attention_gqa(int sequence, int layer, int position,
         static_cast<std::size_t>(group);
     merge_gqa_chunks(group_maxima_.data(), group_sums_.data(),
                      group_acc_.data(), base, actual_chunks, group, group_head,
-                     head_dim, reduction_acc_.data(),
-                     out + static_cast<std::size_t>(head) * head_dim);
-  }
+                     head_dim, out + static_cast<std::size_t>(head) * head_dim);
+  });
 }
 
 void Qwen2::merge_gqa_chunks(const float* maxima, const float* sums,
                              const float* accumulators, std::size_t base,
                              int chunks, int group, int group_head,
-                             int head_dim, float* reduction, float* out) {
-  bool initialized = false;
+                             int head_dim, float* out) {
+  const auto state_of = [&](int chunk) {
+    return base +
+           static_cast<std::size_t>(chunk) * static_cast<std::size_t>(group) +
+           static_cast<std::size_t>(group_head);
+  };
+  // Empty chunks (no positive sum) contribute nothing. The rest are combined
+  // against the global maximum, so each needs one exp and no rescaling of a
+  // running state.
   float maximum = -INFINITY;
-  float sum = 0.0F;
-  for (int index = 0; index < head_dim; ++index) {
-    reduction[index] = 0.0F;
-  }
-
+  bool any = false;
   for (int chunk = 0; chunk < chunks; ++chunk) {
-    const std::size_t state =
-        base +
-        static_cast<std::size_t>(chunk) * static_cast<std::size_t>(group) +
-        static_cast<std::size_t>(group_head);
-    const float chunk_max = maxima[state];
+    const std::size_t state = state_of(chunk);
+    if (sums[state] > 0.0F) {
+      maximum = std::max(maximum, maxima[state]);
+      any = true;
+    }
+  }
+  for (int index = 0; index < head_dim; ++index) {
+    out[index] = 0.0F;
+  }
+  if (!any) {
+    return;
+  }
+  float sum = 0.0F;
+  for (int chunk = 0; chunk < chunks; ++chunk) {
+    const std::size_t state = state_of(chunk);
     const float chunk_sum = sums[state];
     if (!(chunk_sum > 0.0F)) {
       continue;
     }
+    const float beta = std::exp(maxima[state] - maximum);
+    sum += chunk_sum * beta;
     const float* chunk_acc =
         accumulators + state * static_cast<std::size_t>(head_dim);
-    if (!initialized) {
-      maximum = chunk_max;
-      sum = chunk_sum;
-      for (int index = 0; index < head_dim; ++index) {
-        reduction[index] = chunk_acc[index];
-      }
-      initialized = true;
-      continue;
-    }
-
-    const float merged_max = std::max(maximum, chunk_max);
-    const float alpha = std::exp(maximum - merged_max);
-    const float beta = std::exp(chunk_max - merged_max);
-    sum = sum * alpha + chunk_sum * beta;
     for (int index = 0; index < head_dim; ++index) {
-      reduction[index] = reduction[index] * alpha + chunk_acc[index] * beta;
+      out[index] += chunk_acc[index] * beta;
     }
-    maximum = merged_max;
   }
-
-  if (initialized && sum > 0.0F) {
+  if (sum > 0.0F) {
     const float inverse = 1.0F / sum;
     for (int index = 0; index < head_dim; ++index) {
-      out[index] = reduction[index] * inverse;
+      out[index] *= inverse;
     }
   } else {
     for (int index = 0; index < head_dim; ++index) {
@@ -1595,7 +1591,6 @@ void Qwen2::merge_gqa_chunks(const float* maxima, const float* sums,
     }
   }
 }
-
 void Qwen2::attention_batch(int sequence, int layer, int start_position,
                              int tokens) {
   const std::uint64_t t0 = clock_ns();

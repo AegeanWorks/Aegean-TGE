@@ -149,3 +149,10 @@ contract, a dependency, a data format or the architecture; IDs are consecutive a
 - **Context**: Per 256-weight block the fused dots spent about as many instructions on scalar scale unpacking, multiplies and broadcasts as on the vector body, leaving K-quant decode compute-bound per core
 - **Decision**: k_scale_min_factors unpacks Q4_K/Q5_K scales and minimums with 32-bit integer ops and converts and multiplies them as vectors; Q6_K converts its int8 scales as a vector; the dots broadcast factors from a stack array
 - **Consequences**: Same integers and same single float multiplies, so bit-identical (memcmp tests); 1.5B Q4_K_M +9.3% and 3B +11.7% decode, small models flat
+
+### ADR-021: Two-pass f32 GQA decode attention with precise vector exp and parallel merge
+- **Date**: 2026-11-26
+- **Status**: Accepted
+- **Context**: At long context the GQA chunk kernel called scalar std::exp per token per head and the chunk merge ran serially with two exps per chunk, so attention ran about 3x off its memory roofline
+- **Decision**: attention_group_avx2 uses a two-pass softmax for f32 KV with exp_avx2_precise (about 1e-7 relative, Cody-Waite plus Cephes minimax), value sum in registers at head_dim 64; merge_gqa_chunks does a single pass against the global maximum on the pool; f16 and int8 KV unchanged; the scalar-oracle test tolerance is unchanged
+- **Consequences**: Not bit-identical to the streaming kernel but within 1e-7 relative: ids identical in six long runs, fidelity KL 7.5e-12 and top-1 1023/1023; 0.5B Q8_0 +8.9% at 2k context
