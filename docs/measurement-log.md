@@ -7388,3 +7388,14 @@ load, wired into the band loop before the F16C change). Bench throughput stayed
 flat (both variants about 350 GFLOPS at 64 and 512 tokens) and real prefill on the
 1.5B was 84.6 -> 83.3 t/s median under the same loaded machine, so the kernel is
 compute-bound, not activation-traffic bound, and the pair was removed.
+
+Also rejected in the same session, reverted: the kq8 batch band loop rewritten
+token-outer (each token's activation row read once per band instead of once per
+weight row). Bench stayed flat to slightly negative: q4_K 4864x1536 at 64 tokens
+208.8-333.7 GFLOPS versus 292.1-352.8 row-outer, at 256 tokens 246.9-343.2 versus
+278.1-378.0. The activation stream is not the limiter either; with both the pair
+and the loop flip measured, the kq8 batch sits at its AVX2 instruction bound
+(about 400 GFLOPS after the F16C change). llama.cpp's ~770 GFLOPS on the same
+shape comes from its 8x8 repack GEMM, which is AVX-512-only in its source and is
+not available to this AVX2 CPU; a tge version of that kernel family is the open
+prefill item.
