@@ -7278,3 +7278,26 @@ mean KL 7.545e-12 (before 7.402e-12), worst 5.3e-10, max logit difference 1.24e-
 (before 1.18e-4), top-1 1023/1023. Tests **193/193**.
 Not bit-identical to the old streaming kernel (different exp), unlike the matvec
 work; the numerical change is at the 1e-7 level and priced by the fidelity run.
+
+## 2026-11-26 - Two-pass GQA decode attention extended to f16 KV (KEPT, +11.9% at 2k context)
+The two-pass kernel from the previous GQA entry is now a template over the KV
+element type, so `--kv f16` takes it too (f32 behaviour unchanged). The f16 score dot
+is the streaming kernel's own (two accumulators over 16-wide steps, 8-wide step,
+scalar tail), so scores are unchanged; only the exp and the value sum differ. Int8
+KV keeps the streaming kernel. Quiet-machine interleaved A/B at a 2,000-token
+context, `--kv f16`, against the preceding commit's binary, ids identical in every
+pair:
+| model | pairs | wins | median old -> new | throughput |
+|---|---:|---:|---|---:|
+| Qwen2.5-0.5B Q8_0 | 5 | 4 | 70.98 -> 79.40 t/s | **+11.9%** |
+| Qwen2.5-1.5B Q4_K_M | 4 | 3 | 30.57 -> 31.29 t/s | +2.4% |
+Quality: generated ids identical to the old binary for 200 tokens (0.5B Q8_0), 120
+(1.5B Q4_K_M) and 60 (Llama-3B, head_dim 128) with `--kv f16`. `tge fidelity --kv f16`
+against the scalar oracle on docs/measurement-log.md (1,023 positions): mean KL
+1.762e-6 (before 1.783e-6), worst 8.1e-5 (before 7.5e-5), max logit difference
+4.86e-2 (before 5.03e-2), top-1 1022/1023 (before 1023/1023): one near-tie position
+now disagrees with the oracle, which itself reads f16 keys, so this is noise-level
+rather than a regression in mean divergence. Tests **193/193** (the existing
+`attention_group_half_matches_scalar_and_float` covers the f16 branch).
+A 3,800-token f32 A/B could not be taken: the machine stayed above 40% load for
+over an hour, and loaded runs read 11 t/s against 50 t/s quiet.

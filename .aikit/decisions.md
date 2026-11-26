@@ -156,3 +156,10 @@ contract, a dependency, a data format or the architecture; IDs are consecutive a
 - **Context**: At long context the GQA chunk kernel called scalar std::exp per token per head and the chunk merge ran serially with two exps per chunk, so attention ran about 3x off its memory roofline
 - **Decision**: attention_group_avx2 uses a two-pass softmax for f32 KV with exp_avx2_precise (about 1e-7 relative, Cody-Waite plus Cephes minimax), value sum in registers at head_dim 64; merge_gqa_chunks does a single pass against the global maximum on the pool; f16 and int8 KV unchanged; the scalar-oracle test tolerance is unchanged
 - **Consequences**: Not bit-identical to the streaming kernel but within 1e-7 relative: ids identical in six long runs, fidelity KL 7.5e-12 and top-1 1023/1023; 0.5B Q8_0 +8.9% at 2k context
+
+### ADR-022: Two-pass GQA decode attention also serves f16 KV
+- **Date**: 2026-11-26
+- **Status**: Accepted
+- **Context**: The f16 KV GQA chunk kernel still called scalar std::exp per token per head
+- **Decision**: group_head_two_pass is a template over f32 and f16 elements, reusing the f16 key dot of the streaming kernel and the precise vector exp; int8 KV keeps the streaming kernel
+- **Consequences**: Scores unchanged, exp differs at 1e-7; ids identical in three long runs, fidelity mean KL unchanged, top-1 1022/1023 versus 1023/1023; 0.5B Q8_0 f16 KV +11.9% at 2k

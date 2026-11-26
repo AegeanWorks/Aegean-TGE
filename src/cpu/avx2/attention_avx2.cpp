@@ -491,15 +491,51 @@ void attention_head_static_sparse_fp16_avx2(const AttentionArgs& args,
 
 namespace {
 
-/// One query head of a GQA chunk over an f32 KV range, as a two-pass softmax:
-/// all scores, then the shared vector exp (the same one `attention_head_avx2`
-/// uses), then the weighted value sum. The result is the same state the
-/// streaming kernel produces: the chunk maximum, the sum of exp(score - max)
-/// and the unnormalised value sum. The streaming kernel called scalar
-/// `std::exp` once per token per head, which dominated attention at long
-/// context. With head_dim 64 the value sum stays in eight registers.
-void group_head_two_pass_f32(const AttentionGroupArgs& args, int head,
-                             float* scores) {
+/// Eight KV elements as floats: f32 loads directly, f16 converts.
+inline __m256 load_kv(const float* values) { return _mm256_loadu_ps(values); }
+inline __m256 load_kv(const std::uint16_t* values) {
+  return _mm256_cvtph_ps(
+      _mm_loadu_si128(reinterpret_cast<const __m128i*>(values)));
+}
+
+inline float key_dot(const float* query, const float* key, int head_dim) {
+  return dot_avx2(query, key, head_dim);
+}
+
+/// The f16 key dot of the streaming kernel: two accumulators over 16-wide
+/// steps, then an 8-wide step, then a scalar tail.
+inline float key_dot(const float* query, const std::uint16_t* key,
+                     int head_dim) {
+  __m256 acc0 = _mm256_setzero_ps();
+  __m256 acc1 = _mm256_setzero_ps();
+  int index = 0;
+  for (; index + 16 <= head_dim; index += 16) {
+    acc0 = _mm256_fmadd_ps(_mm256_loadu_ps(query + index), load_kv(key + index),
+                           acc0);
+    acc1 = _mm256_fmadd_ps(_mm256_loadu_ps(query + index + 8),
+                           load_kv(key + index + 8), acc1);
+  }
+  for (; index + 8 <= head_dim; index += 8) {
+    acc0 = _mm256_fmadd_ps(_mm256_loadu_ps(query + index), load_kv(key + index),
+                           acc0);
+  }
+  float dot = horizontal_sum(_mm256_add_ps(acc0, acc1));
+  for (; index < head_dim; ++index) {
+    dot += query[index] * half_to_float(key[index]);
+  }
+  return dot;
+}
+
+/// One query head of a GQA chunk over an f32 or f16 KV range, as a two-pass
+/// softmax: all scores, then the precise vector exp, then the weighted value
+/// sum. The result is the same state the streaming kernel produces: the chunk
+/// maximum, the sum of exp(score - max) and the unnormalised value sum. The
+/// streaming kernel called scalar `std::exp` once per token per head, which
+/// dominated attention at long context. With head_dim 64 the value sum stays
+/// in eight registers.
+template <typename Element>
+void group_head_two_pass(const AttentionGroupArgs& args, const Element* keys,
+                         const Element* values, int head, float* scores) {
   const int head_dim = args.head_dim;
   const int stride = args.kv_stride;
   const int count = args.count;
@@ -510,8 +546,8 @@ void group_head_two_pass_f32(const AttentionGroupArgs& args, int head,
   float maximum = -INFINITY;
   for (int token = 0; token < count; ++token) {
     const float score =
-        dot_avx2(query, args.keys + static_cast<std::size_t>(token) * stride,
-                 head_dim) *
+        key_dot(query, keys + static_cast<std::size_t>(token) * stride,
+                head_dim) *
         args.scale;
     scores[token] = score;
     maximum = std::max(maximum, score);
@@ -524,8 +560,8 @@ void group_head_two_pass_f32(const AttentionGroupArgs& args, int head,
     int token = 0;
     const int blocked = count & ~7;
     for (; token < blocked; token += 8) {
-      const __m256 e =
-          exp_avx2_precise(_mm256_sub_ps(_mm256_loadu_ps(scores + token), vmax));
+      const __m256 e = exp_avx2_precise(
+          _mm256_sub_ps(_mm256_loadu_ps(scores + token), vmax));
       _mm256_storeu_ps(scores + token, e);
       vsum = _mm256_add_ps(vsum, e);
     }
@@ -547,16 +583,16 @@ void group_head_two_pass_f32(const AttentionGroupArgs& args, int head,
     __m256 a6 = _mm256_setzero_ps();
     __m256 a7 = _mm256_setzero_ps();
     for (int token = 0; token < count; ++token) {
-      const float* value = args.values + static_cast<std::size_t>(token) * stride;
+      const Element* value = values + static_cast<std::size_t>(token) * stride;
       const __m256 weight = _mm256_set1_ps(scores[token]);
-      a0 = _mm256_fmadd_ps(weight, _mm256_loadu_ps(value), a0);
-      a1 = _mm256_fmadd_ps(weight, _mm256_loadu_ps(value + 8), a1);
-      a2 = _mm256_fmadd_ps(weight, _mm256_loadu_ps(value + 16), a2);
-      a3 = _mm256_fmadd_ps(weight, _mm256_loadu_ps(value + 24), a3);
-      a4 = _mm256_fmadd_ps(weight, _mm256_loadu_ps(value + 32), a4);
-      a5 = _mm256_fmadd_ps(weight, _mm256_loadu_ps(value + 40), a5);
-      a6 = _mm256_fmadd_ps(weight, _mm256_loadu_ps(value + 48), a6);
-      a7 = _mm256_fmadd_ps(weight, _mm256_loadu_ps(value + 56), a7);
+      a0 = _mm256_fmadd_ps(weight, load_kv(value), a0);
+      a1 = _mm256_fmadd_ps(weight, load_kv(value + 8), a1);
+      a2 = _mm256_fmadd_ps(weight, load_kv(value + 16), a2);
+      a3 = _mm256_fmadd_ps(weight, load_kv(value + 24), a3);
+      a4 = _mm256_fmadd_ps(weight, load_kv(value + 32), a4);
+      a5 = _mm256_fmadd_ps(weight, load_kv(value + 40), a5);
+      a6 = _mm256_fmadd_ps(weight, load_kv(value + 48), a6);
+      a7 = _mm256_fmadd_ps(weight, load_kv(value + 56), a7);
     }
     _mm256_storeu_ps(accumulators, a0);
     _mm256_storeu_ps(accumulators + 8, a1);
@@ -571,12 +607,12 @@ void group_head_two_pass_f32(const AttentionGroupArgs& args, int head,
       accumulators[index] = 0.0F;
     }
     for (int token = 0; token < count; ++token) {
-      const float* value = args.values + static_cast<std::size_t>(token) * stride;
+      const Element* value = values + static_cast<std::size_t>(token) * stride;
       const __m256 weight = _mm256_set1_ps(scores[token]);
       for (int index = 0; index < head_dim; index += 8) {
         _mm256_storeu_ps(
             accumulators + index,
-            _mm256_fmadd_ps(weight, _mm256_loadu_ps(value + index),
+            _mm256_fmadd_ps(weight, load_kv(value + index),
                             _mm256_loadu_ps(accumulators + index)));
       }
     }
@@ -584,7 +620,6 @@ void group_head_two_pass_f32(const AttentionGroupArgs& args, int head,
   args.maxima[head] = maximum;
   args.sums[head] = total;
 }
-
 }  // namespace
 
 void attention_group_avx2(const AttentionGroupArgs& args) {
@@ -597,13 +632,17 @@ void attention_group_avx2(const AttentionGroupArgs& args) {
   const bool q8 = args.q8;
   const int scale_stride = stride / 32;
 
-  if (!q8 && !half && head_dim % 8 == 0 && count > 0) {
+  if (!q8 && head_dim % 8 == 0 && count > 0) {
     thread_local std::vector<float> scores;
     if (scores.size() < static_cast<std::size_t>(count)) {
       scores.resize(static_cast<std::size_t>(count));
     }
     for (int head = 0; head < args.group_heads; ++head) {
-      group_head_two_pass_f32(args, head, scores.data());
+      if (half) {
+        group_head_two_pass(args, half_keys, half_values, head, scores.data());
+      } else {
+        group_head_two_pass(args, args.keys, args.values, head, scores.data());
+      }
     }
     return;
   }
