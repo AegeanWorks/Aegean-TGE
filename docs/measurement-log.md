@@ -7450,3 +7450,37 @@ The thread sweep that this re-test prompted also deserves a note: decode t/s for
 1.5B scattered 33.3-35.5 across 10-14 threads under 23-48% load, with the same
 crossings reversing between rounds, and the log already records 14 threads as
 measured and rejected on a quiet machine; no default changed.
+
+## 2026-11-26 - Eight-row packed Q4_K prefill kernel (REJECTED, flat at every shape)
+Hypothesis: our q4_K x Q8_K dot spends about twelve vector ops per 64 MACs while
+ggml's 8x8 repack layout spends about two per 64, which would explain llama.cpp's
+~2.4-2.7x prefill lead on the same file and thread count. A faithful AVX2 port was
+built to test it: `pack_q4k_rows8`/`unpack_q4k_rows8` transcribe ggml's
+`make_block_q4_Kx8` (a pure permutation, 1152 bytes per eight rows, same size as the
+source) and `gemv_dequant_batch_q4k8_avx2` transcribes the AVX2 branch of
+`ggml_gemv_q4_K_8x8_q8_K`, group-outer over eight-row groups with the token loop
+inside so a group's packed weights stay in L1. Exposed as `bench batch --kernel
+kq8p`; packed once outside the timed loop.
+
+Correctness was established before timing: a round-trip test proves pack then unpack
+restores every byte (all scale/min high bits included), three shapes compare the
+packed kernel against the shipped unpacked kernel within 1e-4 relative (both share
+the reference activation quantizer), and a non-multiple-of-eight row count falls back
+bit-identically. 196/196 tests at that point.
+
+Speed was flat at every shape measured, best of 5-9, alternating in one window:
+
+| shape | kq8 (unpacked) | kq8p (packed) |
+|---|---:|---:|
+| 4864x1536, 64 tokens | 426.6, 421.6 GFLOPS | 433.5, 385.5 GFLOPS |
+| 4864x1536, 256 tokens | 444.8, 451.8 GFLOPS | 438.8, 435.2 GFLOPS |
+| 4864x1536, 1 token | 68.6, 67.6 GFLOPS | 67.7, 67.7 GFLOPS |
+| 3072x1536, 1 token | 44.6, 45.1 GFLOPS | 46.6, 46.5 GFLOPS |
+
+So the kq8 dot is not ALU-port-bound on this CPU and cutting instructions per MAC
+buys nothing here; the bottleneck is elsewhere in the path (L2/L3 streaming,
+dependency chains, or the harness), and the row-pair and token-outer-loop results
+above point the same way. The whole prototype was reverted (kernel, packer, tests,
+bench hook, header changes). Consequence for the roadmap: llama.cpp's prefill lead is
+still unexplained, and the next attempt should profile llama.cpp's prefill per kernel
+rather than assume the 8x8 layout is the cause.
