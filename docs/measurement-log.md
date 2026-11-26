@@ -7301,3 +7301,11 @@ rather than a regression in mean divergence. Tests **193/193** (the existing
 `attention_group_half_matches_scalar_and_float` covers the f16 branch).
 A 3,800-token f32 A/B could not be taken: the machine stayed above 40% load for
 over an hour, and loaded runs read 11 t/s against 50 t/s quiet.
+
+## 2026-11-26 - Phi-3.5-mini Q4_K_M cross-check of the lossless decode stack
+Phi-3.5-mini-instruct Q4_K_M (32 layers, 3072 dim, 32/32 heads, fused QKV and
+gate/up tensors read through sliced matrices) had not been measured in this session.
+Quiet-machine interleaved A/B, original pre-session binary against HEAD, 5 pairs, 24
+tokens, ids identical in every pair: 11.18 -> 15.44 t/s (**+38.1%**, 5/5 wins). It is
+the largest gain of any model because most of its bytes are Q4_K/Q6_K at 3072 columns,
+where the wider unpack, vector scale factors and bounded bands all apply.
