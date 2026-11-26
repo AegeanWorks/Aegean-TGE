@@ -1,12 +1,15 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1795721753.08245,
+    "completed_head": "120dbc1ff22678b115473c79d0eafe64ef688c8b",
+    "completed_tree": "34e407856a834d7bd9ff0ae1db67b3dc933dda70",
     "continuations": [],
     "last_phase": "phase 4",
     "lease_until": 1795728877.44395,
     "owner": "kilo:1",
     "started_by": "kilo:1",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-F16C-SCALE",
     "updated_at": 1795721677.44395,
     "workspaces": [
@@ -17,24 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "kiro:1",
-      "checklists": "passed",
-      "description": "[milestone 3/3] Cumulative quiet-machine validation: Q4_K_M/Q5_K_M +9.6-22.7%, Q8_0 +1.1-4.1%, ids identical, tests and gates pass",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQUANT-DECODE",
-      "timestamp": 1795646481.30827,
-      "timestamp_str": "2026-11-26 01:41:21",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "kiro:1",
       "delivery": {
@@ -380,6 +365,23 @@
           "path": "projects/aegean-tge"
         }
       ]
+    },
+    {
+      "agent": "kilo:1",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-F16C-SCALE' completed successfully.",
+      "head": "120dbc1ff22678b115473c79d0eafe64ef688c8b",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-F16C-SCALE",
+      "timestamp": 1795721753.08245,
+      "timestamp_str": "2026-11-26 22:35:53"
     }
   ],
   "version": 1
