@@ -1156,3 +1156,40 @@ TGE_TEST(dequant_batch_kq8_row_matches_float_oracle) {
                            vcols, 0u, 0);
   }
 }
+
+TGE_TEST(kq8_x2_two_token_pairs_match_single_token_exactly) {
+  // The paired kernel shares the weight decode but keeps each token's own op
+  // order, so every output must match the single-token kernel bit for bit.
+  constexpr int kRows = 5;
+  for (const int cols : {256, 1024}) {
+    for (const int tokens : {2, 3, 6, 7}) {
+      const std::vector<std::uint8_t> q4k =
+          make_q4_k_matrix(kRows * cols / kBlockElements, 0x5EED1234u);
+      std::vector<float> input(static_cast<std::size_t>(tokens) * cols);
+      std::uint32_t state = 0x7A3B1C9Du;
+      for (float& value : input) {
+        state = state * 1664525u + 1013904223u;
+        value = (static_cast<float>((state >> 8) & 0xFFFFu) / 32768.0F) - 1.0F;
+      }
+      tge::cpu::DequantBatchArgs args;
+      args.data = q4k.data();
+      args.kind = tge::cpu::QuantKind::Q4_K;
+      args.rows = kRows;
+      args.cols = cols;
+      args.input = input.data();
+      args.tokens = tokens;
+      std::vector<float> single(static_cast<std::size_t>(tokens) * kRows, 0.0F);
+      std::vector<float> paired(single.size(), 0.0F);
+      args.out = single.data();
+      tge::core::ThreadPool pool(tge::cpu::resolve_thread_count(0));
+      tge::cpu::gemv_dequant_batch_kq8_avx2(
+          args, tge::cpu::GemvConfig{tge::cpu::resolve_thread_count(0), &pool});
+      args.out = paired.data();
+      tge::cpu::gemv_dequant_batch_kq8_x2_avx2(
+          args, tge::cpu::GemvConfig{tge::cpu::resolve_thread_count(0), &pool});
+      TGE_CHECK(std::memcmp(single.data(), paired.data(),
+                            single.size() * sizeof(float)) == 0);
+    }
+  }
+}
+

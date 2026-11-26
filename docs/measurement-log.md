@@ -7509,3 +7509,45 @@ is; the earlier VNNI trial that lost 0.62-0.99x changed the activation layout, w
 this does not. It lifts prefill and the opt-in integer decode, not the default
 lossless float decode. (2) per-kernel timing of a real llama.cpp prefill before
 writing anything else.
+
+## 2026-11-26 - Two tokens per weight pass in the integer prefill kernel (KEPT, +18% real prefill)
+Preceded by the negative results above, which located the limiter. The kq8 kernel
+walks rows with the token loop inside, so every weight block is re-decoded for each
+token: at 4864x1536 with 64 tokens a band re-reads its 65 KB of weights 64 times, and
+weight bytes outweigh activation bytes about 37:1. Row pairing shared activations,
+token-outer order shared nothing new, and the packed eight-row layout changed the
+op count but not the weight traffic, which is why all three were flat.
+
+Change: `dot_q4k_q8k_x2` applies one decoded weight block to two activation rows, and
+`gemv_dequant_batch_kq8_x2_avx2` walks token pairs inside the row band; the odd tail
+uses the single-token dot. Every per-token operation keeps the single-row sequence
+(same shuffle masks, same maddubs/madd pair, same FMA order), and
+`kq8_x2_two_token_pairs_match_single_token_exactly` proves the outputs are identical
+byte for byte over 2, 3, 6 and 7 tokens. Qwen2.5 prefill now routes Q4_K to the paired
+entry; Q6_K keeps the single-token entry.
+
+Standalone bench `--kernel kq8x2` vs `kq8`, 4864x1536, best of 5, alternating in one
+window (machine load 46-83% from an unrelated llama-server, so ratios are the signal):
+
+| tokens | kq8 (3 runs) | kq8x2 (3 runs) | median |
+|---|---|---|---|
+| 64 | 416.8, 416.0, 379.6 GFLOPS | 534.6, 472.3, 540.5 | 416.0 -> 534.6 (**+28.5%**) |
+| 256 | 438.7, 389.9, 368.1 | 565.1, 554.8, 550.8 | 389.9 -> 554.8 (**+42.3%**) |
+
+A four-token variant (`dot_q4k_q8k_x4`, pairs of pairs) was built and measured too:
+524.9/448.1/550.0 at 64 tokens and 556.4/553.4/555.7 at 256, i.e. equal or slightly
+worse than x2 from register pressure, so it was removed rather than kept unused.
+
+Real prefill, 512-token id prompt, interleaved old/new binaries, ids identical in
+every pair:
+
+| model | pairs | prefill old -> new (t/s) | median |
+|---|---:|---|---:|
+| Qwen2.5-1.5B Q4_K_M | 3 | 116.2/154.1/149.1 -> 179.4/176.9/162.4 | **+18.6%** |
+| Llama-3.2-3B Q4_K_M | 3 | 62.4/62.2/63.4 -> 72.9/73.8/74.3 | **+18.3%** |
+| Qwen2.5-0.5B Q4_K_M | 3 | 412.6/380.8/375.6 -> 403.1/385.2/407.6 | +5.9% (noisy, smaller share of Q4_K) |
+
+The 1.5B is now about 177 t/s versus llama-bench's pp512 ~320 on the same file and
+thread count, up from ~132. Tests **194/194**; the differential is an exact memcmp,
+not a tolerance. Q6_K tensors in Q4_K_M models (attn_v and ffn_down on some sizes) are
+still single-token, so a Q6_K pair is the obvious follow-on.

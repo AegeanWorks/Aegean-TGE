@@ -245,6 +245,12 @@ void gemv_dequant_batch_kq8_avx2(const DequantBatchArgs& args,
 void gemv_dequant_kq8_row_avx2(const DequantBatchArgs& args,
                                const GemvConfig& config);
 
+/// Two-token variant of the integer prefill kernel: each Q4_K weight block is
+/// decoded once and applied to two activation rows. Bit-identical per output
+/// to the single-token entry; Q6_K falls back to it.
+void gemv_dequant_batch_kq8_x2_avx2(const DequantBatchArgs& args,
+                                    const GemvConfig& config);
+
 /// One query head's attention against its key/value cache.
 ///
 /// The kernel vectorises the query-key dot products, the softmax exponential

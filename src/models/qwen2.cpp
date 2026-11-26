@@ -1156,8 +1156,14 @@ void Qwen2::batch_matvec(const Matrix& weight, const float* input,
     // forward_batch forces float: mixed decode/prompt batches must use
     // occupancy-invariant math, else identical requests diverge on
     // near-tie flips (continuous-batch LEAK, 2026-11-04).
+    // Q4_K prefills pair two tokens per weight pass (the weight block decode
+    // dominates and is shared); Q6_K and odd tails keep the single-token
+    // entry, which the paired kernel falls back to on its own.
     if (kq8_effective() && !scalar_kernels_ && !float_only && tokens > 1 &&
-        (kind == cpu::QuantKind::Q4_K || kind == cpu::QuantKind::Q6_K)) {
+        kind == cpu::QuantKind::Q4_K) {
+      cpu::gemv_dequant_batch_kq8_x2_avx2(args, config);
+    } else if (kq8_effective() && !scalar_kernels_ && !float_only &&
+               tokens > 1 && kind == cpu::QuantKind::Q6_K) {
       cpu::gemv_dequant_batch_kq8_avx2(args, config);
     } else if (!scalar_kernels_ && cpu::detect().features.avx2 &&
                cpu::detect().features.fma && weight.rows % 2 == 0 &&

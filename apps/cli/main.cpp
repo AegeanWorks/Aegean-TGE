@@ -1328,7 +1328,7 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
 
 int command_batch_bench(int rows, int cols, int tokens, int repeat,
                         bool use_vnni, bool use_kq8, bool use_kq8d,
-                        int k_format) {
+                        bool use_kq8x2, int k_format) {
   if (rows <= 0 || cols <= 0 || tokens <= 0 || repeat <= 0) {
     std::fprintf(stderr, "bench batch: all dimensions must be positive\n");
     return 2;
@@ -1405,7 +1405,8 @@ int command_batch_bench(int rows, int cols, int tokens, int repeat,
     args.tokens = tokens;
     args.out = output.f32();
     const tge::cpu::DequantBatchFn kernel =
-        use_kq8d ? &tge::cpu::gemv_dequant_kq8_row_avx2
+        use_kq8x2 ? &tge::cpu::gemv_dequant_batch_kq8_x2_avx2
+        : use_kq8d ? &tge::cpu::gemv_dequant_kq8_row_avx2
         : use_kq8 ? &tge::cpu::gemv_dequant_batch_kq8_avx2
                   : set.gemv_dequant_batch;
     for (int iteration = 0; iteration < repeat; ++iteration) {
@@ -1428,7 +1429,9 @@ int command_batch_bench(int rows, int cols, int tokens, int repeat,
                                  : "_k",
                 rows, cols, tokens,
                 static_cast<double>(matrix_bytes) / (1024.0 * 1024.0), repeat);
-    if (use_kq8) {
+    if (use_kq8x2) {
+      std::printf("  kernel kq8x2 (integer Q4_K x Q8_K, two tokens per pass)\n");
+    } else if (use_kq8) {
       std::printf("  kernel kq8 (integer Q4_K/Q6_K x Q8_K)\n");
     } else if (use_kq8d) {
       std::printf("  kernel kq8d (integer Q4_K/Q6_K x Q8_K, single row)\n");
@@ -2961,6 +2964,7 @@ int dispatch_main(int argc, char** argv) {
       bool use_vnni = false;
         bool use_kq8 = false;
         bool use_kq8d = false;
+      bool use_kq8x2 = false;
       int k_format = 0;
       for (int index = 3; index < argc; index += 2) {
         const char* flag = argv[index];
@@ -2978,6 +2982,7 @@ int dispatch_main(int argc, char** argv) {
           use_vnni = std::strcmp(value, "vnni") == 0;
           use_kq8 = std::strcmp(value, "kq8") == 0;
           use_kq8d = std::strcmp(value, "kq8d") == 0;
+          use_kq8x2 = std::strcmp(value, "kq8x2") == 0;
         }
         else if (std::strcmp(flag, "--format") == 0) {
           if (std::strcmp(value, "q4k") == 0) {
@@ -3000,7 +3005,7 @@ int dispatch_main(int argc, char** argv) {
         if (!ok) { std::fprintf(stderr, "bench batch: invalid value for '%s'\n", flag); return 2; }
       }
       return command_batch_bench(rows, cols, tokens, repeat, use_vnni,
-                                 use_kq8, use_kq8d, k_format);
+                                 use_kq8, use_kq8d, use_kq8x2, k_format);
     }
     if (argc >= 3 && std::strcmp(argv[2], "mem") == 0) {
       return run_mem_bench(argc, argv, 3);
