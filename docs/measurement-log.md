@@ -7395,7 +7395,9 @@ weight row). Bench stayed flat to slightly negative: q4_K 4864x1536 at 64 tokens
 208.8-333.7 GFLOPS versus 292.1-352.8 row-outer, at 256 tokens 246.9-343.2 versus
 278.1-378.0. The activation stream is not the limiter either; with both the pair
 and the loop flip measured, the kq8 batch sits at its AVX2 instruction bound
-(about 400 GFLOPS after the F16C change). llama.cpp's ~770 GFLOPS on the same
-shape comes from its 8x8 repack GEMM, which is AVX-512-only in its source and is
-not available to this AVX2 CPU; a tge version of that kernel family is the open
-prefill item.
+(about 400 GFLOPS after the F16C change). llama.cpp measures about 770 GFLOPS on
+the same file and thread count, and its Q4_K dot is the same AVX2 code; its 8x8
+repack GEMM is AVX-512-only in source and cannot run on this CPU, so the cause
+sits in its matmul scheduling rather than in the dot, and is the open prefill
+item. Both cheap structural alternatives (row pair, loop flip) were measured and
+rejected above.
