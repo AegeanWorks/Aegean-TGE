@@ -1,12 +1,15 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1795711958.01044,
+    "completed_head": "476c323a4509b503089e09227462787d83747f2c",
+    "completed_tree": "2caa0eaa60d307b4d6deb3332b6ec4da31a11d82",
     "continuations": [],
     "last_phase": "phase 4",
     "lease_until": 1795718968.39585,
     "owner": "kilo:1",
     "started_by": "kilo:1",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-ATTN-I8",
     "updated_at": 1795711768.39585,
     "workspaces": [
@@ -17,30 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "kiro:1",
-      "description": "[1/3] Re-plan after milestones 1-2: (1) finer bounded bands for fused decode kernels, (2) same tail fix for Q8_0 decode matvec if it measures, (3) cross-model validation",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "More decode t/s on large K-quant models, identical output",
-        "mitigation": "bitwise tests unchanged, interleaved A/B on large and small models",
-        "risks": "contract: partition only; dependency: none; concurrency: band boundaries vs output cache lines; state: none",
-        "why": "E-core tail and false sharing limited compute-heavy decode matvecs"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "d06f72f51be4147055bd71338569ccb9cbf1ff595f87ee32d2c3f33f9f09b644",
-      "status": "in_progress",
-      "task_id": "TGE-KQUANT-DECODE",
-      "timestamp": 1795645167.68319,
-      "timestamp_str": "2026-11-26 01:19:27",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "kiro:1",
       "checklists": "passed",
@@ -381,6 +360,23 @@
           "path": "projects/aegean-tge"
         }
       ]
+    },
+    {
+      "agent": "kilo:1",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-ATTN-I8' completed successfully.",
+      "head": "476c323a4509b503089e09227462787d83747f2c",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-ATTN-I8",
+      "timestamp": 1795711958.01044,
+      "timestamp_str": "2026-11-26 19:52:38"
     }
   ],
   "version": 1
