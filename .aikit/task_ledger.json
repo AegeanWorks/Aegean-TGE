@@ -22,24 +22,6 @@
   "checkpoints": [
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "checklists": "passed",
-      "description": "checklists: passed; 4/4 gates, 192/192 tests, three-model K-quant prefill A/B and token parity verified",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQUANT-TILE",
-      "timestamp": 1795587602.6985862,
-      "timestamp_str": "2026-11-25 09:20:02",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "delivery": {
         "forced": false,
         "ignore_reason": "pre-existing untracked Reforge state",
@@ -397,6 +379,17 @@
       "task_id": "TGE-ATTN-GQA",
       "timestamp": 1795673756.97259,
       "timestamp_str": "2026-11-26 09:15:56"
+    },
+    {
+      "agent": "kiro:1",
+      "chore": true,
+      "description": "README row for two-pass GQA decode attention",
+      "phase": "chore",
+      "phase_num": 1,
+      "status": "completed",
+      "task_id": "chore-1795680042",
+      "timestamp": 1795680042.66048,
+      "timestamp_str": "2026-11-26 11:00:42"
     }
   ],
   "version": 1
