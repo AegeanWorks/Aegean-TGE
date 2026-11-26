@@ -7430,3 +7430,23 @@ Real-model interleaved prefill, ids identical in every pair: 1.5B Q4_K_M 512 tok
 pair's old run read 254.5, clearly contaminated). Bit-identical by construction: the
 non-zero blocks write qs, bsums and d in full, and the zero block is still cleared.
 Tests **193/193**.
+
+## 2026-11-26 - Wide-pool routing for K-quant LM heads re-tested after F16C (REJECTED, +0.8% median)
+The output_logits comment records that K-quant outputs (Q6_K heads) "did not gain"
+from the wide prefill pool and stay on the decode pool. That measurement predates the
+F16C scale change, which speeds the Q6_K dot by about 5%, so it was re-tested:
+`output_.type` Q8_0-or-(K-quant with rows >= 32768) routed through the prefill pool.
+Partition-only, ids identical in every pair.
+
+A first set of pairs ran while the machine carried 16-47% unrelated load and showed
+1.5B Q4_K_M +3.9%, +13.1%, +2.1% (median +12%) with Llama-3B and 0.5B Q4_K_M flat;
+it looked like a win. A second set on a quieter window (1.5B decode back at 39.5-40.0
+t/s instead of 34.5-38.2) showed +0.7%, -0.2%, +0.9%, +1.2% (median +0.8%), and
+Llama-3B with --prefill-threads 12 to hold the pool at the decode size showed -0.2%,
++4.5%, -0.4% (median -0.2%). The first set's gain was load noise. The routing is
+reverted and the existing comment stands: the K-quant head stays on the decode pool.
+
+The thread sweep that this re-test prompted also deserves a note: decode t/s for the
+1.5B scattered 33.3-35.5 across 10-14 threads under 23-48% load, with the same
+crossings reversing between rounds, and the log already records 14 threads as
+measured and rejected on a quiet machine; no default changed.
