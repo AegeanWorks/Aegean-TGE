@@ -52,7 +52,19 @@ Remaining for 0.1:
 - [x] Tokenizer encoding: text to ids via BPE merges, validated against llama.cpp
 - [x] Context selectable up to 32768, default 4096
 - [x] Integer-domain Q8 x Q8 inner loop — measured, no gain, reverted (ADR-0006)
-- [ ] Weight packing and register blocking across output rows for prefill
+- [x] Two-pass GQA decode attention for f32, f16 and int8 KV (int8: +9.5% at 2k, +17.1% at 3.8k on the 0.5B)
+- [x] F16C block-scale decode in the kq8, fused K-quant and Q8_0 kernels (kq8 prefill +13-24%, fused q4_K decode +5-8%)
+- [x] Reused Q8_K activation scratch in the kq8 batch entry (+4.0-8.8% bench, real prefill +1%)
+- [ ] Weight packing and register blocking across output rows for prefill. This
+  is now the measured open item: llama.cpp on the same file and thread count
+  prefills the 1.5B at ~2.4-2.7x tge (roughly 1.1 vs 0.42 TFLOP/s effective),
+  and its 8x8 repack GEMM is AVX-512-only in source, so an AVX2 8-row kernel
+  family with a load-time interleave would be tge's own work. Row pairing and
+  token-outer loop order were measured and rejected (measurement-log 2026-11-26),
+  so the remaining gain must come from the packed layout and register blocking,
+  not from scheduling the existing dots. The same family would also lift K-quant
+  decode, where the fused float dots are ALU-bound (~54 GFLOPS on Q6_K, which is
+  the LM head on every K-quant model) and llama leads the 1.5B by ~1.3x.
 - [ ] ~~Fuse QKV and gate/up into single parallel regions~~ — DROPPED, not
   deferred: a fork-join costs ~1–4 µs, so 72 fewer calls save under 0.3 ms
   per token against ~19 ms of weight streaming. Not worth the code.
