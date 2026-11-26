@@ -1,12 +1,15 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1795732068.19827,
+    "completed_head": "9519d344b26849a1793b839e57eb4c33df5c2144",
+    "completed_tree": "b837ca42acec20b9c356b4fe275f2fef7c3fbcc4",
     "continuations": [],
     "last_phase": "phase 4",
     "lease_until": 1795739168.99604,
     "owner": "kilo:1",
     "started_by": "kilo:1",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-KQ8-REPACK",
     "updated_at": 1795731968.99604,
     "workspaces": [
@@ -17,17 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "kiro:1",
-      "chore": true,
-      "description": "final cumulative decode validation, README rows and late rejections",
-      "phase": "chore",
-      "phase_num": 1,
-      "status": "completed",
-      "task_id": "chore-1795648176",
-      "timestamp": 1795648176.50173,
-      "timestamp_str": "2026-11-26 02:09:36"
-    },
     {
       "agent": "kiro:1",
       "description": "[1/1] Two-pass f32 GQA decode attention, precise vector exp, parallel single-pass chunk merge",
@@ -393,6 +385,23 @@
           "path": "projects/aegean-tge"
         }
       ]
+    },
+    {
+      "agent": "kilo:1",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-KQ8-REPACK' completed successfully.",
+      "head": "9519d344b26849a1793b839e57eb4c33df5c2144",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-KQ8-REPACK",
+      "timestamp": 1795732068.19827,
+      "timestamp_str": "2026-11-27 01:27:48"
     }
   ],
   "version": 1
