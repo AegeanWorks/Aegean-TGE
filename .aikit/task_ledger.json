@@ -1,12 +1,15 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1795673756.97259,
+    "completed_head": "3f1978ed6d8534e65e7db77b982fcbe6ab82f191",
+    "completed_tree": "1a40893dd90f4f11148741e8a75255ba6ee55091",
     "continuations": [],
     "last_phase": "phase 4",
     "lease_until": 1795680953.69541,
     "owner": "kiro:1",
     "started_by": "kiro:1",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-ATTN-GQA",
     "updated_at": 1795673753.69541,
     "workspaces": [
@@ -17,23 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[4/4] ADR-015, README and measurement log updated; paired K-quant prefill verified across three model/format cells",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQUANT-TILE",
-      "timestamp": 1795587306.0429883,
-      "timestamp_str": "2026-11-25 09:15:06",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "checklists": "passed",
@@ -394,6 +380,23 @@
           "path": "projects/aegean-tge"
         }
       ]
+    },
+    {
+      "agent": "kiro:1",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-ATTN-GQA' completed successfully.",
+      "head": "3f1978ed6d8534e65e7db77b982fcbe6ab82f191",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-ATTN-GQA",
+      "timestamp": 1795673756.97259,
+      "timestamp_str": "2026-11-26 09:15:56"
     }
   ],
   "version": 1
