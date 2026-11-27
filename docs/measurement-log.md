@@ -7897,3 +7897,40 @@ claimed flat. The final health sweep read **59.22 GB/s** and the q5_0 x1/x4
 tripwire stayed clean. Raw results: `tge_q8partial_direct_b4.json`,
 `tge_q8partial_ab.json`; earlier hybrid evidence is in
 `tge_q8partial_ab_hybrid.json`.
+
+## 2026-11-27 - True activation reuse in the 2x8 Q8_0 prefill tile (KEPT, +7.6-15.8% prefill)
+The shipped tiled kernel processes two weight rows against eight tokens. Its row-0
+macro loaded each activation vector four times, then the row-1 loop loaded the same
+vectors again. The change interleaves the two independent row chains per token:
+one set of four activation loads feeds both rows, while each row keeps its original
+multiply/FMA/scale/reduction order. The exact tiled-vs-shipped memcmp test and full
+suite stay **198/198**. Release text grows only 128 bytes and the tiled lambda frame
+stays 0x378, so reuse does not introduce new stack spills.
+
+Baseline tiled-vs-shipped timing was shape-dependent (tiled faster on 896/4864 rows,
+slower on 1536/8960). Alternating old/new tiled-kernel A/B after the change:
+
+| shape | pairs | old -> new median us | new wins | result |
+|---|---:|---:|---:|---:|
+| 896x896 | 6 | 258.70 -> 233.35 | 3/6 | +10.87% (noisy) |
+| 4864x896 | 6 | 1241.89 -> 1214.81 | 4/6 | +2.23% |
+| 1536x1536 | 6 | 660.78 -> 653.66 | 5/6 | +1.09% |
+| 8960x1536 | 6 | 3628.93 -> 3487.45 | 6/6 | +4.06% |
+
+Real prefill used alternating old/new binaries and identical generated ids:
+
+| workload | pairs | wins | old -> new median t/s | median paired change |
+|---|---:|---:|---:|---:|
+| Qwen2.5-0.5B prefill 512 | 4 | 4 | 361.90 -> 395.70 | **+9.15%** |
+| Coder-1.5B prefill 512 | 4 | 4 | 117.20 -> 130.90 | **+10.67%** |
+| Qwen2.5-0.5B prefill 2048 | 2 | 2 | 352.75 -> 379.05 | **+7.59%** |
+| Coder-1.5B prefill 2048 | 2 | 2 | 102.65 -> 118.85 | **+15.81%** |
+| Qwen2.5-0.5B Q4_K decode control | 6 | 3 | 97.81 -> 97.20 | +0.20% (flat) |
+| Qwen2.5-0.5B Q8_0 decode control | 6 | 1 | 88.40 -> 88.00 | -0.70% (small drift) |
+
+The untouched non-tiled direct control varied -0.17% to -4.06% across shapes even
+though its code and address precede the changed tile, so those readings are treated
+as noise rather than a causal regression. The model-level Q8 decode drift is -0.70%
+and is documented as a limitation. Final health read **56.99 GB/s** and the q5_0
+x1/x4 tripwire stayed clean. Raw results: `tge_tile_reuse_direct.json`,
+`tge_tile_reuse_ab.json`, `tge_tile_reuse_shipped_control.json`.

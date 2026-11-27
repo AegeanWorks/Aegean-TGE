@@ -401,31 +401,33 @@ void gemv_q8_batch_tiled_avx2(const Q8BatchArgs& args,
           const __m256 s0 = _mm256_set1_ps(scale0[static_cast<std::size_t>(block)]);
           const __m256 s1 = _mm256_set1_ps(scale1[static_cast<std::size_t>(block)]);
           const int offset = block * kQ8BlockElements;
-#define TGE_FOLD8(a, x, p0, p1, p2, p3, scale)                                  \
+#define TGE_FOLD_PAIR(a, index)                                                 \
   {                                                                             \
-    __m256 sum = _mm256_mul_ps(p0, _mm256_loadu_ps(x + offset));                \
-    sum = _mm256_fmadd_ps(p1, _mm256_loadu_ps(x + offset + 8), sum);             \
-    sum = _mm256_fmadd_ps(p2, _mm256_loadu_ps(x + offset + 16), sum);            \
-    sum = _mm256_fmadd_ps(p3, _mm256_loadu_ps(x + offset + 24), sum);            \
-    (a) = _mm256_fmadd_ps(scale, sum, (a));                                      \
+    const __m256 x0 = _mm256_loadu_ps(inputs[index] + offset);                  \
+    const __m256 x1 = _mm256_loadu_ps(inputs[index] + offset + 8);              \
+    const __m256 x2 = _mm256_loadu_ps(inputs[index] + offset + 16);             \
+    const __m256 x3 = _mm256_loadu_ps(inputs[index] + offset + 24);             \
+    __m256 sum0 = _mm256_mul_ps(w0, x0);                                        \
+    sum0 = _mm256_fmadd_ps(w1, x1, sum0);                                       \
+    sum0 = _mm256_fmadd_ps(w2, x2, sum0);                                       \
+    sum0 = _mm256_fmadd_ps(w3, x3, sum0);                                       \
+    (a) = _mm256_fmadd_ps(s0, sum0, (a));                                       \
+    __m256 sum1 = _mm256_mul_ps(v0, x0);                                        \
+    sum1 = _mm256_fmadd_ps(v1, x1, sum1);                                       \
+    sum1 = _mm256_fmadd_ps(v2, x2, sum1);                                       \
+    sum1 = _mm256_fmadd_ps(v3, x3, sum1);                                       \
+    r1[static_cast<std::size_t>(index)] =                                      \
+        _mm256_fmadd_ps(s1, sum1, r1[static_cast<std::size_t>(index)]);         \
   }
-          TGE_FOLD8(r0a0, inputs[0], w0, w1, w2, w3, s0);
-          TGE_FOLD8(r0a1, inputs[1], w0, w1, w2, w3, s0);
-          TGE_FOLD8(r0a2, inputs[2], w0, w1, w2, w3, s0);
-          TGE_FOLD8(r0a3, inputs[3], w0, w1, w2, w3, s0);
-          TGE_FOLD8(r0a4, inputs[4], w0, w1, w2, w3, s0);
-          TGE_FOLD8(r0a5, inputs[5], w0, w1, w2, w3, s0);
-          TGE_FOLD8(r0a6, inputs[6], w0, w1, w2, w3, s0);
-          TGE_FOLD8(r0a7, inputs[7], w0, w1, w2, w3, s0);
-          for (int index = 0; index < 8; ++index) {
-            __m256 sum = _mm256_mul_ps(v0, _mm256_loadu_ps(inputs[index] + offset));
-            sum = _mm256_fmadd_ps(v1, _mm256_loadu_ps(inputs[index] + offset + 8), sum);
-            sum = _mm256_fmadd_ps(v2, _mm256_loadu_ps(inputs[index] + offset + 16), sum);
-            sum = _mm256_fmadd_ps(v3, _mm256_loadu_ps(inputs[index] + offset + 24), sum);
-            r1[static_cast<std::size_t>(index)] =
-                _mm256_fmadd_ps(s1, sum, r1[static_cast<std::size_t>(index)]);
-          }
-#undef TGE_FOLD8
+          TGE_FOLD_PAIR(r0a0, 0);
+          TGE_FOLD_PAIR(r0a1, 1);
+          TGE_FOLD_PAIR(r0a2, 2);
+          TGE_FOLD_PAIR(r0a3, 3);
+          TGE_FOLD_PAIR(r0a4, 4);
+          TGE_FOLD_PAIR(r0a5, 5);
+          TGE_FOLD_PAIR(r0a6, 6);
+          TGE_FOLD_PAIR(r0a7, 7);
+#undef TGE_FOLD_PAIR
         }
         args.out[static_cast<std::size_t>(token + 0) * rows + row + 0] = horizontal_sum(r0a0);
         args.out[static_cast<std::size_t>(token + 1) * rows + row + 0] = horizontal_sum(r0a1);
