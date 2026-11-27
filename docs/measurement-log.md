@@ -7733,3 +7733,18 @@ this CPU, so no model-level runs were spent. The prototype was removed in full;
 source matches HEAD, tests are **197/197**, and the restored health sweep read
 42.89 GB/s with the q5_0 x1/x4 tripwire clean. Raw results:
 `C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_kq_scale_direct.json`.
+
+## 2026-11-27 - Large-model 13-thread bracket (REJECTED, measurement only)
+The large-model default is 14 workers after the 12/14 and 14/15/16 brackets. The
+remaining adjacent point was 13: eight rotated 13/14 pairs per model, 64 generated
+tokens, ids identical in every run.
+
+| model | 13 median t/s | 14 median t/s | 14 wins | median paired change |
+|---|---:|---:|---:|---:|
+| Qwen2.5-1.5B Q4_K_M | 39.81 | 39.59 | 6/8 | **+1.78%** |
+| Llama-3.2-3B Q4_K_M | 18.55 | 18.84 | 8/8 | **+2.18%** |
+
+Qwen's ratio of medians is -0.54% because of two high 13-thread outliers, while its
+paired median and win count favour 14; Llama favours 14 in every pair. The default
+stays 14 and no code changes. Raw results:
+`C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_13_14_bracket.json`.
