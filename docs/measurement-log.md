@@ -7668,3 +7668,34 @@ source matches HEAD, tests are **195/195**, and the restored health sweep comple
 under heavy load (24.87 GB/s memory read), so that sweep is not used as a ratio.
 Raw results: `C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_q6loop_ab.json`;
 sample summaries: `tge_q4k_decode_lines.txt`, `tge_q6k_decode_lines.txt`.
+
+## 2026-11-27 - Model-size-aware default decode pool (KEPT, +1.2-5.4% large models)
+The topology-only default used 12 decode workers on this 10C/16T host. A fresh
+same-binary 12-vs-14 sweep showed large models gaining 3.8-7.5% while 0.5B Q8_0
+lost 3.9%, with identical ids. Policy: `resolve_decode_threads(parameter_bytes)`
+uses the topology base plus two workers at >=1 GiB of stored tensor bytes, capped
+at the logical count; smaller models keep the base. Qwen2 resolves and caches the
+count at load. An inline `decode_threads()` select preserves explicit `--threads`;
+lazy pool construction is split into an inline null-check fast path and a noinline
+cold helper so the steady-state matvec makes no resolver or pool-creation call.
+
+Final old/new binaries were interleaved on a quiet host, 64 generated tokens, ids
+identical in every pair. Qwen-1.5B combines two batches; the paired change is the
+median of each old/new pair, which is robust to the two rate outliers that distort
+a ratio of medians.
+
+| model | pairs | wins | old -> new median t/s | median paired change |
+|---|---:|---:|---:|---:|
+| Qwen2.5-1.5B Q4_K_M | 12 | 10 | 39.41 -> 38.78 | **+4.82%** |
+| Llama-3.2-3B Q4_K_M | 6 | 6 | 17.96 -> 18.84 | **+5.39%** |
+| Coder-1.5B Q8_0 | 6 | 5 | 31.66 -> 32.72 | **+3.72%** |
+| Coder-1.5B Q4_K_M | 4 | 3 | 40.09 -> 40.59 | **+1.25%** |
+| Phi-3.5-mini Q4_K_M | 4 | 4 | 14.72 -> 15.22 | **+2.58%** |
+| Qwen2.5-0.5B Q4_K_M control | 6 | 4 | 98.19 -> 98.35 | +1.45% (flat) |
+| Qwen2.5-0.5B Q8_0 control | 6 | 2 | 91.66 -> 93.28 | -0.50% (flat) |
+| Qwen2.5-1.5B explicit-12 control | 4 | 2 | 39.53 -> 40.12 | +0.10% (flat) |
+
+The model-size policy test failed first at **1/196** before implementation; the
+final suite is **197/197**. The final health sweep read **50.06 GB/s** and the
+q5_0 x1/x4 tripwire stayed clean. Raw merged results:
+`C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_model_threads_ab_final.json`.

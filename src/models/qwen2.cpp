@@ -463,6 +463,8 @@ std::unique_ptr<Qwen2> Qwen2::load(const std::string& path, std::string& error,
     // over-large context shrinks to what the budget supports instead of failing
     // on allocation after the work has started.
     const ModelPlan plan = analyse(model->file_, model->context_);
+    model->default_decode_threads_ =
+        cpu::resolve_decode_threads(plan.parameter_bytes);
     const PlacementDecision decision =
         place(plan, static_cast<std::int64_t>(memory::MemoryBudget{}.snapshot().usable),
               model->context_, std::max(1, sequences));
@@ -744,11 +746,14 @@ void Qwen2::set_threads(int threads) {
   prefill_pool_.reset();
 }
 
-core::ThreadPool& Qwen2::decode_pool() const {
-  if (!decode_pool_) {
-    const int size = threads_ > 0 ? threads_ : cpu::resolve_decode_threads();
-    decode_pool_ = std::make_unique<core::ThreadPool>(size, pin_threads_);
-  }
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__)
+__attribute__((noinline))
+#endif
+core::ThreadPool& Qwen2::create_decode_pool() const {
+  const int size = decode_threads();
+  decode_pool_ = std::make_unique<core::ThreadPool>(size, pin_threads_);
   return *decode_pool_;
 }
 
@@ -791,10 +796,6 @@ void Qwen2::set_pin_threads(bool pin) {
   decode_pool_.reset();
 }
 
-int Qwen2::decode_threads() const {
-  return threads_ > 0 ? threads_ : cpu::resolve_decode_threads();
-}
-
 int Qwen2::effective_prefill_threads() const { return prefill_threads(); }
 
 void Qwen2::set_vnni(bool enabled) {
@@ -814,7 +815,7 @@ bool Qwen2::wants_gpu_batch(int tokens, gguf::TensorType type) const {
 }
 
 bool Qwen2::wants_gpu_gqa(int span) const {
-  const int threads = threads_ > 0 ? threads_ : cpu::resolve_decode_threads();
+  const int threads = decode_threads();
   // uses_gqa() already encodes the grouped schedule floor (span >= 256 with
   // threads > 1); the sparse subset keeps its exact gather path and the
   // scalar arm keeps the oracle, so neither ever offloads.
@@ -978,10 +979,8 @@ void Qwen2::matvec(const Matrix& weight, const float* input,
   // to the matrix was measured and gave no gain over a flat count, so the
   // simpler rule stands. A caller may still override both for the tall output
   // projection (see output_logits).
-  const int workers = threads_override > 0
-                          ? threads_override
-                          : (threads_ > 0 ? threads_
-                                          : cpu::resolve_decode_threads());
+  const int workers =
+      threads_override > 0 ? threads_override : decode_threads();
   const cpu::GemvConfig config{workers,
                                pool_override != nullptr ? pool_override
                                                         : &decode_pool()};
@@ -1380,7 +1379,7 @@ void Qwen2::attention_head(int sequence, int layer, int position, int head,
 }
 
 bool Qwen2::uses_gqa(int position) const {
-  const int threads = threads_ > 0 ? threads_ : cpu::resolve_decode_threads();
+  const int threads = decode_threads();
   return threads > 1 &&
          (attention_mode_ == AttentionMode::Gqa ||
           (attention_mode_ == AttentionMode::Auto && position >= 256));
@@ -1397,7 +1396,7 @@ void Qwen2::attention(int sequence, int layer, int position,
   const std::uint64_t t0 = clock_ns();
   const int heads = config_.head_count;
   const int head_dim = config_.head_dim;
-  const int threads = threads_ > 0 ? threads_ : cpu::resolve_decode_threads();
+  const int threads = decode_threads();
 
   // Static sparse takes the per-head loop (with the subset applied inside
   // attention_head) before the GQA schedule: one index list per query shared
@@ -1463,7 +1462,7 @@ void Qwen2::attention_gqa(int sequence, int layer, int position,
   const int kv_dim = config_.kv_dim();
   const int group = heads / kv_heads;
   const int span = position + 1;
-  const int threads = threads_ > 0 ? threads_ : cpu::resolve_decode_threads();
+  const int threads = decode_threads();
   // Splitting each KV head into four history chunks balances the last decode
   // wave (16 tasks on 6 workers leaves two idle; 4 chunks is 4-13% faster on
   // the attention phase in the measured 4k-8k windows). Short spans keep the

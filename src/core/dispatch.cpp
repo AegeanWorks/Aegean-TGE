@@ -98,4 +98,16 @@ int resolve_decode_threads() {
   return threads;
 }
 
+int resolve_decode_threads(std::int64_t parameter_bytes) {
+  // Models around 1 GiB and above amortise the wider pool's synchronisation;
+  // smaller models lose to E-core contention. The flag-only 12/14 sweep and
+  // the two size classes are recorded in docs/measurement-log.md.
+  constexpr std::int64_t kLargeModelBytes = std::int64_t{1} << 30;
+  const int base = resolve_decode_threads();
+  if (parameter_bytes < kLargeModelBytes) {
+    return base;
+  }
+  return std::min(std::max(base, resolve_thread_count(0)), base + 2);
+}
+
 }  // namespace tge::cpu

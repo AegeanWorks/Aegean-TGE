@@ -153,13 +153,14 @@ aegean-tge/
 | GEMV f32 4096² | 18.4 GB/s on 1 thread, 35.4 GB/s on 16 |
 | f32 GEMM 1024³ | 66.8 GFLOPS single-thread, 206.6 GFLOPS on 16 threads |
 | Decode defaults (q8 full tail + 4 GQA chunks) | 4k prompt, 63 tokens: 2.62 -> 2.95 t/s (1.13x); attention phase 4-13% faster; ids identical |
+| Model-size decode pool | >=1 GiB uses base+2 workers, small models keep base; Qwen-1.5B +4.82% median paired (10/12), Llama-3B +5.39% (6/6), Coder-1.5B Q8 +3.72% (5/6), Phi-3.5 +2.58% (4/4); small/explicit-12 controls flat; ids identical |
 | Block prefill attention (f32/f16 KV) | 8k prompt: prefill 682.7 -> 475.0 s and 600.9 -> 501.7 s (1.44x / 1.20x), attention 1.63-1.88x; ids identical |
 | kq8d opt-in, `--kq8d head` | f32 KV: mean KL 1.874e-4, top-1 393/399 at 399 positions; 2,399 positions top-1 98.83%; head matvec 3.3-3.6x |
 | kq8d opt-in, `--kq8d head,down` | f32 KV: mean KL 9.711e-4, top-1 390/399 at 399 positions; 2,399 positions top-1 97.67%; default off |
 | kq8d opt-in, `--kq8d attn` | f32 KV: mean KL 1.000e-3, top-1 195/199 at 199 positions; 1,199-position top-1 97.83%; decode median 1.017x at 1.2k, not stackable with head+down |
 | Quantized formats | Q8_0, Q5_0, Q5_1, Q4_0, Q4_K, Q5_K, Q6_K |
 | Context | 4096 by default, `--context` up to 32768 |
-| Tests | 195 cases, all passing |
+| Tests | 197 cases, all passing |
 
 Greedy output matched llama.cpp token for token on the original arithmetic, on
 Q8_0 and on Q4_K_M (which mixes four quantized formats in one file). On the
@@ -194,10 +195,12 @@ chunks amortize the weight stream (1.18-1.49x at 2048/4096) while long-context
 attention makes 128 slower at 8192 (64 won both pairs by 7-11%).
 Decode workers are likewise unpinned by default (thread placement left to
 the OS beat pinned P-cores on mean and variance here); `--pin-threads 1`
-restores P-core pinning, and `--threads N` sizes the decode pool —
-10 (one per physical core) measured best on a 6P+4E box, 16 oversubscribes
-its hyperthreads. `--prefill-threads N` overrides the prefill count
-(match `--threads N` for a same-thread comparison against another engine).
+restores P-core pinning. The default decode pool is model-size aware: small
+models use the topology base (12 on this 6P+4E box), while models with at least
+1 GiB of stored tensor bytes use two additional workers (14), capped at the
+logical count. `--threads N` overrides either default. `--prefill-threads N`
+overrides the prefill count (match `--threads N` for a same-thread comparison
+against another engine).
 `--attention head|gqa|scalar` selects the schedule and `tge fidelity` prices a
 change against the scalar oracle. `--speculative` runs prompt-lookup
 speculative decoding; it pins the per-head schedule so the verifier and a

@@ -540,12 +540,13 @@ inline int decode_band_rows(int rows, int threads, int bands_per_worker) {
   return (band_rows + 15) / 16 * 16;
 }
 
-/// Thread count for memory-bound decode work.
-///
-/// Deliberately below the logical processor count. Measured on this 6P+4E part:
-/// 4-6 workers sustain about 33 tokens/s while 16 workers fall to 22, because
-/// per-call synchronisation and E-core contention cost more than the extra
-/// bandwidth returns. Prefill is compute-bound and keeps the full count.
+/// Topology-only thread count for memory-bound decode work. The base uses the
+/// physical cores plus two workers, capped at the logical processor count.
 int resolve_decode_threads();
+
+/// Model-size-aware decode default. Large models can use two additional workers
+/// because their longer memory streams amortise synchronisation; small models
+/// keep the topology-only count. The result never exceeds the logical count.
+int resolve_decode_threads(std::int64_t parameter_bytes);
 
 }  // namespace tge::cpu

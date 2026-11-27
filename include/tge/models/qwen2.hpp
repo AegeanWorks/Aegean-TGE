@@ -12,6 +12,8 @@
 
 namespace tge::cpu {
 struct Q8Quantized;
+int resolve_decode_threads();
+int resolve_decode_threads(std::int64_t parameter_bytes);
 }
 
 namespace tge::models {
@@ -200,10 +202,13 @@ class Qwen2 {
   /// log). Pass --pin-threads 1 to restore P-core pinning.
   void set_pin_threads(bool pin);
 
-  /// Effective worker counts after defaults resolve. Decode falls back to the
-  /// physical-core default; prefill takes every logical core unless the
-  /// override is set. Reported at load so `--threads` is never a black box.
-  int decode_threads() const;
+  /// Effective worker counts after defaults resolve. Decode uses the
+  /// model-size-aware default unless `--threads` is set; prefill takes every
+  /// logical core unless the override is set. Reported at load so neither
+  /// default is a black box.
+  int decode_threads() const {
+    return threads_ > 0 ? threads_ : default_decode_threads_;
+  }
   int effective_prefill_threads() const;
 
   /// Attention scheduling. See `AttentionMode`.
@@ -434,7 +439,13 @@ class Qwen2 {
   /// Lazy per-session pools; the decode and prefill sizes differ.
   /// Decode is bandwidth-bound and stays on a few pinned P-core threads;
   /// prefill is compute-bound and takes every logical core, unpinned.
-  core::ThreadPool& decode_pool() const;
+  core::ThreadPool& decode_pool() const {
+    if (!decode_pool_) {
+      create_decode_pool();
+    }
+    return *decode_pool_;
+  }
+  core::ThreadPool& create_decode_pool() const;
   core::ThreadPool& prefill_pool() const;
   /// Worker count for prefill work (batch GEMM, chunk attention).
   int prefill_threads() const;
@@ -470,6 +481,7 @@ class Qwen2 {
   Qwen2Config config_;
   int context_ = 0;
   int threads_ = 0;
+  int default_decode_threads_ = cpu::resolve_decode_threads();
   int prefill_threads_override_ = 0;
   bool pin_threads_ = false;
   int sequence_count_ = 1;

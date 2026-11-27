@@ -1035,6 +1035,20 @@ TGE_TEST(config_reads_the_yarn_magnitude_scale) {
 /// deterministic non-zero values so cross-slot KV corruption is observable.
 std::vector<std::uint8_t> build_phi_model(bool patterned = false);
 
+TGE_TEST(model_decode_threads_override_round_trip) {
+  const TempFile temp(build_phi_model(), "tge_gguf_decode_threads.gguf");
+  std::string error;
+  std::unique_ptr<tge::models::Qwen2> model =
+      tge::models::Qwen2::load(temp.path(), error, 16, false, false, false);
+  TGE_REQUIRE(model != nullptr);
+  const int default_threads = model->decode_threads();
+  TGE_CHECK(default_threads >= 1);
+  model->set_threads(5);
+  TGE_CHECK(model->decode_threads() == 5);
+  model->set_threads(0);
+  TGE_CHECK(model->decode_threads() == default_threads);
+}
+
 TGE_TEST(kv_layer_offset_addresses_sequences) {
   TGE_CHECK(tge::models::Qwen2::kv_layer_offset(0, 0, 2, 16, 8) == 0);
   TGE_CHECK(tge::models::Qwen2::kv_layer_offset(1, 0, 2, 16, 8) == 256);

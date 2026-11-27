@@ -310,3 +310,20 @@ TGE_TEST(decode_thread_count_is_bounded) {
   TGE_CHECK(decode_threads >= 1);
   TGE_CHECK(decode_threads <= logical);
 }
+
+TGE_TEST(decode_thread_count_is_model_size_aware_and_bounded) {
+  const int base = tge::cpu::resolve_decode_threads();
+  const int logical = tge::cpu::resolve_thread_count(0);
+  const std::int64_t threshold = std::int64_t{1} << 30;
+  TGE_CHECK(tge::cpu::resolve_decode_threads(-1) == base);
+  TGE_CHECK(tge::cpu::resolve_decode_threads(threshold - 1) == base);
+  const int large = tge::cpu::resolve_decode_threads(threshold);
+  TGE_CHECK(large >= base);
+  TGE_CHECK(large <= logical);
+  TGE_CHECK(large <= base + 2);
+  if (base < logical) {
+    TGE_CHECK(large > base);
+  } else {
+    TGE_CHECK(large == base);
+  }
+}
