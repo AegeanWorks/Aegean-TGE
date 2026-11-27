@@ -1,20 +1,14 @@
 {
   "active_task": {
-    "active_phase": 2,
+    "active_phase": 3,
     "continuations": [],
-    "impact_assessment": {
-      "benefits": "Potential lossless gain on the long-context cases where the two-pass tile was noisy/negative",
-      "mitigation": "Verify identical harness checksum and 198/198 f32/f16/i8 coverage; require no stack-frame growth; interleaved direct A/B at 1024/4096 with flat 64/128 controls; Phi 2k-context decode A/B with identical ids; revert on any mismatch or regression",
-      "risks": "contract: internal attention kernel only, chunk state and output unchanged; dependency: none; concurrency: unchanged GQA task partitioning; state: maxima/sums/accumulators unchanged",
-      "why": "The shipped 96-wide tile uses two token loops, so long chunks read scores and values twice; a single 12-accumulator pass keeps bitwise lane order while halving that traffic"
-    },
-    "last_phase": "phase 2",
-    "lease_until": 1795818059.70728,
+    "last_phase": "phase 3",
+    "lease_until": 1795818268.53774,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "in_progress",
     "task_id": "TGE-ATTN96-SINGLEPASS",
-    "updated_at": 1795810859.70728,
+    "updated_at": 1795811068.53774,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -23,30 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/3] Baseline and exact 4/6-token two-row Q8 prefill tile; [2/3] bitwise differential and interleaved direct benchmark with 8/64 controls; [3/3] fox speculation/prefill model A/B, controls, docs/ADR/gates",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Potential lossless gain for 4/6-token Q8 work using 8/12 named accumulators instead of generic runtime arrays",
-        "mitigation": "Keep full-8 path byte-for-byte unchanged; separate small-tile helper; exact memcmp for 4/6/8 and odd-row fallback; direct 4/6 A/B plus 8/64 controls; Qwen/Coder fox and prefill A/B with Q4 control; revert on spill or model regression",
-        "risks": "contract: tiled dispatch expanded for exact 4/6 tokens, public API unchanged; dependency: none; concurrency: same two-row bands and pools; state: none",
-        "why": "The shipped 2x8 tile rejects 4/6-token batches, so six-row speculative verification and small prefill tails cannot reuse activation loads across two weight rows"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "a6dc48b5e9c2580de477af4cd24d89f6c2f7c7c4376c3497c7a745d35f7df925",
-      "status": "in_progress",
-      "task_id": "TGE-Q8-TILE-46",
-      "timestamp": 1795801916.23835,
-      "timestamp_str": "2026-11-27 20:51:56",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[2/3] Exact 4/6 tile passes 198/198 including odd-row fallback; first direct batch is inconclusive/noisy after rustc load resumed (small shapes positive, 4864-row 4/6 negative, full-tile controls positive); clean direct/model confirmation pending",
@@ -415,6 +385,23 @@
       "task_id": "TGE-ATTN96-SINGLEPASS",
       "timestamp": 1795810859.70728,
       "timestamp_str": "2026-11-27 23:20:59",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[2/3] Single-pass 12-register 96-wide tile implemented: exact suite 198/198, harness checksum identical to shipped baseline at 96x1024 and 96x4096, frame unchanged 0x348, instructions 3641->3621 and stack_ymm 423->421 (no new spills); direct/model timing deferred while node/MsMpEng load remains",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-ATTN96-SINGLEPASS",
+      "timestamp": 1795811068.53774,
+      "timestamp_str": "2026-11-27 23:24:28",
       "workspaces": [
         {
           "name": "aegean-tge",
