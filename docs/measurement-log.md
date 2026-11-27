@@ -7714,3 +7714,22 @@ workers could add throughput: six rounds per model, each count appearing twice,
 Both additions lose on both models, so 14 stays the large-model default and no
 code changes. Raw results:
 `C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_large_thread_bracket.json`.
+
+## 2026-11-27 - Register-resident K-quant scale factors (REJECTED, fully reverted)
+The sampled Q4_K decode profile and disassembly showed two YMM factor stores and
+sixteen memory broadcasts per super-block. The prototype returned the Q4_K/Q5_K
+scale and minimum factors as two `__m256` values and broadcast lanes with
+`vpermps`, preserving the exact factor multiplies and FMA order. The existing
+bitwise differential stayed green at **197/197** and the direct-harness checksums
+matched, but the matched 3072x1536 interleaved benchmark rejected it:
+
+| kernel | pairs | old -> new median us | new wins | result |
+|---|---:|---:|---:|---|
+| Q4_K | 8 | 291.57 -> 305.52 | 0/8 | **-4.6%** |
+| Q5_K | 8 | 432.33 -> 492.89 | 0/8 | **-12.3%** |
+
+The register permutes cost more than the stack-store/memory-broadcast sequence on
+this CPU, so no model-level runs were spent. The prototype was removed in full;
+source matches HEAD, tests are **197/197**, and the restored health sweep read
+42.89 GB/s with the q5_0 x1/x4 tripwire clean. Raw results:
+`C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_kq_scale_direct.json`.
