@@ -8115,3 +8115,22 @@ dominated by other kernels.
 With no model-level gain above control, the source was reverted to HEAD in full;
 tests are **198/198**. Raw results: `tge_attn96single_direct.json`,
 `tge_attn96single_model_ab.json`.
+
+## 2026-11-28 - Q5_K full-dequant shift/mask extraction (REJECTED, reverted)
+The fused Q5_K dot already replaced its `and+cmpeq+and` high-bit extraction with
+exact shifts. This wave applied the same verified formula to the full
+`dequantize_group_q5_k` path, which still used the compare chain on every
+32-value group. The exact `q5k_avx2_matches_scalar_exactly` case and the full
+suite stayed **198/198**, and the dequant-row harness checksum was identical
+between baseline and prototype.
+
+Interleaved direct dequant A/B on a clear host failed the 3% gate:
+
+| shape | pairs | old -> new median us | new wins | result |
+|---|---:|---:|---:|---:|
+| 3072x3072 | 8 | 2832.76 -> 2778.07 | 5/8 | +1.97% |
+| 1024x3072 | 8 | 435.71 -> 432.53 | 6/8 | +0.73% |
+
+The 1024-row shape was also bimodal with ~40% outliers. With no reproducible
+direct gain, no model runs were spent. The source was reverted to HEAD in full;
+tests are **198/198**. Raw results: `tge_q5dequant_direct.json`.
