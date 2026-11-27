@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1795751240.56792,
-    "completed_head": "91d83cdc2dadc839895e7bcbb23f6bbd1251bc1e",
-    "completed_tree": "d00567ac820344df5e4fbebadf34435d52ab02c5",
+    "completed_at": 1795753145.79642,
+    "completed_head": "b89ff1cc03dde3b486c7464555bd8118f1b77315",
+    "completed_tree": "7a53022f76e7ae98848bb972e86862e95224bf0d",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1795758392.6231,
+    "lease_until": 1795760282.72065,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "completed",
-    "task_id": "TGE-KQ-PACKED-F16C",
-    "updated_at": 1795751192.6231,
+    "task_id": "TGE-FUSED-BAND-14",
+    "updated_at": 1795753082.72065,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,115 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/4] Baseline and failing-first model-size thread-policy test; [2/4] model-aware dispatch and Qwen2 pool wiring; [3/4] bounded tests, explicit-override checks and large/small decode A/B; [4/4] measurement log, ADR, README and gates",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Lossless default decode gain for models at or above 1 GiB while retaining 12 threads for small models and every explicit --threads value",
-        "mitigation": "Use ModelPlan parameter_bytes with a 1 GiB threshold, cap at logical CPUs, preserve explicit overrides, add a failing-first bounded policy test, require identical ids and interleaved large/small A/B, revert on small-model regression",
-        "risks": "contract: new model-size overload and changed effective default reported by CLI; dependency: none; concurrency: pool width fixed at load, row-independent work unchanged; state: none",
-        "why": "Fresh 12-vs-14 A/B shows large models gain 3.8-7.5% while 0.5B Q8 loses 3.9%; the topology-only default cannot express that size split"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "04b9607d79007fccd039c6a88db1918cb59367d6931be70a2fda3e8f6624533b",
-      "status": "in_progress",
-      "task_id": "TGE-MODEL-DECODE-THREADS",
-      "timestamp": 1795743201.16775,
-      "timestamp_str": "2026-11-27 04:33:21",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[2/4] Model-size overload, Qwen2 effective-count wiring and override reset are implemented; failing-first policy test went 1/196 -> green, suite now 197/197 and gates 4/4; quiet A/B pending because an unrelated Rust build saturated the host",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-MODEL-DECODE-THREADS",
-      "timestamp": 1795745001.24354,
-      "timestamp_str": "2026-11-27 05:03:21",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[2/4] Functional policy audit passed on eight model families (five large resolve 14, three small resolve 12); explicit 8 on large and 14 on small both resolve exactly; suite 197/197 and gates 4/4; performance A/B still deferred because unrelated rustc/node load remains about 1540% CPU",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-MODEL-DECODE-THREADS",
-      "timestamp": 1795745357.71752,
-      "timestamp_str": "2026-11-27 05:09:17",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[2/4] Cached the resolved model decode count at load and inlined the override select; release disassembly now has zero resolve_decode_threads calls in Qwen2 hot paths; suite 197/197. Quiet A/B showed large gains but explicit-12 controls drifted, and the follow-up timing window was invalidated by a restarted Rust build",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-MODEL-DECODE-THREADS",
-      "timestamp": 1795746643.26937,
-      "timestamp_str": "2026-11-27 05:30:43",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[2/4] Split lazy pool creation into an inline fast-path null check plus noinline cold helper; explicit-12 control is now flat at 38.19->38.10 t/s (-0.25%, 3/8), ids identical, suite 197/197. Final per-model matrix remains pending because rustc load restarted",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-MODEL-DECODE-THREADS",
-      "timestamp": 1795747613.91947,
-      "timestamp_str": "2026-11-27 05:46:53",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[3/4] Final per-model matrix started: Llama-3B 17.96->18.84 t/s (+4.9%, 6/6), Qwen-1.5B 5/6 wins but -0.8% median from one outlier, all ids identical; remaining cases preserved for retry after rustc load resumed",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-MODEL-DECODE-THREADS",
-      "timestamp": 1795747886.17792,
-      "timestamp_str": "2026-11-27 05:51:26",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[3/4] Three large-model cells support the policy with identical ids: Qwen-1.5B 10/12 wins and +4.8% median paired gain across two batches, Llama-3B +4.9% (6/6), Coder-1.5B Q8 +3.3% (5/6); remaining Q4/Phi/small cells await rustc load clearing",
@@ -398,6 +289,121 @@
       "task_id": "TGE-KQ-PACKED-F16C",
       "timestamp": 1795751240.56792,
       "timestamp_str": "2026-11-27 06:47:20"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/3] Save 14-thread baseline and benchmark fused band factors on actual Q4_K row counts; [2/3] prototype the best factor with bitwise tests and direct verification; [3/3] two-model decode A/B, controls, docs/ADR/gates",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Potential lossless decode gain from rebalancing E-core tails and atomic band traffic under the shipped thread policy",
+        "mitigation": "Benchmark only distinct partitions on actual GGUF row counts; preserve exact per-row dots and memcmp tests; interleaved Qwen/Llama/Phi A/B plus small/Q5_K controls; revert unless the direct and model-level evidence agree",
+        "risks": "contract: internal bands_per_worker constant only, public kernels unchanged; dependency: none; concurrency: disjoint row bands with the existing 16-row false-sharing floor; state: none",
+        "why": "The fused K-quant 16-band knee was measured at 12 threads; the new 14-thread large-model default changes actual band counts on 3072/8192/8960-row projections"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "959ac9c5c568f6d0dc379ddf4a4e820ffc3487ae4704aac5db980cb7714ac14f",
+      "status": "in_progress",
+      "task_id": "TGE-FUSED-BAND-14",
+      "timestamp": 1795751940.36231,
+      "timestamp_str": "2026-11-27 06:59:00",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[2/3] Factor 20 applied after two direct runs: 8960x1536 +3.5%/+3.3%, 8192x3072 +4.6%/+1.2% with identical 20/24/32 partitions, 3072x3072 unchanged; bitwise suite 197/197; model A/B pending rustc load clearing",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-FUSED-BAND-14",
+      "timestamp": 1795752275.28644,
+      "timestamp_str": "2026-11-27 07:04:35",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[3/4] Factor-20 model A/B partial: Qwen +1.12% paired (5/8), Llama +0.63% (5/8), Phi +1.43% (5/6), Coder +0.40% (4/6), all ids identical; Q5_K/Q8 controls pending rustc load clearing",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-FUSED-BAND-14",
+      "timestamp": 1795752695.42673,
+      "timestamp_str": "2026-11-27 07:11:35",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[3/4] Full factor-20 validation complete: direct +3.3%/+1.2% on affected shapes, all four large-model paired medians positive (+0.40% to +1.43%), Q5_K +2.65%, Q8 -0.10%, ids identical; kept and documented",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-FUSED-BAND-14",
+      "timestamp": 1795753038.44547,
+      "timestamp_str": "2026-11-27 07:17:18",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "checklists": "passed",
+      "description": "[4/4] Factor 20 kept with direct and six-model A/B evidence, identical ids, measurement log and README updated; suite 197/197; hygiene, knowledge-base, secrets and test gates 4/4; checklists: passed",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-FUSED-BAND-14",
+      "timestamp": 1795753082.72065,
+      "timestamp_str": "2026-11-27 07:18:02",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "foreign Reforge state; not created or modified by this task",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-FUSED-BAND-14' completed successfully.",
+      "head": "b89ff1cc03dde3b486c7464555bd8118f1b77315",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-FUSED-BAND-14",
+      "timestamp": 1795753145.79642,
+      "timestamp_str": "2026-11-27 07:19:05"
     }
   ],
   "version": 1
