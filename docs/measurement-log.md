@@ -7599,7 +7599,8 @@ Two probes, both reverted, to decide where the remaining per-thread deficit sits
    slightly worse (median 176.9 -> 172.6), so the split was removed.
 
 Together with the earlier collapsed-activation result this rules out both load
-bandwidth and add-chain depth; the kernel sits at about 0.9 vector ops per cycle per
-thread against three available ports, and neither more parallelism in the integer
-accumulators nor fewer activation loads moves it. The next step is a real profiler
+bandwidth and add-chain depth: at 554 GFLOPS the paired kernel executes well under
+one vector op per cycle per thread at any plausible clock, against three available
+ports, and neither more parallelism in the integer accumulators nor fewer activation
+loads moves it. The next step is a real profiler
 sample of the paired kernel, not further layout or accumulator reshuffling.
