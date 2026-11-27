@@ -7934,3 +7934,42 @@ as noise rather than a causal regression. The model-level Q8 decode drift is -0.
 and is documented as a limitation. Final health read **56.99 GB/s** and the q5_0
 x1/x4 tripwire stayed clean. Raw results: `tge_tile_reuse_direct.json`,
 `tge_tile_reuse_ab.json`, `tge_tile_reuse_shipped_control.json`.
+
+## 2026-11-27 - AVX2 first-maximum scan for Q8_K quantization (KEPT, +3.3-10.7% prefill)
+The paired kq8 quantizer scanned 256 activations with a serial scalar maximum
+chain. The replacement keeps eight AVX2 absolute-value lanes, tracks the first
+index per lane with strict greater-than updates, then chooses the earliest index
+among lanes tied for the global maximum. Non-finite blocks fall back to the
+original scalar scan; zero, rounding, clamping, bsums and d are unchanged.
+
+A temporary oracle byte-compared complete 292-byte Q8KBlocks for random data,
+zeros, equal-magnitude ties, subnormals and NaN/±infinity fallback: all identical.
+The full suite stays **198/198**. Direct alternating old/new kq8x2 results:
+
+| kernel/shape | pairs | old -> new median ms | wins | result |
+|---|---:|---:|---:|---:|
+| Q4_K 4864x1536 x64 | 6 | 1.862 -> 1.678 | 5/6 | +11.00% |
+| Q4_K 4864x1536 x256 | 6 | 6.846 -> 6.505 | 6/6 | +5.23% |
+| Q6_K 3072x1536 x64 | 6 | 1.357 -> 1.140 | 6/6 | +18.94% |
+| Q6_K 3072x1536 x256 | 6 | 4.842 -> 4.342 | 6/6 | +11.50% |
+
+Real prefill used alternating old/new binaries and identical generated ids:
+
+| model/prompt | pairs | wins | old -> new median t/s | median paired change |
+|---|---:|---:|---:|---:|
+| Qwen2.5-1.5B Q4_K 512 | 4 | 4 | 186.15 -> 204.20 | **+10.71%** |
+| Qwen2.5-1.5B Q4_K 2048 | 2 | 2 | 138.65 -> 145.00 | **+4.60%** |
+| Llama-3.2-3B Q4_K 512 | 4 | 4 | 78.55 -> 83.10 | **+6.17%** |
+| Llama-3.2-3B Q4_K 2048 | 2 | 2 | 65.10 -> 67.40 | **+3.57%** |
+| Phi-3.5-mini Q4_K 512 | 4 | 4 | 47.60 -> 49.30 | **+3.26%** |
+| Phi-3.5-mini Q4_K 2048 | 2 | 2 | 44.00 -> 45.55 | **+3.52%** |
+| Qwen2.5-0.5B Q8_0 decode control | 6 | 3 | 95.42 -> 94.57 | -0.10% (flat) |
+| Qwen2.5-0.5B Q4_K decode control | 18 | 6 | 98.28 -> 98.57 | -0.80% paired, +0.30% rate |
+
+The Q4_K control does not execute the changed quantizer. Its three batches included
+one loaded outlier window; the final quiet batch was -0.14% paired, while the
+18-pair paired median was -0.80% and the rate-of-medians was +0.30%. That small
+mixed drift is documented rather than claimed flat. The final health sweep ran
+under Python/Defender load (29.09 GB/s) and is not used as a ratio. Raw results:
+`tge_q8kmax_direct.json`, `tge_q8kmax_ab.json`; oracle harness:
+`tge_q8k_quant_oracle.cpp`.

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -55,6 +56,56 @@ inline int nearest_int(float fval) {
   return (bits & 0x007FFFFF) - 0x00400000;
 }
 
+inline float first_max_q8k(const float* x, float& amax) {
+  const __m256 signless = _mm256_set1_ps(-0.0F);
+  const __m256 infinity =
+      _mm256_set1_ps(std::numeric_limits<float>::infinity());
+  const __m256i base_indices =
+      _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7);
+  __m256 lane_abs = _mm256_setzero_ps();
+  __m256i lane_indices = _mm256_setzero_si256();
+  __m256 finite = _mm256_castsi256_ps(_mm256_set1_epi32(-1));
+  for (int j = 0; j < 256; j += 8) {
+    const __m256 values = _mm256_loadu_ps(x + j);
+    const __m256 absolute = _mm256_andnot_ps(signless, values);
+    const __m256 greater = _mm256_cmp_ps(absolute, lane_abs, _CMP_GT_OQ);
+    lane_abs = _mm256_max_ps(lane_abs, absolute);
+    lane_indices = _mm256_blendv_epi8(
+        lane_indices,
+        _mm256_add_epi32(base_indices, _mm256_set1_epi32(j)),
+        _mm256_castps_si256(greater));
+    finite = _mm256_and_ps(
+        finite, _mm256_cmp_ps(absolute, infinity, _CMP_LE_OQ));
+  }
+  if (_mm256_movemask_ps(finite) != 0xFF) {
+    float max = 0.0F;
+    amax = 0.0F;
+    for (int j = 0; j < 256; ++j) {
+      const float ax = std::fabs(x[j]);
+      if (ax > amax) {
+        amax = ax;
+        max = x[j];
+      }
+    }
+    return max;
+  }
+  alignas(32) float absolute_lanes[8];
+  alignas(32) std::int32_t index_lanes[8];
+  _mm256_store_ps(absolute_lanes, lane_abs);
+  _mm256_storeu_si256(reinterpret_cast<__m256i*>(index_lanes), lane_indices);
+  amax = 0.0F;
+  int first = 256;
+  for (int lane = 0; lane < 8; ++lane) {
+    if (absolute_lanes[lane] > amax) {
+      amax = absolute_lanes[lane];
+      first = index_lanes[lane];
+    } else if (absolute_lanes[lane] == amax && index_lanes[lane] < first) {
+      first = index_lanes[lane];
+    }
+  }
+  return first < 256 ? x[first] : 0.0F;
+}
+
 // Scalar per-row Q8_K activation quantizer. Semantics match llama.cpp
 // quantize_row_q8_K_ref at cd8427d exactly (negated int8 quants via a
 // negative iscale, bsums per 16, d = 1/iscale), including the zero-block
@@ -63,15 +114,8 @@ inline int nearest_int(float fval) {
 void quantize_row_q8k(const float* x, Q8KBlock* y, int count) {
   const int blocks = count / 256;
   for (int i = 0; i < blocks; ++i) {
-    float max = 0.0F;
     float amax = 0.0F;
-    for (int j = 0; j < 256; ++j) {
-      const float ax = std::fabs(x[j]);
-      if (ax > amax) {
-        amax = ax;
-        max = x[j];
-      }
-    }
+    const float max = first_max_q8k(x, amax);
     if (amax == 0.0F) {
       // Value-init, not memset: the struct is non-trivial for the
       // -Wclass-memaccess gate (default member initializers), and the

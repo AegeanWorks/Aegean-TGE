@@ -157,6 +157,7 @@ aegean-tge/
 | Fused decode bands at 14 threads | 20 bands/worker on large models; direct 8960x1536 +3.3%, 8192x3072 +1.2%; model paired +0.40% to +1.43%, Q8 control -0.10%; ids identical |
 | Q8_0 partial-token groups | named 4/6-token accumulators, outlined 2-token helper; fox speculation Qwen +9.64% paired, Coder +8.22% (6/6), 6-tail prefill +1.78%/+0.30%, 2-tail flat; ids identical; Q4_K control -0.53% |
 | 2x8 Q8_0 prefill activation reuse | one activation load feeds both weight rows; prefill 512 Qwen +9.15%, Coder +10.67%, prefill 2048 +7.59%/+15.81%; ids identical; Q8 decode control -0.70% |
+| Q8_K first-maximum scan | eight AVX2 lanes with first-index tracking and non-finite fallback; direct kq8 +5.2% to +18.9%, 512-token prefill Qwen-1.5B +10.71%, Llama-3B +6.17%, Phi-3.5 +3.26%; Q8_K blocks and ids identical; Q4_K decode control -0.80% paired |
 | Block prefill attention (f32/f16 KV) | 8k prompt: prefill 682.7 -> 475.0 s and 600.9 -> 501.7 s (1.44x / 1.20x), attention 1.63-1.88x; ids identical |
 | kq8d opt-in, `--kq8d head` | f32 KV: mean KL 1.874e-4, top-1 393/399 at 399 positions; 2,399 positions top-1 98.83%; head matvec 3.3-3.6x |
 | kq8d opt-in, `--kq8d head,down` | f32 KV: mean KL 9.711e-4, top-1 390/399 at 399 positions; 2,399 positions top-1 97.67%; default off |
