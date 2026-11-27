@@ -602,6 +602,54 @@ void group_head_two_pass(const AttentionGroupArgs& args, const Element* keys,
     _mm256_storeu_ps(accumulators + 40, a5);
     _mm256_storeu_ps(accumulators + 48, a6);
     _mm256_storeu_ps(accumulators + 56, a7);
+  } else if (head_dim == 96) {
+    // Keep each 8-lane slice in a named register for the whole chunk. The
+    // 96-wide case uses a 64+32 split. Each lane keeps the generic kernel's
+    // token order, so the state is bit-identical.
+    __m256 a0 = _mm256_setzero_ps();
+    __m256 a1 = _mm256_setzero_ps();
+    __m256 a2 = _mm256_setzero_ps();
+    __m256 a3 = _mm256_setzero_ps();
+    __m256 a4 = _mm256_setzero_ps();
+    __m256 a5 = _mm256_setzero_ps();
+    __m256 a6 = _mm256_setzero_ps();
+    __m256 a7 = _mm256_setzero_ps();
+    for (int token = 0; token < count; ++token) {
+      const Element* value = values + static_cast<std::size_t>(token) * stride;
+      const __m256 weight = _mm256_set1_ps(scores[token]);
+      a0 = _mm256_fmadd_ps(weight, load_kv(value + 0), a0);
+      a1 = _mm256_fmadd_ps(weight, load_kv(value + 8), a1);
+      a2 = _mm256_fmadd_ps(weight, load_kv(value + 16), a2);
+      a3 = _mm256_fmadd_ps(weight, load_kv(value + 24), a3);
+      a4 = _mm256_fmadd_ps(weight, load_kv(value + 32), a4);
+      a5 = _mm256_fmadd_ps(weight, load_kv(value + 40), a5);
+      a6 = _mm256_fmadd_ps(weight, load_kv(value + 48), a6);
+      a7 = _mm256_fmadd_ps(weight, load_kv(value + 56), a7);
+    }
+    _mm256_storeu_ps(accumulators + 0, a0);
+    _mm256_storeu_ps(accumulators + 8, a1);
+    _mm256_storeu_ps(accumulators + 16, a2);
+    _mm256_storeu_ps(accumulators + 24, a3);
+    _mm256_storeu_ps(accumulators + 32, a4);
+    _mm256_storeu_ps(accumulators + 40, a5);
+    _mm256_storeu_ps(accumulators + 48, a6);
+    _mm256_storeu_ps(accumulators + 56, a7);
+    __m256 b0 = _mm256_setzero_ps();
+    __m256 b1 = _mm256_setzero_ps();
+    __m256 b2 = _mm256_setzero_ps();
+    __m256 b3 = _mm256_setzero_ps();
+    for (int token = 0; token < count; ++token) {
+      const Element* value = values + static_cast<std::size_t>(token) * stride;
+      const __m256 weight = _mm256_set1_ps(scores[token]);
+      b0 = _mm256_fmadd_ps(weight, load_kv(value + 64), b0);
+      b1 = _mm256_fmadd_ps(weight, load_kv(value + 72), b1);
+      b2 = _mm256_fmadd_ps(weight, load_kv(value + 80), b2);
+      b3 = _mm256_fmadd_ps(weight, load_kv(value + 88), b3);
+    }
+    _mm256_storeu_ps(accumulators + 64, b0);
+    _mm256_storeu_ps(accumulators + 72, b1);
+    _mm256_storeu_ps(accumulators + 80, b2);
+    _mm256_storeu_ps(accumulators + 88, b3);
   } else {
     for (int index = 0; index < head_dim; ++index) {
       accumulators[index] = 0.0F;

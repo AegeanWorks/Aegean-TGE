@@ -8048,3 +8048,37 @@ GCC's existing widened-add tree was already competitive, so no model runs were
 spent. The change was removed in full; source matches HEAD, tests are **198/198**,
 and the restored health sweep read 34.53 GB/s under load and is not used as a
 ratio. Raw results: `tge_q8kbsum_direct.json`.
+
+## 2026-11-27 - 96-wide attention register tiling (KEPT, +6.25% Phi long context)
+The generic GQA value-accumulation branch loaded and stored the 96/128 accumulators
+once per token. A two-pass register tile holds each 8-lane slice in a named YMM for
+the whole chunk: 64+32 for head_dim 96 and 64+64 for head_dim 128. The head_dim 64
+branch was left untouched. Direct testing first showed a reproducible head_dim 128
+long-context regression, so that branch was removed; only the 96-wide tile shipped.
+
+The attention tests now cover head_dim 96 alongside 64 and 128 in the f32, f16 and
+i8 differential cases; the exact suite stays **198/198**. The generated
+`attention_group_avx2` keeps the same 0x348 stack frame with no frame expansion;
+the extra text is the two specialized paths.
+
+Interleaved direct A/B was noisy on the long shapes (the unchanged 64-wide control
+itself moved -10.66% in the final batch), so the direct cells are not the decision:
+
+| dim x count | pairs | old -> new median us | new wins | result |
+|---|---:|---:|---:|---:|
+| 96x1024 | 8 | 23.93 -> 17.10 | 8/8 | +39.95% |
+| 96x4096 | 8 | 117.68 -> 124.21 | 2/8 | -5.26% (noisy) |
+| 128x4096 (branch removed) | 8 | 143.77 -> 149.45 | 2/8 | -3.80% |
+
+Decisive 2k-token-context, 32-token decode A/B on Phi-3.5-mini Q4_K_M (head_dim 96),
+alternating binaries, identical generated ids:
+
+| model | pairs | wins | old -> new median tok/s | median paired change |
+|---|---:|---:|---:|---:|
+| Phi-3.5-mini Q4_K_M, 2k context | 8 | 8 | 10.23 -> 10.88 | **+7.08%** (+6.25% rate) |
+| Qwen2.5-0.5B Q8_0, head_dim 64 control | 6 | 1 | 82.19 -> 81.61 | -1.52% (flat) |
+
+The model gain is reproducible with identical ids and the untouched 64-wide path is
+flat, so the 96-wide tile was kept. Health sweep read 27.13 GB/s and the q5_0 x1/x4
+tripwire stayed clean. Raw results: `tge_attndim_direct_final.json`,
+`tge_attndim_model_ab.json`; earlier rejection evidence: `tge_attndim_direct_clean.json`.

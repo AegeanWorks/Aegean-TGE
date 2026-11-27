@@ -65,7 +65,7 @@ TGE_TEST(attention_avx2_matches_scalar) {
   // The vectorised path changes summation order and fuses multiply-add, so the
   // test is a differential against the scalar oracle, not an equality check.
   for (const int span : {1, 7, 64, 257}) {
-    for (const int head_dim : {64, 128}) {
+    for (const int head_dim : {64, 96, 128}) {
       const int stride = head_dim;
       const std::vector<float> query = make_values(head_dim, 1u);
       const std::vector<float> keys = make_values(span * stride, 2u);
@@ -116,7 +116,7 @@ TGE_TEST(half_round_trip) {
 
 TGE_TEST(attention_half_matches_float) {
   for (const int span : {1, 7, 64, 257}) {
-    for (const int head_dim : {64, 128}) {
+    for (const int head_dim : {64, 96, 128}) {
       const int stride = head_dim;
       const std::vector<float> query = make_values(head_dim, 7u);
       const std::vector<float> keys = make_values(span * stride, 8u);
@@ -177,7 +177,7 @@ TGE_TEST(attention_half_matches_float) {
 TGE_TEST(attention_group_avx2_matches_scalar) {
   for (const int count : {1, 7, 64, 257}) {
     for (const int group_heads : {1, 7}) {
-      for (const int head_dim : {64, 128}) {
+      for (const int head_dim : {64, 96, 128}) {
         const int stride = head_dim;
         const std::vector<float> queries =
             make_values(group_heads * head_dim, 4u);
@@ -234,7 +234,7 @@ TGE_TEST(attention_group_half_matches_scalar_and_float) {
   // the float result within the f16 quantization price.
   for (const int count : {1, 7, 64}) {
     for (const int group_heads : {1, 7}) {
-      for (const int head_dim : {64, 128}) {
+      for (const int head_dim : {64, 96, 128}) {
         const int stride = head_dim;
         const std::vector<float> queries =
             make_values(group_heads * head_dim, 14u);
@@ -310,7 +310,7 @@ TGE_TEST(attention_i8_matches_float) {
   // with scalar-float loosely while the AVX2 int8 path must track its own
   // scalar oracle tightly.
   for (const int span : {1, 7, 64}) {
-    for (const int head_dim : {64, 128}) {
+    for (const int head_dim : {64, 96, 128}) {
       const int stride = head_dim;
       const std::vector<float> query = make_values(head_dim, 10u);
       const std::vector<float> keys = make_values(span * stride, 11u);
@@ -374,7 +374,7 @@ TGE_TEST(attention_i8_matches_float) {
 TGE_TEST(attention_group_i8_matches_float) {
   for (const int count : {1, 7, 64}) {
     for (const int group_heads : {1, 3}) {
-      for (const int head_dim : {64, 128}) {
+      for (const int head_dim : {64, 96, 128}) {
         const int stride = head_dim;
         const std::vector<float> queries =
             make_values(group_heads * head_dim, 13u);
