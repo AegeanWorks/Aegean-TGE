@@ -8082,3 +8082,36 @@ The model gain is reproducible with identical ids and the untouched 64-wide path
 flat, so the 96-wide tile was kept. Health sweep read 27.13 GB/s and the q5_0 x1/x4
 tripwire stayed clean. Raw results: `tge_attndim_direct_final.json`,
 `tge_attndim_model_ab.json`; earlier rejection evidence: `tge_attndim_direct_clean.json`.
+
+## 2026-11-28 - Single-pass 96-wide attention accumulation (REJECTED, reverted)
+The shipped 96-wide tile uses two token loops (64+32) and therefore reads scores
+and values twice. The prototype replaced both loops with one pass holding twelve
+named YMM accumulators, keeping each lane's token order. The exact suite stayed
+**198/198**, the harness state checksum was identical to the shipped baseline at
+96x1024 and 96x4096, and disassembly showed no new spills: frame stayed 0x348,
+instructions 3641 -> 3621 and stack-YMM references 423 -> 421.
+
+Interleaved direct A/B did show gains:
+
+| dim x count | pairs | old -> new median us | new wins | result |
+|---|---:|---:|---:|---:|
+| 96x1024 | 8 | 19.92 -> 18.14 | 6/8 | +9.77% |
+| 96x4096 | 8 | 135.54 -> 119.02 | 8/8 | +13.88% |
+| 128x4096 (control) | 8 | 164.28 -> 162.94 | 5/8 | +0.82% |
+| 64x4096 (control) | 8 | 73.06 -> 71.28 | 5/8 | +2.51% |
+
+However the decisive 2k-context, 32-token Phi-3.5 decode A/B with identical ids did
+not reproduce a model gain. An initial 8-pair run read +1.08% paired; doubling to
+16 pairs reduced it to +0.29% paired (9/16), below the untouched head-dim-64
+control's +0.50% paired over 12 pairs. The direct kernel win did not translate to
+end-to-end decode because GQA splits 2k history into small chunks and decode is
+dominated by other kernels.
+
+| model | pairs | wins | old -> new median tok/s | median paired change |
+|---|---:|---:|---:|---:|
+| Phi-3.5-mini Q4_K_M, 2k context | 16 | 9 | 10.69 -> 10.70 | +0.29% |
+| Qwen2.5-0.5B Q8_0, head_dim 64 control | 12 | 8 | 82.98 -> 82.69 | +0.50% |
+
+With no model-level gain above control, the source was reverted to HEAD in full;
+tests are **198/198**. Raw results: `tge_attn96single_direct.json`,
+`tge_attn96single_model_ab.json`.
