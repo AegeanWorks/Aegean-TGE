@@ -139,6 +139,45 @@ TGE_TEST(q8_batch_matches_scalar_reference) {
   expect_q8_batch_matches(64, 896, 16, 15u);
 }
 
+TGE_TEST(q8_batch_partial_widths_match_full_groups_bitwise) {
+  const int rows[] = {7, 33};
+  const int cols[] = {32, 896};
+  const int tokens[] = {1, 2, 3, 4, 5, 6, 7, 10, 14};
+  for (int shape = 0; shape < 2; ++shape) {
+    const std::vector<std::uint8_t> matrix =
+        make_q8_matrix(rows[shape], cols[shape], 0x81810000u + shape);
+    for (int token_count : tokens) {
+      const int padded_tokens = (token_count + 7) / 8 * 8;
+      std::vector<float> input(
+          static_cast<std::size_t>(padded_tokens) * cols[shape]);
+      std::uint32_t state = 0x2468ACE0u + token_count;
+      for (float& value : input) {
+        state = state * 1664525u + 1013904223u;
+        value = (static_cast<float>((state >> 8) & 0xFFFFu) / 32768.0F) - 1.0F;
+      }
+      std::vector<float> reference(
+          static_cast<std::size_t>(padded_tokens) * rows[shape], 0.0F);
+      std::vector<float> partial(
+          static_cast<std::size_t>(token_count) * rows[shape], 0.0F);
+      tge::cpu::Q8BatchArgs args;
+      args.data = matrix.data();
+      args.rows = rows[shape];
+      args.cols = cols[shape];
+      args.input = input.data();
+      tge::core::ThreadPool pool(4, false);
+      const tge::cpu::GemvConfig config{4, &pool};
+      args.tokens = padded_tokens;
+      args.out = reference.data();
+      tge::cpu::gemv_q8_batch_avx2(args, config);
+      args.tokens = token_count;
+      args.out = partial.data();
+      tge::cpu::gemv_q8_batch_avx2(args, config);
+      TGE_CHECK(std::memcmp(reference.data(), partial.data(),
+                            partial.size() * sizeof(float)) == 0);
+    }
+  }
+}
+
 TGE_TEST(q8_batch_tiled_matches_shipped_bitwise) {
   const int rows[] = {8, 33, 64};
   const int cols[] = {32, 64, 896};

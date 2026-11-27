@@ -7854,3 +7854,46 @@ predeclared flat-control rule, the change was removed rather than shipped. Both
 source files match HEAD, tests are **197/197**, and the restored health sweep read
 60.24 GB/s with the q5_0 x1/x4 tripwire clean. Raw results:
 `tge_colocate_direct.json`, `tge_colocate_ab.json` in the temp evidence dir.
+
+## 2026-11-27 - Compile-time Q8_0 partial-token groups (KEPT, +8-10% six-row speculation)
+Full 8-token Q8_0 prefill groups already use named register accumulators, while
+1-7-token tails used runtime-indexed accumulator/input arrays. The shipped path
+adds named-register specializations for 4/6-token groups and keeps 2-token groups
+outlined to limit code size. Per-token block, multiply/FMA/scale and reduction
+order is unchanged. A new memcmp test compares every width 1-7 and composites
+10/14 against zero-padded full 8-token groups; the suite is **198/198**.
+
+Three direct refinements were measured. All-inline specializations grew the hot
+lambda and disturbed the full-8 control; all-outlined helpers restored lambda size
+but regressed 64-token prefill (-2.8%); inlining only group 4 fixed that but Qwen's
+6-token prefill tail still regressed (-1.03% across two batches). The final 4/6
+inline split keeps only group 2 outlined. Direct batch 4, alternating old/new:
+
+| tokens | old -> new median ms | new wins | result |
+|---|---:|---:|---:|
+| 2 | 0.268 -> 0.246 | 5/6 | +8.94% |
+| 6 | 0.3165 -> 0.309 | 5/6 | +2.43% |
+| 8 control | 0.3615 -> 0.3415 | 4/6 | +5.86% (noisy) |
+| 64 | 1.3035 -> 1.275 | 4/6 | +2.24% |
+
+Real old/new A/B used alternating binaries and identical generated ids throughout.
+The fox prompt verifies six rows per speculative step (68 verifier rows over the
+run). Paired change is the median within each old/new pair:
+
+| workload | pairs | wins | old -> new median t/s | median paired change |
+|---|---:|---:|---:|---:|
+| Qwen2.5-0.5B prefill 510 (6-tail) | 6 | 5 | 474.85 -> 488.15 | **+1.78%** |
+| Coder-1.5B prefill 510 (6-tail) | 6 | 4 | 117.40 -> 116.75 | +0.30% (flat) |
+| Qwen2.5-0.5B fox speculation | 6 | 4 | 129.60 -> 139.41 | **+9.64%** |
+| Coder-1.5B fox speculation | 6 | 6 | 49.39 -> 53.91 | **+8.22%** |
+| Qwen2.5-0.5B prefill 2050 (2-tail) | 4 | 2 | 352.45 -> 347.60 | +0.21% (flat) |
+| Coder-1.5B prefill 2050 (2-tail) | 4 | 1 | 97.15 -> 97.05 | -0.72% (flat) |
+| Qwen2.5-0.5B Q4_K decode control | 18 | 7 | 90.02 -> 88.78 | -0.53% (small drift) |
+
+The reproducible win is concentrated in 4/6-token work, especially six-row
+speculation. The unrelated Q4_K control shows a small -0.53% paired drift across
+three batches (rate-of-medians -1.38%); it is documented as a limitation, not
+claimed flat. The final health sweep read **59.22 GB/s** and the q5_0 x1/x4
+tripwire stayed clean. Raw results: `tge_q8partial_direct_b4.json`,
+`tge_q8partial_ab.json`; earlier hybrid evidence is in
+`tge_q8partial_ab_hybrid.json`.

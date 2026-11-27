@@ -155,13 +155,14 @@ aegean-tge/
 | Decode defaults (q8 full tail + 4 GQA chunks) | 4k prompt, 63 tokens: 2.62 -> 2.95 t/s (1.13x); attention phase 4-13% faster; ids identical |
 | Model-size decode pool | >=1 GiB uses base+2 workers, small models keep base; Qwen-1.5B +4.82% median paired (10/12), Llama-3B +5.39% (6/6), Coder-1.5B Q8 +3.72% (5/6), Phi-3.5 +2.58% (4/4); small/explicit-12 controls flat; ids identical |
 | Fused decode bands at 14 threads | 20 bands/worker on large models; direct 8960x1536 +3.3%, 8192x3072 +1.2%; model paired +0.40% to +1.43%, Q8 control -0.10%; ids identical |
+| Q8_0 partial-token groups | named 4/6-token accumulators, outlined 2-token helper; fox speculation Qwen +9.64% paired, Coder +8.22% (6/6), 6-tail prefill +1.78%/+0.30%, 2-tail flat; ids identical; Q4_K control -0.53% |
 | Block prefill attention (f32/f16 KV) | 8k prompt: prefill 682.7 -> 475.0 s and 600.9 -> 501.7 s (1.44x / 1.20x), attention 1.63-1.88x; ids identical |
 | kq8d opt-in, `--kq8d head` | f32 KV: mean KL 1.874e-4, top-1 393/399 at 399 positions; 2,399 positions top-1 98.83%; head matvec 3.3-3.6x |
 | kq8d opt-in, `--kq8d head,down` | f32 KV: mean KL 9.711e-4, top-1 390/399 at 399 positions; 2,399 positions top-1 97.67%; default off |
 | kq8d opt-in, `--kq8d attn` | f32 KV: mean KL 1.000e-3, top-1 195/199 at 199 positions; 1,199-position top-1 97.83%; decode median 1.017x at 1.2k, not stackable with head+down |
 | Quantized formats | Q8_0, Q5_0, Q5_1, Q4_0, Q4_K, Q5_K, Q6_K |
 | Context | 4096 by default, `--context` up to 32768 |
-| Tests | 197 cases, all passing |
+| Tests | 198 cases, all passing |
 
 Greedy output matched llama.cpp token for token on the original arithmetic, on
 Q8_0 and on Q4_K_M (which mixes four quantized formats in one file). On the

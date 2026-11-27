@@ -40,6 +40,96 @@ inline float horizontal_sum(__m256 values) {
 /// (another +2% prefill, 40/48 pairs) rather than a runtime-indexed stack array.
 constexpr int kGroup = 8;
 
+template <int Group>
+inline void q8_batch_partial_group_impl(const std::uint8_t* weight_row,
+                                        const float* input, float* out, int row,
+                                        int rows, int cols, int blocks,
+                                        const float* scale_row, int token) {
+  static_assert(Group == 2 || Group == 4 || Group == 6,
+                "partial Q8 batch widths are 2, 4 or 6");
+  __m256 a0 = _mm256_setzero_ps();
+  __m256 a1 = _mm256_setzero_ps();
+  __m256 a2 = _mm256_setzero_ps();
+  __m256 a3 = _mm256_setzero_ps();
+  __m256 a4 = _mm256_setzero_ps();
+  __m256 a5 = _mm256_setzero_ps();
+  const float* x0 = input + static_cast<std::size_t>(token + 0) * cols;
+  const float* x1 = input + static_cast<std::size_t>(token + 1) * cols;
+  const float* x2 = input + static_cast<std::size_t>(token + 2) * cols;
+  const float* x3 = input + static_cast<std::size_t>(token + 3) * cols;
+  const float* x4 = input + static_cast<std::size_t>(token + 4) * cols;
+  const float* x5 = input + static_cast<std::size_t>(token + 5) * cols;
+  for (int block = 0; block < blocks; ++block) {
+    const std::uint8_t* entry = weight_row + block * kQ8BlockBytes;
+    const __m256 scale = _mm256_set1_ps(scale_row[block]);
+    const auto* values = reinterpret_cast<const std::int8_t*>(entry + 2);
+    const __m256 w0 = widen(values + 0);
+    const __m256 w1 = widen(values + 8);
+    const __m256 w2 = widen(values + 16);
+    const __m256 w3 = widen(values + 24);
+    const int offset = block * kQ8BlockElements;
+#define TGE_PARTIAL_FOLD(a, x)                                                  \
+  {                                                                             \
+    __m256 sum = _mm256_mul_ps(w0, _mm256_loadu_ps((x) + offset));              \
+    sum = _mm256_fmadd_ps(w1, _mm256_loadu_ps((x) + offset + 8), sum);           \
+    sum = _mm256_fmadd_ps(w2, _mm256_loadu_ps((x) + offset + 16), sum);          \
+    sum = _mm256_fmadd_ps(w3, _mm256_loadu_ps((x) + offset + 24), sum);          \
+    (a) = _mm256_fmadd_ps(scale, sum, (a));                                     \
+  }
+    if constexpr (Group > 0) {
+      TGE_PARTIAL_FOLD(a0, x0);
+    }
+    if constexpr (Group > 1) {
+      TGE_PARTIAL_FOLD(a1, x1);
+    }
+    if constexpr (Group > 2) {
+      TGE_PARTIAL_FOLD(a2, x2);
+    }
+    if constexpr (Group > 3) {
+      TGE_PARTIAL_FOLD(a3, x3);
+    }
+    if constexpr (Group > 4) {
+      TGE_PARTIAL_FOLD(a4, x4);
+    }
+    if constexpr (Group > 5) {
+      TGE_PARTIAL_FOLD(a5, x5);
+    }
+#undef TGE_PARTIAL_FOLD
+  }
+  if constexpr (Group > 0) {
+    out[static_cast<std::size_t>(token + 0) * rows + row] = horizontal_sum(a0);
+  }
+  if constexpr (Group > 1) {
+    out[static_cast<std::size_t>(token + 1) * rows + row] = horizontal_sum(a1);
+  }
+  if constexpr (Group > 2) {
+    out[static_cast<std::size_t>(token + 2) * rows + row] = horizontal_sum(a2);
+  }
+  if constexpr (Group > 3) {
+    out[static_cast<std::size_t>(token + 3) * rows + row] = horizontal_sum(a3);
+  }
+  if constexpr (Group > 4) {
+    out[static_cast<std::size_t>(token + 4) * rows + row] = horizontal_sum(a4);
+  }
+  if constexpr (Group > 5) {
+    out[static_cast<std::size_t>(token + 5) * rows + row] = horizontal_sum(a5);
+  }
+}
+
+template <int Group>
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__)
+__attribute__((noinline))
+#endif
+void q8_batch_partial_group_outline(const std::uint8_t* weight_row,
+                                    const float* input, float* out, int row,
+                                    int rows, int cols, int blocks,
+                                    const float* scale_row, int token) {
+  q8_batch_partial_group_impl<Group>(weight_row, input, out, row, rows, cols,
+                                     blocks, scale_row, token);
+}
+
 }  // namespace
 
 void gemv_q8_batch_avx2(const Q8BatchArgs& args, const GemvConfig& config) {
@@ -154,6 +244,30 @@ void gemv_q8_batch_avx2(const Q8BatchArgs& args, const GemvConfig& config) {
           args.out[static_cast<std::size_t>(token + 6) * rows + row] = horizontal_sum(a6);
           args.out[static_cast<std::size_t>(token + 7) * rows + row] = horizontal_sum(a7);
           token += kGroup;
+          continue;
+        }
+
+        if (group == 2 || group == 4 || group == 6) {
+          switch (group) {
+            case 2:
+              q8_batch_partial_group_outline<2>(
+                  weight_row, args.input, args.out, row, rows, cols, blocks,
+                  scale_row.data(), token);
+              break;
+            case 4:
+              q8_batch_partial_group_impl<4>(
+                  weight_row, args.input, args.out, row, rows, cols, blocks,
+                  scale_row.data(), token);
+              break;
+            case 6:
+              q8_batch_partial_group_impl<6>(
+                  weight_row, args.input, args.out, row, rows, cols, blocks,
+                  scale_row.data(), token);
+              break;
+            default:
+              break;
+          }
+          token += group;
           continue;
         }
 
