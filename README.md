@@ -154,6 +154,7 @@ aegean-tge/
 | f32 GEMM 1024³ | 66.8 GFLOPS single-thread, 206.6 GFLOPS on 16 threads |
 | Decode defaults (q8 full tail + 4 GQA chunks) | 4k prompt, 63 tokens: 2.62 -> 2.95 t/s (1.13x); attention phase 4-13% faster; ids identical |
 | Model-size decode pool | >=1 GiB uses base+2 workers, small models keep base; Qwen-1.5B +4.82% median paired (10/12), Llama-3B +5.39% (6/6), Coder-1.5B Q8 +3.72% (5/6), Phi-3.5 +2.58% (4/4); small/explicit-12 controls flat; ids identical |
+| Fused decode bands at 14 threads | 20 bands/worker on large models; direct 8960x1536 +3.3%, 8192x3072 +1.2%; model paired +0.40% to +1.43%, Q8 control -0.10%; ids identical |
 | Block prefill attention (f32/f16 KV) | 8k prompt: prefill 682.7 -> 475.0 s and 600.9 -> 501.7 s (1.44x / 1.20x), attention 1.63-1.88x; ids identical |
 | kq8d opt-in, `--kq8d head` | f32 KV: mean KL 1.874e-4, top-1 393/399 at 399 positions; 2,399 positions top-1 98.83%; head matvec 3.3-3.6x |
 | kq8d opt-in, `--kq8d head,down` | f32 KV: mean KL 9.711e-4, top-1 390/399 at 399 positions; 2,399 positions top-1 97.67%; default off |

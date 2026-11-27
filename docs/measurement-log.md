@@ -7765,3 +7765,38 @@ No model-level runs were spent. The prototype was removed in full; source matche
 HEAD, tests are **197/197**, and the restored health sweep read 57.03 GB/s with the
 q5_0 x1/x4 tripwire clean. Raw results:
 `C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_kq_f16c_direct.json`.
+
+## 2026-11-27 - Twenty fused bands per worker at 14 decode threads (KEPT, modest model gain)
+The fused K-quant/Q5 dots used 16 bands per worker, tuned when large models decoded
+with 12 workers. The model-size policy now gives large models 14 workers, changing
+the rounded partitions on 3072/8192/8960-row projections. A temporary 14-thread
+harness tested distinct band factors on the actual GGUF row counts; 20/24/32 often
+produce the same partition, so factor 20 is the minimal representative.
+
+| shape | run | factor 16 us | factor 20 us | gain |
+|---|---:|---:|---:|---:|
+| 8960x1536 | 1 | 141.01 | 136.22 | +3.5% |
+| 8960x1536 | 2 | 136.03 | 131.53 | +3.3% |
+| 8192x3072 | 1 | 257.24 | 254.81 | +1.0% |
+| 8192x3072 | 2 | 246.20 | 243.26 | +1.2% |
+
+The 3072x3072 and 1536-row partitions are unchanged. Factor 20 changes only the
+large down projections from 48-row to 32-row bands at 14 workers. Per-row dots are
+untouched and the bitwise suite stays **197/197**.
+
+Old/new model decode, 64 tokens, ids identical in every pair. The model-level gain
+is modest, so the paired change (median within each old/new pair) is reported rather
+than a ratio of medians distorted by downward machine drift:
+
+| model | pairs | wins | old -> new median t/s | median paired change |
+|---|---:|---:|---:|---:|
+| Qwen2.5-1.5B Q4_K_M | 8 | 5 | 42.20 -> 41.36 | **+1.12%** |
+| Llama-3.2-3B Q4_K_M | 8 | 5 | 20.56 -> 20.34 | **+0.63%** |
+| Phi-3.5-mini Q4_K_M | 6 | 5 | 16.48 -> 16.75 | **+1.43%** |
+| Coder-1.5B Q4_K_M | 6 | 4 | 42.45 -> 41.48 | **+0.40%** |
+| Qwen2.5-0.5B Q5_K_M control | 6 | 5 | 99.70 -> 101.34 | +2.65% |
+| Qwen2.5-0.5B Q8_0 control | 6 | 3 | 101.91 -> 101.52 | -0.10% (flat) |
+
+All large models and the Q5_K control improve by the paired metric; Q8_0 is flat.
+The final memory check read **55.63 GB/s** and the q5_0 x1/x4 tripwire stayed clean.
+Raw results: `tge_band20_direct.json`, `tge_band20_ab.json` in the temp evidence dir.

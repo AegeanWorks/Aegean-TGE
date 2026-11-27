@@ -102,9 +102,10 @@ inline void dot_pair_f32(const float* left0, const float* left1,
 }
 
 /// The fused dots are compute-heavy, so the last band on a slow efficiency
-/// core is the tail of every matvec: sixteen bands per worker keep it short.
+/// core is the tail of every matvec. Twenty bands per worker shorten the tail
+/// on the 8192/8960-row down projections used by the 14-thread large models.
 inline int fused_decode_band_rows(int rows, int threads) {
-  return decode_band_rows(rows, threads, 16);
+  return decode_band_rows(rows, threads, 20);
 }
 
 }  // namespace
