@@ -1,17 +1,20 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795814301.39924,
-    "completed_head": "ddf2be2fa1e890ba2b35a998b970df6ec18f3c2a",
-    "completed_tree": "53acd1ba72746afd0dc7d8bda87d10b3f66a237a",
+    "active_phase": 2,
     "continuations": [],
-    "last_phase": "phase 4",
-    "lease_until": 1795821476.15265,
+    "impact_assessment": {
+      "benefits": "Lossless reduction of per-block scalar and broadcast work in the hot integer K-quant dot",
+      "mitigation": "Exact kq8 x2-vs-single and float-oracle tests plus full 198/198; frame/spill check; interleaved direct kq8x2 A/B; two-model prefill A/B with identical ids and Q8 control; revert on mismatch or no gain",
+      "risks": "contract: internal dot kernels only, outputs must stay bit-identical; dependency: none; concurrency: per-row kernel is stateless; state: none",
+      "why": "Each block iteration recomputes eight k4_shuffle_mask values with scalar ops and broadcasts; they are fixed constants and can be unrolled/hoisted"
+    },
+    "last_phase": "phase 2",
+    "lease_until": 1795821538.70414,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-    "status": "completed",
-    "task_id": "TGE-Q5K-DEQUANT-SHIFT",
-    "updated_at": 1795814276.15265,
+    "status": "in_progress",
+    "task_id": "TGE-KQ4-SHUFFLE-HOIST",
+    "updated_at": 1795814338.70414,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,24 +23,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "checklists": "passed",
-      "description": "[3/3] Q5_K shift/mask shipped with 4096-case exact oracle, direct and model evidence, README and measurement log; suite 198/198; hygiene, knowledge-base, secrets and test gates 4/4; checklists: passed",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-Q5K-BIT-SHIFT",
-      "timestamp": 1795807940.79905,
-      "timestamp_str": "2026-11-27 22:32:20",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode",
       "delivery": {
@@ -417,6 +402,30 @@
       "task_id": "TGE-Q5K-DEQUANT-SHIFT",
       "timestamp": 1795814301.39924,
       "timestamp_str": "2026-11-28 00:18:21"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/3] Baseline and hoist the eight Q4_K shuffle masks out of the maddubs loop in dot_q4k_q8k and dot_q4k_q8k_x2; [2/3] exact 198/198 plus spill/frame check and direct kq8 A/B; [3/3] Q4_K/Q6_K prefill A/B with Q8 controls, docs/gates/commit",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Lossless reduction of per-block scalar and broadcast work in the hot integer K-quant dot",
+        "mitigation": "Exact kq8 x2-vs-single and float-oracle tests plus full 198/198; frame/spill check; interleaved direct kq8x2 A/B; two-model prefill A/B with identical ids and Q8 control; revert on mismatch or no gain",
+        "risks": "contract: internal dot kernels only, outputs must stay bit-identical; dependency: none; concurrency: per-row kernel is stateless; state: none",
+        "why": "Each block iteration recomputes eight k4_shuffle_mask values with scalar ops and broadcasts; they are fixed constants and can be unrolled/hoisted"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "fe2b9d5d4e870edfe881034d80c2753d34304eb260c0da68e0f107ff87315519",
+      "status": "in_progress",
+      "task_id": "TGE-KQ4-SHUFFLE-HOIST",
+      "timestamp": 1795814338.70414,
+      "timestamp_str": "2026-11-28 00:18:58",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1
