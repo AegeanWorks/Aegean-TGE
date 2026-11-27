@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1795813929.62081,
-    "completed_head": "89138eec23bf28d54a20bdda630612ca4f7e8ece",
-    "completed_tree": "99600633bbd9edbcf1d95cd773bfce4e655a7f08",
+    "completed_at": 1795814301.39924,
+    "completed_head": "ddf2be2fa1e890ba2b35a998b970df6ec18f3c2a",
+    "completed_tree": "53acd1ba72746afd0dc7d8bda87d10b3f66a237a",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1795821101.77048,
+    "lease_until": 1795821476.15265,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "completed",
-    "task_id": "TGE-ATTN96-SINGLEPASS",
-    "updated_at": 1795813901.77048,
+    "task_id": "TGE-Q5K-DEQUANT-SHIFT",
+    "updated_at": 1795814276.15265,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,86 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "foreign Reforge state; not created or modified by this task",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-Q8-TILE-46' completed successfully.",
-      "head": "59f0751802a164dc52111dfb68b8383b9b0ebce3",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-Q8-TILE-46",
-      "timestamp": 1795803028.62246,
-      "timestamp_str": "2026-11-27 21:10:28"
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/3] Baseline and Q5_K high-bit shift/mask prototype; [2/3] exhaustive 256x8 extraction oracle, existing memcmp and direct fused-wrapper A/B; [3/3] Phi/Q5_K model decode A/B, controls, docs/ADR/gates",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Potential lossless Q5_K decode gain by removing compares and port-5 pressure",
-        "mitigation": "Exhaustively verify all 256 high-byte values at all 8 bit positions; retain exact fused-vs-stored memcmp; require at least 3% direct gain on Phi shapes without new spills; Phi and Q5_K_M model A/B plus Q4/Q8 controls; revert on mismatch or no model gain",
-        "risks": "contract: internal Q5_K decode only, public API and output bytes unchanged; dependency: none; concurrency: same row bands and pools; state: none",
-        "why": "Q5_K fused decode uses and+cmpeq+and for each high bit, about ten vector operations per 256-weight super-block, despite the high bits being directly shiftable"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "4ce7009065da47463db4376da5af70fd1ab93685601275c65b61559acd04020e",
-      "status": "in_progress",
-      "task_id": "TGE-Q5K-BIT-SHIFT",
-      "timestamp": 1795804118.21634,
-      "timestamp_str": "2026-11-27 21:28:38",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[2/3] Exhaustive shift/mask oracle passes 4096/4096 and suite 198/198; release disassembly removes 2 vpcmpeqb but total instructions stay 211 and frame grows 0xf0->0xf8; direct/model timing deferred while rustc load remains active",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-Q5K-BIT-SHIFT",
-      "timestamp": 1795805505.04025,
-      "timestamp_str": "2026-11-27 21:51:45",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[2/3] Q5_K shift/mask kept: exhaustive oracle 4096/4096, suite 198/198, direct +12.86%/+20.45%, Phi decode +1.54% paired, Q5_K_M +0.17%, Q4_K/Q8 controls non-regressing, ids identical; health 56.29 GB/s",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-Q5K-BIT-SHIFT",
-      "timestamp": 1795807906.59675,
-      "timestamp_str": "2026-11-27 22:31:46",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "checklists": "passed",
@@ -416,6 +336,87 @@
       "task_id": "TGE-ATTN96-SINGLEPASS",
       "timestamp": 1795813929.62081,
       "timestamp_str": "2026-11-28 00:12:09"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/3] Baseline and shift/mask extraction in dequantize_group_q5_k (full dequant path); [2/3] exact q5k_avx2_matches_scalar_exactly plus 198/198 and direct dequant A/B; [3/3] Q5_K prefill/decode model A/B with Q4_K/Q8 controls, docs/gates/commit",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Lossless dequant gain on paths that materialise Q5_K weights, with a proven bitwise-exact formula",
+        "mitigation": "Reuse the verified 4096-case extraction oracle; exact q5k_avx2_matches_scalar_exactly and full 198/198; direct dequant-row A/B; Q5_K model prefill/decode A/B with identical ids and Q4_K/Q8 controls; revert on any byte mismatch or no model gain",
+        "risks": "contract: internal dequant helper only, output floats must match scalar bit for bit; dependency: none; concurrency: per-row dequant is stateless; state: none",
+        "why": "The fused Q5_K dot already replaced its compare extraction with exact shifts for +12.9-20.5% direct; the full dequantize_group_q5_k path still uses and+cmpeq+and on every 32-value group"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "0dfafda8e98c88b705a1d63aa31f55edb988dd5468f916b79307393fa5aa5e0b",
+      "status": "in_progress",
+      "task_id": "TGE-Q5K-DEQUANT-SHIFT",
+      "timestamp": 1795814100.91886,
+      "timestamp_str": "2026-11-28 00:15:00",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[3/4] Full-dequant shift/mask was bitwise identical and 198/198 but direct gains were only +1.97% (5/8) and +0.73% (6/8), below the 3% gate; source reverted and rejection logged",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-Q5K-DEQUANT-SHIFT",
+      "timestamp": 1795814263.57903,
+      "timestamp_str": "2026-11-28 00:17:43",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "checklists": "passed",
+      "description": "[4/4] Q5_K full-dequant rejection documented with exact-test and direct numbers; source restored to HEAD; suite 198/198; hygiene, knowledge-base, secrets and test gates 4/4; checklists: passed",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-Q5K-DEQUANT-SHIFT",
+      "timestamp": 1795814276.15265,
+      "timestamp_str": "2026-11-28 00:17:56",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "foreign Reforge state; not created or modified by this task",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-Q5K-DEQUANT-SHIFT' completed successfully.",
+      "head": "ddf2be2fa1e890ba2b35a998b970df6ec18f3c2a",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-Q5K-DEQUANT-SHIFT",
+      "timestamp": 1795814301.39924,
+      "timestamp_str": "2026-11-28 00:18:21"
     }
   ],
   "version": 1
