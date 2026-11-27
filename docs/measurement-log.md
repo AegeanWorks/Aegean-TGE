@@ -8134,3 +8134,22 @@ Interleaved direct dequant A/B on a clear host failed the 3% gate:
 The 1024-row shape was also bimodal with ~40% outliers. With no reproducible
 direct gain, no model runs were spent. The source was reverted to HEAD in full;
 tests are **198/198**. Raw results: `tge_q5dequant_direct.json`.
+
+## 2026-11-28 - Q4_K shuffle-mask hoist (REJECTED, reverted)
+GCC already constant-folds the eight `k4_shuffle_mask` calls inside the
+`maddubs` loop: the shipped `dot_q4k_q8k` has zero `vpbroadcastw` instructions
+and keeps two masks in registers while loading six from read-only data. The
+prototype hoisted all eight masks into a named array before the block loop in
+both `dot_q4k_q8k` and `dot_q4k_q8k_x2`. The suite stayed **198/198**, including
+the exact two-token and Q6_K pair cases.
+
+Release disassembly of the protected symbol was **identical** before and after:
+
+| variant | instructions | vpshufb from memory | frame | stack YMM refs |
+|---|---:|---:|---:|---:|
+| baseline | 179 | 6 | 0xb0 | 20 |
+| prototype | 179 | 6 | 0xb0 | 20 |
+
+Because the generated code did not change at all, no model runs were spent; any
+timing difference would have been pure noise. The source was reverted to HEAD in
+full and tests are **198/198**.
