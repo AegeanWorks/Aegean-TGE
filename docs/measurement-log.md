@@ -7604,3 +7604,31 @@ one vector op per cycle per thread at any plausible clock, against three availab
 ports, and neither more parallelism in the integer accumulators nor fewer activation
 loads moves it. The next step is a real profiler
 sample of the paired kernel, not further layout or accumulator reshuffling.
+
+## 2026-11-27 - Paired Q5_0 fused decode rows (REJECTED, fully reverted)
+A decode-only probe shared each 32-weight activation load between two Q5_0 rows,
+keeping eight named accumulators and each row's original multiply/FMA and reduction
+order. The direct two-row dot was bit-identical to two single-row calls and 6.8%
+faster on the 4864x896 shape (455.86 -> 424.86 us, median of nine), but the full
+threaded band did not confirm it: q5_0 4864x896 x1 measured 0.299 ms / 29.12 GFLOPS
+with the pair versus 0.274 ms / 31.85 GFLOPS after restoring HEAD. Those two full
+band readings were in different load windows, so the interleaved model A/B below
+is the decision evidence.
+
+Real decode, 64 generated tokens, old/new binaries interleaved in alternating
+order, printed ids identical in every pair:
+
+| model | pairs | old -> new median t/s | new wins | result |
+|---|---:|---:|---:|---|
+| Qwen2.5-0.5B Q4_K_M | 12 | 95.32 -> 92.91 | 3/12 | **-2.5%** |
+| SmolLM2-135M Q4_K_M | 12 | 232.87 -> 244.78 | 7/12 | +5.1% |
+| Qwen2.5-0.5B Q5_K_M control | 8 | 83.95 -> 84.36 | 5/8 | +0.5% (flat) |
+| Qwen2.5-1.5B Q4_K_M control | 8 | 33.78 -> 34.02 | 5/8 | +0.7% (flat) |
+
+The only affected large model regressed while the small model improved, and both
+unaffected controls were within noise. This is not a cross-model win, so the
+prototype, band wiring, header declaration and differential test were removed.
+The restored suite is **195/195** (the candidate was 196/196), the four touched
+source/test files match HEAD byte for byte, and the restored health sweep read
+55.56 GB/s with the q5_0 x1/x4 tripwire still clean. Raw paired results:
+`C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_q5pair_ab.json`.
