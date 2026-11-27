@@ -7580,3 +7580,26 @@ which the four measured structural alternatives above did not reproduce. A four-
 group (equal to two tokens within measurement error) and a three-token group were not
 better than the pair, so the next attempt on this axis should start from a profiler
 rather than another layout guess.
+
+## 2026-11-26 - Bottleneck probe of the paired kq8 kernel (diagnostic, nothing kept)
+Two probes, both reverted, to decide where the remaining per-thread deficit sits.
+
+1. Activation traffic. A temporary switch made every token pair read token 0's Q8_K
+   block instead of its own, cutting distinct activation reads to one L1-resident
+   row while keeping every arithmetic op. Result: 454.4 -> 548.0 GFLOPS, 538.6 ->
+   540.3 at 64 tokens, 487.3 -> 520.8 and 540.1 -> 561.9 at 256 tokens, i.e. 0-7%.
+   Activation loads are not the limiter; they are effectively free next to the weight
+   stream and the arithmetic.
+
+2. Add-chain depth. Two integer accumulators per token, split by even/odd j and summed
+   at the end (exact, so the memcmp differential still passed at 195/195), lengthening
+   independent work in flight. Real prefill A/B against the committed binary: 1.5B
+   176.6/177.2/177.7/144.3 -> 177.1/174.2/170.9/143.3 t/s, Llama-3B inconclusive
+   because the machine swung 32-75 t/s inside the batch. Three of four 1.5B pairs were
+   slightly worse (median 176.9 -> 172.6), so the split was removed.
+
+Together with the earlier collapsed-activation result this rules out both load
+bandwidth and add-chain depth; the kernel sits at about 0.9 vector ops per cycle per
+thread against three available ports, and neither more parallelism in the integer
+accumulators nor fewer activation loads moves it. The next step is a real profiler
+sample of the paired kernel, not further layout or accumulator reshuffling.
