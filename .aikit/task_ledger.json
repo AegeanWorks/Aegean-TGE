@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1795742631.64219,
-    "completed_head": "f3c614003a2e8f559ba831ee62a9388af850c1c5",
-    "completed_tree": "2f860bae2b5d15425d73bb70796547738890c0d7",
+    "completed_at": 1795749161.80176,
+    "completed_head": "fb847a9d6786bb65af11b004b09ec40a80becdc2",
+    "completed_tree": "83a3f03a7d23ccb7f0bab885a4ca01b81337a19a",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1795749768.1416,
+    "lease_until": 1795756304.22584,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "completed",
-    "task_id": "TGE-Q6-LOOP-ORDER",
-    "updated_at": 1795742568.1416,
+    "task_id": "TGE-MODEL-DECODE-THREADS",
+    "updated_at": 1795749104.22584,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,235 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "kilo:1",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-KQ8-SCRATCH' completed successfully.",
-      "head": "00109a09978ef955b52c72a646ab7de15075e123",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-KQ8-SCRATCH",
-      "timestamp": 1795726230.13032,
-      "timestamp_str": "2026-11-26 23:50:30"
-    },
-    {
-      "agent": "kilo:1",
-      "description": "[1/4] Packed 8-row Q4_K layout, packer and byte-exact unpack test; [2/4] AVX2 8-row packed GEMV for one token; [3/4] packed GEMM for prefill wired behind the kq8 kernel with a fallback; [4/4] measure, keep or revert, ADR",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Prefill up to ~2x if the packed kernel reaches the same ops-per-MAC as llama.cpp, and the same family lifts K-quant decode where the fused dots are ALU-bound",
-        "mitigation": "Milestone 1 is a pure packer with a byte-exact round-trip unit test before any kernel exists; kernel milestones compare per-row outputs against the shipped dots and ids; measurement decides keep or revert",
-        "risks": "contract: new weight layout must unpack byte-identically and the kernel must be validated against the shipped dots; dependency: none; concurrency: packing at load, read-only afterwards; state: packed copy doubles weight memory for K-quants unless the source rows are released after packing",
-        "why": "The kq8 path spends about 12 vector ops per 64 MACs (2 maddubs + 2 madd + 2 scale shuffles + loads + adds per row), so 420 GFLOPS, while llama.cpp on the same file and threads reaches about 1.1 TFLOP/s effective; an interleaved 8-row layout lets one maddubs+madd pair cover 8 rows x 8 values (64 MACs) instead of one row x 32"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "a3896d0f999f5a7b7ccf6e390bae0ff3f6031c34f8d2c788ecb09561dc77ddeb",
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-REPACK",
-      "timestamp": 1795729733.24787,
-      "timestamp_str": "2026-11-27 00:48:53",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kilo:1",
-      "checklists": "passed",
-      "description": "[milestone 1-2/4] Eight-row packed Q4_K layout, packer, round-trip test and transcribed AVX2 8x8 GEMV built and validated (byte-exact pack round trip, 1e-4 vs unpacked kernel, fallback bit-identical); [3-4/4] measured flat at every shape (prefill 433.5/385.5 vs 426.6/421.6 GFLOPS at 64 tokens, 438.8/435.2 vs 444.8/451.8 at 256; decode 67.7 vs 68.6), reverted in full per the campaign rule, recorded in the measurement log, roadmap corrected; tests 193/193",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-REPACK",
-      "timestamp": 1795731968.99604,
-      "timestamp_str": "2026-11-27 01:26:08",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kilo:1",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-KQ8-REPACK' completed successfully.",
-      "head": "9519d344b26849a1793b839e57eb4c33df5c2144",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-KQ8-REPACK",
-      "timestamp": 1795732068.19827,
-      "timestamp_str": "2026-11-27 01:27:48"
-    },
-    {
-      "agent": "kilo:1",
-      "checklists": "passed",
-      "description": "[milestone 1/1] Record the same-window batch-format comparison and the Llama-3B decode phase split in the measurement log; docs only, no code change",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-GAP-NOTES",
-      "timestamp": 1795732597.77468,
-      "timestamp_str": "2026-11-27 01:36:37",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kilo:1",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-GAP-NOTES' completed successfully.",
-      "head": "3b15d9230bbd4d3321316e4362599beb762f1110",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-GAP-NOTES",
-      "timestamp": 1795732598.22524,
-      "timestamp_str": "2026-11-27 01:36:38"
-    },
-    {
-      "agent": "kilo:1",
-      "description": "[1/2] Two-token Q4_K x Q8_K dot and batch entry, exact-match test, bench hook and model routing; [2/2] measure real prefill, record and commit or revert",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "One weight pass feeds two tokens, halving the dominant weight traffic and the scale/nibble decode work; per-token op order unchanged so results are bit-identical",
-        "mitigation": "Exactness unit test over 2/3/6/7 tokens, interleaved old/new prefill pairs with id comparison on three models",
-        "risks": "contract: bit-identical verified by memcmp test; dependency: none; concurrency: none; state: none; Q6_K keeps the single-token path",
-        "why": "The integer prefill kernel re-decodes every weight block once per token; weight bytes dominate its traffic about 37:1 over activation bytes, and the earlier structural experiments (row pairing, token-outer order, packed 8-row layout) all shared the wrong operand"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "30eb88721ee93843fb95d36991c0483a527105955abe8953536ed22cd302241a",
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-X2",
-      "timestamp": 1795736167.8211,
-      "timestamp_str": "2026-11-27 02:36:07",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kilo:1",
-      "checklists": "passed",
-      "description": "[milestone 2/2] Two-token Q4_K prefill kernel measured and kept: bench +28.5% at 64 tokens and +42.3% at 256, real prefill +18.6% on 1.5B and +18.3% on Llama-3B with ids identical, bit-identical by memcmp test, tests 194/194, gates 4/4; four-token variant measured equal-or-worse and removed",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-X2",
-      "timestamp": 1795736315.77599,
-      "timestamp_str": "2026-11-27 02:38:35",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kilo:1",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-KQ8-X2' completed successfully.",
-      "head": "c97d145499a30dbfadc123fa5840e04bde97a96f",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-KQ8-X2",
-      "timestamp": 1795736373.02532,
-      "timestamp_str": "2026-11-27 02:39:33"
-    },
-    {
-      "agent": "kilo:1",
-      "description": "[1/2] Q6_K two-token dot, entry extension to both K-quant kinds, exact-match test; [2/2] measure real prefill and commit or revert",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Same weight-decode sharing as the Q4_K pair, applied to the Q6_K share",
-        "mitigation": "Exactness test over 2/3/5 tokens, interleaved old/new prefill pairs with ids on two models",
-        "risks": "contract: bit-identical, proven by memcmp; dependency: none; concurrency: none; state: none",
-        "why": "Q6_K tensors are a large share of weight bytes in Q4_K_M models and still ran one token per weight pass"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "3d37734218dc2193acd4a525e6ae53434e986932de6128450e6c906764bf5cab",
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-X2Q6",
-      "timestamp": 1795736880.31278,
-      "timestamp_str": "2026-11-27 02:48:00",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kilo:1",
-      "checklists": "passed",
-      "description": "[milestone 2/2] Q6_K pairing kept: bench +41.7% at 64 tokens and +30.9% at 256, real prefill +4.3% on 1.5B and +7.6% on Llama-3B on top of the Q4_K pair, ids identical in 6/6 pairs, bit-identical by memcmp test, tests 195/195, gates 4/4",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-X2Q6",
-      "timestamp": 1795736935.07404,
-      "timestamp_str": "2026-11-27 02:48:55",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kilo:1",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-KQ8-X2Q6' completed successfully.",
-      "head": "e4c76ec9417bf710d17226fdeffcc2b892a4e7a2",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-KQ8-X2Q6",
-      "timestamp": 1795736970.15678,
-      "timestamp_str": "2026-11-27 02:49:30"
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[1/3] Baseline and paired Q5_0 fused decode prototype; [2/3] bitwise differential and kernel benchmark; [3/3] two-model decode A/B, docs/ADR/gates",
@@ -410,6 +181,223 @@
       "task_id": "TGE-Q6-LOOP-ORDER",
       "timestamp": 1795742631.64219,
       "timestamp_str": "2026-11-27 04:23:51"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/4] Baseline and failing-first model-size thread-policy test; [2/4] model-aware dispatch and Qwen2 pool wiring; [3/4] bounded tests, explicit-override checks and large/small decode A/B; [4/4] measurement log, ADR, README and gates",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Lossless default decode gain for models at or above 1 GiB while retaining 12 threads for small models and every explicit --threads value",
+        "mitigation": "Use ModelPlan parameter_bytes with a 1 GiB threshold, cap at logical CPUs, preserve explicit overrides, add a failing-first bounded policy test, require identical ids and interleaved large/small A/B, revert on small-model regression",
+        "risks": "contract: new model-size overload and changed effective default reported by CLI; dependency: none; concurrency: pool width fixed at load, row-independent work unchanged; state: none",
+        "why": "Fresh 12-vs-14 A/B shows large models gain 3.8-7.5% while 0.5B Q8 loses 3.9%; the topology-only default cannot express that size split"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "04b9607d79007fccd039c6a88db1918cb59367d6931be70a2fda3e8f6624533b",
+      "status": "in_progress",
+      "task_id": "TGE-MODEL-DECODE-THREADS",
+      "timestamp": 1795743201.16775,
+      "timestamp_str": "2026-11-27 04:33:21",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[2/4] Model-size overload, Qwen2 effective-count wiring and override reset are implemented; failing-first policy test went 1/196 -> green, suite now 197/197 and gates 4/4; quiet A/B pending because an unrelated Rust build saturated the host",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-MODEL-DECODE-THREADS",
+      "timestamp": 1795745001.24354,
+      "timestamp_str": "2026-11-27 05:03:21",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[2/4] Functional policy audit passed on eight model families (five large resolve 14, three small resolve 12); explicit 8 on large and 14 on small both resolve exactly; suite 197/197 and gates 4/4; performance A/B still deferred because unrelated rustc/node load remains about 1540% CPU",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-MODEL-DECODE-THREADS",
+      "timestamp": 1795745357.71752,
+      "timestamp_str": "2026-11-27 05:09:17",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[2/4] Cached the resolved model decode count at load and inlined the override select; release disassembly now has zero resolve_decode_threads calls in Qwen2 hot paths; suite 197/197. Quiet A/B showed large gains but explicit-12 controls drifted, and the follow-up timing window was invalidated by a restarted Rust build",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-MODEL-DECODE-THREADS",
+      "timestamp": 1795746643.26937,
+      "timestamp_str": "2026-11-27 05:30:43",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[2/4] Split lazy pool creation into an inline fast-path null check plus noinline cold helper; explicit-12 control is now flat at 38.19->38.10 t/s (-0.25%, 3/8), ids identical, suite 197/197. Final per-model matrix remains pending because rustc load restarted",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-MODEL-DECODE-THREADS",
+      "timestamp": 1795747613.91947,
+      "timestamp_str": "2026-11-27 05:46:53",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[3/4] Final per-model matrix started: Llama-3B 17.96->18.84 t/s (+4.9%, 6/6), Qwen-1.5B 5/6 wins but -0.8% median from one outlier, all ids identical; remaining cases preserved for retry after rustc load resumed",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-MODEL-DECODE-THREADS",
+      "timestamp": 1795747886.17792,
+      "timestamp_str": "2026-11-27 05:51:26",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[3/4] Three large-model cells support the policy with identical ids: Qwen-1.5B 10/12 wins and +4.8% median paired gain across two batches, Llama-3B +4.9% (6/6), Coder-1.5B Q8 +3.3% (5/6); remaining Q4/Phi/small cells await rustc load clearing",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-MODEL-DECODE-THREADS",
+      "timestamp": 1795748188.76228,
+      "timestamp_str": "2026-11-27 05:56:28",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[3/4] Three large-model cells and two-batch Qwen result are merged; final log, ADR-028 and README replacement drafts prepared from measured evidence; remaining Q4/Phi/small cells await idle host after editor/shadowbench load",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-MODEL-DECODE-THREADS",
+      "timestamp": 1795748418.36572,
+      "timestamp_str": "2026-11-27 06:00:18",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[3/4] Five large-model cells now positive with identical ids: Qwen +4.82% paired median (10/12), Llama +5.39% (6/6), Coder Q8 +3.72% (5/6), Coder Q4 +1.2% (3/4), Phi +3.4% (4/4); only small/explicit final cells remain after rustc load resumed",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-MODEL-DECODE-THREADS",
+      "timestamp": 1795748687.78483,
+      "timestamp_str": "2026-11-27 06:04:47",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[3/4] Final eight-cell matrix complete with identical ids: five large models positive (+1.25% to +5.39% paired median), both small controls flat, explicit-12 +0.10%; policy kept and measurement log/ADR-028/README updated",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-MODEL-DECODE-THREADS",
+      "timestamp": 1795749054.69908,
+      "timestamp_str": "2026-11-27 06:10:54",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "checklists": "passed",
+      "description": "[4/4] Model-size decode policy shipped with eight-cell A/B evidence, identical ids, measurement log, ADR-028 and README updates; suite 197/197; hygiene, knowledge-base, secrets and test gates 4/4; checklists: passed",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-MODEL-DECODE-THREADS",
+      "timestamp": 1795749104.22584,
+      "timestamp_str": "2026-11-27 06:11:44",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "foreign Reforge state; not created or modified by this task",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-MODEL-DECODE-THREADS' completed successfully.",
+      "head": "fb847a9d6786bb65af11b004b09ec40a80becdc2",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-MODEL-DECODE-THREADS",
+      "timestamp": 1795749161.80176,
+      "timestamp_str": "2026-11-27 06:12:41"
     }
   ],
   "version": 1
