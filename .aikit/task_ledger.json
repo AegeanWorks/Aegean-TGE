@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1795750336.2152,
-    "completed_head": "5944b5d8c438510ce84bdd5c809cb39735f8dd48",
-    "completed_tree": "0a285de64f3e2f6b0453db5b8340c5f36ee6839b",
+    "completed_at": 1795751240.56792,
+    "completed_head": "91d83cdc2dadc839895e7bcbb23f6bbd1251bc1e",
+    "completed_tree": "d00567ac820344df5e4fbebadf34435d52ab02c5",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1795757450.28213,
+    "lease_until": 1795758392.6231,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "completed",
-    "task_id": "TGE-KQ-SCALE-REGISTERS",
-    "updated_at": 1795750250.28213,
+    "task_id": "TGE-KQ-PACKED-F16C",
+    "updated_at": 1795751192.6231,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,87 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/3] Baseline/profile and Q6_K group-to-slice loop-order prototype; [2/3] bitwise differential, direct Q6/Q4 benchmark and assembly spill check; [3/3] two-model decode A/B, docs/ADR/gates",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Potential lossless Q6_K decode gain by reducing live register pressure without changing arithmetic",
-        "mitigation": "Group-to-slice order preserves each accumulator's group 0..3 sequence; exact memcmp differential; direct Q6_K benchmark plus Q4_K control; verify hot-loop spills disappear; interleaved two-model decode A/B and revert on no reproducible win",
-        "risks": "contract: none, signature and return semantics unchanged; dependency: none; concurrency: none, same row-independent bands; state: none",
-        "why": "Q6_K decode samples put 68.4% of PCs on scale/FMA lines and release disassembly shows YMM stack spills inside the block loop"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "9872d29b4929c97a1e524ecc4e4fe8b85bc266e595647c66d70c14ad4c8ad59f",
-      "status": "in_progress",
-      "task_id": "TGE-Q6-LOOP-ORDER",
-      "timestamp": 1795741482.0146,
-      "timestamp_str": "2026-11-27 04:04:42",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[2/3] Q6_K loop order removed hot YMM spills and passed 195/195 bitwise tests, but real decode was +1.3%/flat with 4/8 and 2/8 wins and the Q4_K harness control was confounded; fully reverted and rejection recorded",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-Q6-LOOP-ORDER",
-      "timestamp": 1795742491.59809,
-      "timestamp_str": "2026-11-27 04:21:31",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "checklists": "passed",
-      "description": "[3/3] Q6_K rejection fully documented with profile, direct and model A/B numbers; restored source matches HEAD; suite 195/195; hygiene, knowledge-base, secrets and test gates 4/4; checklists: passed",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-Q6-LOOP-ORDER",
-      "timestamp": 1795742568.1416,
-      "timestamp_str": "2026-11-27 04:22:48",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "foreign Reforge state; not created or modified by this task",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-Q6-LOOP-ORDER' completed successfully.",
-      "head": "f3c614003a2e8f559ba831ee62a9388af850c1c5",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-Q6-LOOP-ORDER",
-      "timestamp": 1795742631.64219,
-      "timestamp_str": "2026-11-27 04:23:51"
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[1/4] Baseline and failing-first model-size thread-policy test; [2/4] model-aware dispatch and Qwen2 pool wiring; [3/4] bounded tests, explicit-override checks and large/small decode A/B; [4/4] measurement log, ADR, README and gates",
@@ -398,6 +317,87 @@
       "task_id": "TGE-KQ-SCALE-REGISTERS",
       "timestamp": 1795750336.2152,
       "timestamp_str": "2026-11-27 06:32:16"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/3] Baseline and packed F16C d/dmin prototype for Q4_K/Q5_K decode; [2/3] bitwise differential, disassembly and interleaved direct benchmark; [3/3] two-model decode A/B, controls, docs/ADR/gates",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Potential lossless reduction of one load and conversion per K-quant block",
+        "mitigation": "Use one 32-bit load and _mm_cvtph_ps, extract exact floats; existing memcmp differential; direct interleaved Q4_K/Q5_K gate with Q4_K control; disassembly confirms one conversion; two-model A/B plus Q5_K/Q8 controls; revert on no direct win",
+        "risks": "contract: internal decode implementation only, public kernels unchanged; dependency: none; concurrency: none; state: none",
+        "why": "Q4_K/Q5_K decode still issue two scalar vcvtph2ps conversions per 256-weight block although d and dmin are adjacent fp16 values"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "5895de33178f28ba891a59e88de490dab94adfdc7e71d4ade9c32470144b7a03",
+      "status": "in_progress",
+      "task_id": "TGE-KQ-PACKED-F16C",
+      "timestamp": 1795750789.01743,
+      "timestamp_str": "2026-11-27 06:39:49",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[2/3] Packed F16C d/dmin passed 197/197 bitwise tests but missed the direct gate: Q4_K -0.6% (5/8), Q5_K +0.5% (4/8); fully reverted, restored health 57.03 GB/s and rejection logged",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-KQ-PACKED-F16C",
+      "timestamp": 1795751148.24834,
+      "timestamp_str": "2026-11-27 06:45:48",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "checklists": "passed",
+      "description": "[3/3] Packed-F16C rejection documented with direct before/after numbers; source restored to HEAD; suite 197/197; hygiene, knowledge-base, secrets and test gates 4/4; checklists: passed",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-KQ-PACKED-F16C",
+      "timestamp": 1795751192.6231,
+      "timestamp_str": "2026-11-27 06:46:32",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "foreign Reforge state; not created or modified by this task",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-KQ-PACKED-F16C' completed successfully.",
+      "head": "91d83cdc2dadc839895e7bcbb23f6bbd1251bc1e",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-KQ-PACKED-F16C",
+      "timestamp": 1795751240.56792,
+      "timestamp_str": "2026-11-27 06:47:20"
     }
   ],
   "version": 1
