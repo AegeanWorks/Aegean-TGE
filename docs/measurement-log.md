@@ -7748,3 +7748,20 @@ Qwen's ratio of medians is -0.54% because of two high 13-thread outliers, while 
 paired median and win count favour 14; Llama favours 14 in every pair. The default
 stays 14 and no code changes. Raw results:
 `C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_13_14_bracket.json`.
+
+## 2026-11-27 - Packed F16C d/dmin decode (REJECTED, fully reverted)
+Q4_K and Q5_K store adjacent fp16 `d`/`dmin` values but the fused decode dots
+converted them with two scalar F16C instructions. The prototype loaded the pair
+once and used `_mm_cvtph_ps`, then extracted the same two exact floats. The
+bitwise differential stayed green at **197/197** and direct checksums matched,
+but the interleaved 3072x1536 benchmark did not clear the predeclared 3% gate:
+
+| kernel | pairs | old -> new median us | new wins | result |
+|---|---:|---:|---:|---|
+| Q4_K | 8 | 264.62 -> 266.25 | 5/8 | -0.6% |
+| Q5_K | 8 | 385.01 -> 383.01 | 4/8 | +0.5% |
+
+No model-level runs were spent. The prototype was removed in full; source matches
+HEAD, tests are **197/197**, and the restored health sweep read 57.03 GB/s with the
+q5_0 x1/x4 tripwire clean. Raw results:
+`C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_kq_f16c_direct.json`.
