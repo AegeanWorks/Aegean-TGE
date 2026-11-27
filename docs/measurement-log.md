@@ -7824,3 +7824,33 @@ reproducible model-level gain. Both Q8_0 paths and the task estimate were restor
 to eight bands; source matches HEAD, tests are **197/197**, and the restored health
 sweep read 51.92 GB/s with the q5_0 x1/x4 tripwire clean. Raw results:
 `tge_q8band12_direct.json`, `tge_q8band12_ab.json` in the temp evidence dir.
+
+## 2026-11-27 - Same-TU fused-row/band co-location (REJECTED, fully reverted)
+Release disassembly showed every fused Q4_K/Q5_K/Q6_K row call saving and restoring
+XMM6-XMM15 with a 0x88-0x198-byte frame because the band loops lived in another
+translation unit. The prototype moved all three public wrappers beside the row
+dots, replaced Q5's indirect function pointer with typed lambda dispatch, and used
+a shared band template. Q4_K/Q5_K row dots were force-inline; Q6_K was first forced
+inline too, but its direct benchmark regressed and it was returned out-of-line.
+The final candidate had no Q4_K/Q5_K row-dot calls in release disassembly, only the
+intended Q6_K call, and the bitwise suite stayed **197/197**.
+
+Direct 14-thread wrapper A/B was promising but noisy: Q4_K 165.87 -> 143.28 us
+(+15.8%, 5/8 wins), Q5_K 66.17 -> 64.89 us (+2.0%, 7/8), while forced-inline Q6_K
+regressed 356.30 -> 370.25 us (-3.8%, 4/8). Real decode used alternating old/new
+binaries, 64 tokens, ids identical in every pair:
+
+| model | pairs | wins | old -> new median t/s | median paired change |
+|---|---:|---:|---:|---:|
+| Qwen2.5-1.5B Q4_K_M | 8 | 6 | 37.90 -> 38.52 | **+0.44%** |
+| Llama-3.2-3B Q4_K_M | 8 | 6 | 19.20 -> 19.44 | **+1.93%** |
+| Phi-3.5-mini Q4_K_M | 6 | 4 | 15.63 -> 15.73 | +0.54% |
+| Qwen2.5-0.5B Q5_K_M control | 6 | 4 | 100.06 -> 100.66 | +0.44% |
+| Qwen2.5-0.5B Q8_0 control (two batches) | 12 | 2 | 93.57 -> 93.07 | **-0.84%** |
+
+The large models and Q5_K control improved, but the unaffected Q8_0 control
+regressed in both batches (-0.83% and -0.99%, 2/12 combined wins). Under the
+predeclared flat-control rule, the change was removed rather than shipped. Both
+source files match HEAD, tests are **197/197**, and the restored health sweep read
+60.24 GB/s with the q5_0 x1/x4 tripwire clean. Raw results:
+`tge_colocate_direct.json`, `tge_colocate_ab.json` in the temp evidence dir.
