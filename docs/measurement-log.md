@@ -7800,3 +7800,27 @@ than a ratio of medians distorted by downward machine drift:
 All large models and the Q5_K control improve by the paired metric; Q8_0 is flat.
 The final memory check read **55.63 GB/s** and the q5_0 x1/x4 tripwire stayed clean.
 Raw results: `tge_band20_direct.json`, `tge_band20_ab.json` in the temp evidence dir.
+
+## 2026-11-27 - Twelve Q8_0 bands per worker at 14 decode threads (REJECTED, fully reverted)
+The Q8_0 single and grouped decode paths used eight bands per worker, tuned before
+large models moved to 14 threads. A temporary harness tested the distinct
+partitions at the real defaults. Factor 12 improved the large 8960x1536 shape from
+117.11 -> 112.82 us (+3.8%) and 114.98 -> 108.53 us (+5.6%) in two runs; the small
+4864x896 shape at the shipped 12 threads improved 40.15 -> 38.98 us. The prototype
+updated both single/group paths and the group task estimate, and the bitwise suite
+stayed **197/197**.
+
+Real decode did not confirm the direct gain. Old/new binaries were interleaved for
+64 tokens, ids identical in every pair:
+
+| model | pairs | wins | old -> new median t/s | median paired change |
+|---|---:|---:|---:|---:|
+| Coder-1.5B Q8_0 target | 8 | 2 | 34.87 -> 35.07 | **-0.31%** |
+| Qwen2.5-0.5B Q8_0 | 8 | 5 | 100.99 -> 101.57 | +0.37% (flat) |
+| Qwen2.5-0.5B Q4_K_M control | 6 | 4 | 107.06 -> 107.91 | +0.53% (flat) |
+
+The target's rate-of-medians is +0.59%, but its paired median and 2/8 wins show no
+reproducible model-level gain. Both Q8_0 paths and the task estimate were restored
+to eight bands; source matches HEAD, tests are **197/197**, and the restored health
+sweep read 51.92 GB/s with the q5_0 x1/x4 tripwire clean. Raw results:
+`tge_q8band12_direct.json`, `tge_q8band12_ab.json` in the temp evidence dir.
