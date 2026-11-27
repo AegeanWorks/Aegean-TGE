@@ -7551,3 +7551,32 @@ The 1.5B is now about 177 t/s versus llama-bench's pp512 ~320 on the same file a
 thread count, up from ~132. Tests **194/194**; the differential is an exact memcmp,
 not a tolerance. Q6_K tensors in Q4_K_M models (attn_v and ffn_down on some sizes) are
 still single-token, so a Q6_K pair is the obvious follow-on.
+
+## 2026-11-26 - Fair same-window comparison after the pairing waves (no code change)
+With the paired-token kernels in, tge and llama-bench were run back to back in one
+window on the same files (tge 12 threads default prefill, llama-bench -t 12, 512-token
+prompt):
+
+| model | tge prefill | llama pp512 | ratio | tge decode | llama tg32 | ratio |
+|---|---:|---:|---:|---:|---:|---:|
+| Qwen2.5-1.5B Q4_K_M | 184.7 t/s | 306.8 | 0.60x | 40.3 | 46.9 | 0.86x |
+| Llama-3.2-3B Q4_K_M | 91.6 | 124.7 | 0.73x | 20.1 | 18.5 | **1.09x** |
+| Qwen2.5-0.5B Q8_0 | 386.7 | 371.3 | **1.04x** | 86.7 | 61.8 | **1.40x** |
+
+This supersedes the earlier roadmap figure of a 2.4-2.7x prefill gap, which was taken
+before the F16C and pairing changes and against a different llama setting. Decode is
+now at or above llama.cpp on two of the three models; prefill is at parity on the
+Q8_0 model and still behind on the two K-quant models.
+
+Where the remaining K-quant prefill gap sits, measured rather than guessed: real
+prefill on the 1.5B runs at 184.7 t/s = 554 GFLOPS effective, which is exactly the
+standalone kernel's best (535-565 GFLOPS), so nothing is lost outside the kernel.
+Prefill thread scaling on the same model, two interleaved rounds at 512 tokens:
+8 threads 164.8/121.5 t/s, 10 threads 174.1/127.1, 12 threads 173.5/135.4, 14 threads
+165.9/138.4, 16 threads 170.5/142.7. Doubling from 8 to 16 threads buys about 4%, so
+the kernel saturates near eight threads and no default thread count is justified.
+llama.cpp reaches about 920 GFLOPS with 12 threads, i.e. roughly 2.2x per thread,
+which the four measured structural alternatives above did not reproduce. A four-token
+group (equal to two tokens within measurement error) and a three-token group were not
+better than the pair, so the next attempt on this axis should start from a profiler
+rather than another layout guess.

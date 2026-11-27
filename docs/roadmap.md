@@ -55,15 +55,20 @@ Remaining for 0.1:
 - [x] Two-pass GQA decode attention for f32, f16 and int8 KV (int8: +9.5% at 2k, +17.1% at 3.8k on the 0.5B)
 - [x] F16C block-scale decode in the kq8, fused K-quant and Q8_0 kernels (kq8 prefill +13-24%, fused q4_K decode +5-8%)
 - [x] Reused Q8_K activation scratch in the kq8 batch entry (+4.0-8.8% bench, real prefill +1%)
-- [ ] Closing the llama.cpp prefill gap. llama.cpp prefills the 1.5B at
-  ~2.4-2.7x tge on the same file and thread count (roughly 1.1 vs 0.42 TFLOP/s
-  effective) and leads K-quant decode by ~1.3x. Examined and rejected so far,
-  all measured (measurement-log 2026-11-26): eight-row weight packing with the
-  AVX2 8x8 GEMV transcribed from ggml (flat at every prefill and decode shape,
-  so the dot is not ALU-port-bound here), row-paired dots, token-outer loop
-  order, and wide-pool routing for K-quant heads. The cause is still unknown;
-  next step is per-kernel timing of a real llama.cpp prefill (its installed
-  backend is the Alder Lake AVX-VNNI variant) before writing more kernels.
+- [ ] Closing the remaining llama.cpp prefill gap. Same-window, same thread
+  count, 512-token prompt: tge is at parity on Qwen2.5-0.5B Q8_0 (386.7 vs
+  371.3 t/s) and behind on Qwen2.5-1.5B Q4_K_M (184.7 vs 306.8, 0.60x) and
+  Llama-3.2-3B Q4_K_M (91.6 vs 124.7, 0.73x). Decode is at or ahead on two of
+  the three (40.3 vs 46.9, 20.1 vs 18.5, 86.7 vs 61.8 t/s). The K-quant
+  prefill kernel itself runs at 554 GFLOPS effective, which is exactly its
+  standalone bench best, and it saturates near eight threads (8 -> 16 threads
+  is +4%), so the gap is inside the kernel at roughly 2.2x per thread. Tried
+  and rejected, all measured (measurement-log 2026-11-26): eight-row weight
+  packing with ggml's AVX2 8x8 GEMV, row-paired dots, token-outer loop order,
+  four-token groups, wide-pool routing for K-quant heads, and per-32 activation
+  scales feeding a VNNI dot. Kept: two tokens per weight pass for Q4_K and
+  Q6_K (+18.6% and +7.6% real prefill). Next step should be a profiler on the
+  paired kernel, not another layout guess.
 - [ ] ~~Fuse QKV and gate/up into single parallel regions~~ — DROPPED, not
   deferred: a fork-join costs ~1–4 µs, so 72 fewer calls save under 0.3 ms
   per token against ~19 ms of weight streaming. Not worth the code.
