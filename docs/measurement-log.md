@@ -7973,3 +7973,26 @@ mixed drift is documented rather than claimed flat. The final health sweep ran
 under Python/Defender load (29.09 GB/s) and is not used as a ratio. Raw results:
 `tge_q8kmax_direct.json`, `tge_q8kmax_ab.json`; oracle harness:
 `tge_q8k_quant_oracle.cpp`.
+
+## 2026-11-27 - Exact 4/6-token two-row Q8_0 tiles (REJECTED, fully reverted)
+The shipped 2x8 tile rejects 4/6-token batches. A separate small-tile prototype
+handled exact widths 4 and 6 with 8/12 accumulators and one activation load feeding
+both weight rows; the full-8 path stayed unchanged and dispatch expanded only for
+tokens == 4 or 6. The exact tiled-vs-shipped memcmp test, including odd-row
+fallback, and the full suite stayed **198/198**. Text grew about 7.5 KB.
+
+The clean direct A/B was still bimodal on small shapes: individual process samples
+swung by roughly 10x with the unpinned 16-thread pool, invalidating medians there.
+The stable 4864x896 cells showed no gain:
+
+| tokens | pairs | old -> new median us | new wins | result |
+|---|---:|---:|---:|---:|
+| 4 | 6 | 230.20 -> 230.85 | 2/6 | -0.28% |
+| 6 | 6 | 258.96 -> 260.96 | 3/6 | -0.77% |
+
+The 8-token control read -39.2% amid the same bimodal swings, while the 64-token
+control read +4.3%; neither provides a stable control. With no reproducible direct
+gain on the stable shape, no model-level runs were spent. The kernel, dispatch and
+test changes were removed in full; source matches HEAD, tests are **198/198**, and
+the restored health sweep read **61.78 GB/s** with the q5_0 x1/x4 tripwire clean.
+Raw results: `tge_tile46_direct_clean.json`.
