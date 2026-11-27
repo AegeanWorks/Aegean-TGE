@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1795740148.73932,
-    "completed_head": "409362f700414f6dc274095337f5190cda8570d0",
-    "completed_tree": "26a954551994d9f824816515c72ff0b49aa2e785",
+    "completed_at": 1795742631.64219,
+    "completed_head": "f3c614003a2e8f559ba831ee62a9388af850c1c5",
+    "completed_tree": "2f860bae2b5d15425d73bb70796547738890c0d7",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1795747274.98357,
+    "lease_until": 1795749768.1416,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "completed",
-    "task_id": "TGE-Q5-PAIR-DECODE",
-    "updated_at": 1795740074.98357,
+    "task_id": "TGE-Q6-LOOP-ORDER",
+    "updated_at": 1795742568.1416,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,83 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "kilo:1",
-      "checklists": "passed",
-      "description": "[milestone 1/1] F16C half-to-float for block scales; kq8 prefill 306.6 -> 346.6-381.6 GFLOPS at 64 tokens and 340 -> 411 at 256, q6_K +6%, fused q4_K decode +5-8%, real 1.5B prefill +15% with ids identical in 6/6 pairs, tests 193/193 and gates 4/4",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-F16C-SCALE",
-      "timestamp": 1795721677.44395,
-      "timestamp_str": "2026-11-26 22:34:37",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kilo:1",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-F16C-SCALE' completed successfully.",
-      "head": "120dbc1ff22678b115473c79d0eafe64ef688c8b",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-F16C-SCALE",
-      "timestamp": 1795721753.08245,
-      "timestamp_str": "2026-11-26 22:35:53"
-    },
-    {
-      "agent": "kilo:1",
-      "description": "[1/1] Reuse the Q8_K activation scratch across kq8 batch matvecs and stop double-clearing every block",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Removes one allocation plus one full-buffer clear per prefill matvec; the row entry already used thread-local scratch for the same reason",
-        "mitigation": "Existing kq8 differential tests, interleaved bench pairs, ids comparison",
-        "risks": "contract: bit-identical, zero blocks still cleared; dependency: none; concurrency: band workers must read the filled buffer via a plain pointer, not a thread_local name; state: thread-local scratch grows to the largest call",
-        "why": "The kq8 batch entry heap-allocated and value-initialised a tokens x blocks Q8KBlock vector on every matvec (112 KB at 64x1536) and then quantize_row_q8k cleared each block again before overwriting every field"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "24d333b47e01e0a00da867b7fffcf5af8f79fa9d5aa6a1d43a2c0d469f6546fa",
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-SCRATCH",
-      "timestamp": 1795725930.39659,
-      "timestamp_str": "2026-11-26 23:45:30",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kilo:1",
-      "checklists": "passed",
-      "description": "[milestone 1/1] Thread-local Q8_K scratch and single-clear quantizer in the kq8 batch entry; bench 403.9 -> 420.0 GFLOPS at 64 tokens (+4.0%) and 381.6 -> 415.0 at 512 (+8.8%), 6/6 pairs non-negative, real 1.5B prefill +1.0% with ids identical, bit-identical, tests 193/193 and gates 4/4",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-SCRATCH",
-      "timestamp": 1795726159.91306,
-      "timestamp_str": "2026-11-26 23:49:19",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "kilo:1",
       "delivery": {
@@ -406,6 +329,87 @@
       "task_id": "TGE-Q5-PAIR-DECODE",
       "timestamp": 1795740148.73932,
       "timestamp_str": "2026-11-27 03:42:28"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/3] Baseline/profile and Q6_K group-to-slice loop-order prototype; [2/3] bitwise differential, direct Q6/Q4 benchmark and assembly spill check; [3/3] two-model decode A/B, docs/ADR/gates",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Potential lossless Q6_K decode gain by reducing live register pressure without changing arithmetic",
+        "mitigation": "Group-to-slice order preserves each accumulator's group 0..3 sequence; exact memcmp differential; direct Q6_K benchmark plus Q4_K control; verify hot-loop spills disappear; interleaved two-model decode A/B and revert on no reproducible win",
+        "risks": "contract: none, signature and return semantics unchanged; dependency: none; concurrency: none, same row-independent bands; state: none",
+        "why": "Q6_K decode samples put 68.4% of PCs on scale/FMA lines and release disassembly shows YMM stack spills inside the block loop"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "9872d29b4929c97a1e524ecc4e4fe8b85bc266e595647c66d70c14ad4c8ad59f",
+      "status": "in_progress",
+      "task_id": "TGE-Q6-LOOP-ORDER",
+      "timestamp": 1795741482.0146,
+      "timestamp_str": "2026-11-27 04:04:42",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[2/3] Q6_K loop order removed hot YMM spills and passed 195/195 bitwise tests, but real decode was +1.3%/flat with 4/8 and 2/8 wins and the Q4_K harness control was confounded; fully reverted and rejection recorded",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-Q6-LOOP-ORDER",
+      "timestamp": 1795742491.59809,
+      "timestamp_str": "2026-11-27 04:21:31",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "checklists": "passed",
+      "description": "[3/3] Q6_K rejection fully documented with profile, direct and model A/B numbers; restored source matches HEAD; suite 195/195; hygiene, knowledge-base, secrets and test gates 4/4; checklists: passed",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-Q6-LOOP-ORDER",
+      "timestamp": 1795742568.1416,
+      "timestamp_str": "2026-11-27 04:22:48",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "foreign Reforge state; not created or modified by this task",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-Q6-LOOP-ORDER' completed successfully.",
+      "head": "f3c614003a2e8f559ba831ee62a9388af850c1c5",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-Q6-LOOP-ORDER",
+      "timestamp": 1795742631.64219,
+      "timestamp_str": "2026-11-27 04:23:51"
     }
   ],
   "version": 1
