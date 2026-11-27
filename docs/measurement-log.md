@@ -7699,3 +7699,18 @@ The model-size policy test failed first at **1/196** before implementation; the
 final suite is **197/197**. The final health sweep read **50.06 GB/s** and the
 q5_0 x1/x4 tripwire stayed clean. Raw merged results:
 `C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_model_threads_ab_final.json`.
+
+## 2026-11-27 - Large-model 15/16 decode threads (REJECTED, measurement only)
+The new model-size policy keeps large models at 14 workers on this host. A rotated
+same-binary explicit 14/15/16 bracket tested whether the remaining two logical
+workers could add throughput: six rounds per model, each count appearing twice,
+64 generated tokens, ids identical in every run.
+
+| model | 14 median t/s | 15 median t/s | 16 median t/s | 15 vs 14 | 16 vs 14 |
+|---|---:|---:|---:|---:|---:|
+| Qwen2.5-1.5B Q4_K_M | 40.22 | 37.24 | 29.33 | -6.52% (1/6 wins) | -24.59% (0/6) |
+| Llama-3.2-3B Q4_K_M | 18.76 | 18.62 | 15.49 | -3.01% (2/6 wins) | -18.27% (0/6) |
+
+Both additions lose on both models, so 14 stays the large-model default and no
+code changes. Raw results:
+`C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_large_thread_bracket.json`.
