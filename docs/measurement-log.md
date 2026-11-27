@@ -7996,3 +7996,33 @@ gain on the stable shape, no model-level runs were spent. The kernel, dispatch a
 test changes were removed in full; source matches HEAD, tests are **198/198**, and
 the restored health sweep read **61.78 GB/s** with the q5_0 x1/x4 tripwire clean.
 Raw results: `tge_tile46_direct_clean.json`.
+
+## 2026-11-27 - Q5_K high-bit shift/mask extraction (KEPT, +12.9-20.5% direct)
+The Q5_K fused decode dot extracted each of four high bits with `and + cmpeq + and`.
+The change shifts the packed high byte into bit 4 and masks with `0x1010`, using
+fixed immediate shifts for the four chunk positions. An exhaustive oracle over all
+256 high-byte values, 8 bit positions and low/high byte placement matched the
+compare-based result in **4096/4096** cases; the fused-vs-stored memcmp test and
+full suite stay **198/198**. Both `vpcmpeqb` instructions disappear from the row
+dot, total instructions remain 211, and the frame grows only 0xf0 -> 0xf8.
+
+Direct 14-thread fused-wrapper A/B on Phi shapes:
+
+| shape | pairs | old -> new median us | new wins | result |
+|---|---:|---:|---:|---:|
+| 3072x3072 | 8 | 150.01 -> 132.91 | 8/8 | **+12.86%** |
+| 1024x3072 | 8 | 73.15 -> 60.73 | 7/8 | **+20.45%** |
+
+Real 64-token decode, alternating binaries and identical generated ids:
+
+| model | pairs | wins | old -> new median t/s | median paired change |
+|---|---:|---:|---:|---:|
+| Phi-3.5-mini Q4_K_M | 8 | 6 | 15.46 -> 15.60 | **+1.54%** |
+| Qwen2.5-0.5B Q5_K_M | 8 | 6 | 85.37 -> 85.74 | +0.17% |
+| Qwen2.5-0.5B Q4_K_M control | 6 | 4 | 104.57 -> 106.48 | +1.19% |
+| Qwen2.5-0.5B Q8_0 control | 6 | 4 | 96.35 -> 98.08 | +0.83% |
+
+The direct kernel gains are large and both target models are non-regressing with
+identical ids; the untouched controls also improve slightly. Final health read
+**56.29 GB/s** and the q5_0 x1/x4 tripwire stayed clean. Raw results:
+`tge_q5bit_direct.json`, `tge_q5bit_ab.json`; oracle: `tge_q5bit_oracle.cpp`.

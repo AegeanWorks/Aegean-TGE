@@ -741,15 +741,31 @@ float dot_q5k_row_avx2(const std::uint8_t* source, const float* input,
 
       const __m256i bytes =
           _mm256_loadu_si256(reinterpret_cast<const __m256i*>(low));
-      const __m256i bit_low = _mm256_set1_epi8(static_cast<char>(1 << bit));
-      const __m256i bit_high =
-          _mm256_set1_epi8(static_cast<char>(1 << (bit + 1)));
-      const __m256i top_low = _mm256_and_si256(
-          _mm256_cmpeq_epi8(_mm256_and_si256(high, bit_low), bit_low),
-          _mm256_set1_epi8(0x10));
-      const __m256i top_high = _mm256_and_si256(
-          _mm256_cmpeq_epi8(_mm256_and_si256(high, bit_high), bit_high),
-          _mm256_set1_epi8(0x10));
+      const __m256i high_mask = _mm256_set1_epi16(0x1010);
+      __m256i top_low = _mm256_setzero_si256();
+      __m256i top_high = _mm256_setzero_si256();
+      // Each high bit is already in the byte; shift it into bit 4 and mask.
+      // Fixed immediates avoid the compare/blend sequence and its port-5 cost.
+      switch (bit) {
+        case 0:
+          top_low = _mm256_and_si256(_mm256_slli_epi16(high, 4), high_mask);
+          top_high = _mm256_and_si256(_mm256_slli_epi16(high, 3), high_mask);
+          break;
+        case 2:
+          top_low = _mm256_and_si256(_mm256_slli_epi16(high, 2), high_mask);
+          top_high = _mm256_and_si256(_mm256_slli_epi16(high, 1), high_mask);
+          break;
+        case 4:
+          top_low = _mm256_and_si256(high, high_mask);
+          top_high = _mm256_and_si256(_mm256_srli_epi16(high, 1), high_mask);
+          break;
+        case 6:
+          top_low = _mm256_and_si256(_mm256_srli_epi16(high, 2), high_mask);
+          top_high = _mm256_and_si256(_mm256_srli_epi16(high, 3), high_mask);
+          break;
+        default:
+          break;
+      }
       const __m256i low_values =
           _mm256_or_si256(_mm256_and_si256(bytes, nibble), top_low);
       const __m256i high_values = _mm256_or_si256(
