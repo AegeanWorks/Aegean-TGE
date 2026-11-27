@@ -8026,3 +8026,25 @@ The direct kernel gains are large and both target models are non-regressing with
 identical ids; the untouched controls also improve slightly. Final health read
 **56.29 GB/s** and the q5_0 x1/x4 tripwire stayed clean. Raw results:
 `tge_q5bit_direct.json`, `tge_q5bit_ab.json`; oracle: `tge_q5bit_oracle.cpp`.
+
+## 2026-11-27 - Hand-vectorized Q8_K bsums (REJECTED, fully reverted)
+After the first-maximum scan was vectorized, the 16 per-block `bsums` reductions
+were the remaining scalar work in Q8_K quantization. The prototype used eight
+`maddubs`/`madd` passes to form 64 exact four-value sums, then 16 four-term
+combines. Full 292-byte Q8KBlocks stayed identical on the existing oracle
+(random, zero, equal-magnitude ties, subnormals and non-finite fallback), and the
+suite stayed **198/198**.
+
+Alternating old/new kq8x2 direct timing failed the predeclared 3% gate:
+
+| kernel/shape | pairs | old -> new median ms | new wins | result |
+|---|---:|---:|---:|---:|
+| Q4_K 4864x1536 x64 | 6 | 1.6995 -> 1.6990 | 3/6 | +0.03% |
+| Q4_K 4864x1536 x256 | 6 | 6.6435 -> 6.4770 | 2/6 | +2.57% |
+| Q6_K 3072x1536 x64 | 6 | 1.1550 -> 1.1670 | 2/6 | -1.03% |
+| Q6_K 3072x1536 x256 | 6 | 4.3875 -> 4.3235 | 3/6 | +1.48% |
+
+GCC's existing widened-add tree was already competitive, so no model runs were
+spent. The change was removed in full; source matches HEAD, tests are **198/198**,
+and the restored health sweep read 34.53 GB/s under load and is not used as a
+ratio. Raw results: `tge_q8kbsum_direct.json`.
