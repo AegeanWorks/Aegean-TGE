@@ -7632,3 +7632,39 @@ The restored suite is **195/195** (the candidate was 196/196), the four touched
 source/test files match HEAD byte for byte, and the restored health sweep read
 55.56 GB/s with the q5_0 x1/x4 tripwire still clean. Raw paired results:
 `C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_q5pair_ab.json`.
+
+## 2026-11-27 - Q6_K group-to-slice decode loop (REJECTED, fully reverted)
+Windows ETW was permission-blocked and MinGW gprof emitted no usable samples, so
+a temporary in-process watchdog sampled optimized-code instruction pointers by
+briefly suspending the benchmark thread. Q4_K mapped 88.9% of samples to its
+vector body (`dequant_avx2.cpp:210`), which ruled out same-TU call/prologue work
+as the first lever. Q6_K mapped 68.4% to its scale/FMA lines (367/370), and release
+disassembly showed two YMM stack store/reload pairs in the block loop.
+
+Candidate: decode and consume one Q6_K group at a time instead of materialising
+all four groups before the slice loop. Each accumulator still receives groups
+0..3 in the same order, so the existing memcmp differential stayed exact at
+**195/195**. The candidate removed both hot-loop YMM spill pairs and shrank the
+frame from 0x198 to 0xd0 bytes. Direct 3072x1536 Q6_K timing was 415.90 -> 403.93 us
+(+3.0%) in separate windows and 435.23 -> 411.03 us (+5.9%, 7/8 wins) interleaved.
+An aligned-harness rerun was noisier (478.90 -> 404.52 us, 7/8 wins, with large
+outliers), so no single direct percentage is treated as precise.
+
+Real decode, 64 generated tokens, alternating old/new binaries, ids identical in
+every pair:
+
+| model | pairs | old -> new median t/s | new wins | result |
+|---|---:|---:|---:|---|
+| Qwen2.5-1.5B Q4_K_M | 8 | 35.30 -> 35.74 | 4/8 | +1.3% (inconclusive) |
+| Llama-3.2-3B Q4_K_M | 8 | 17.98 -> 17.98 | 2/8 | flat |
+| Qwen2.5-0.5B Q5_K_M control | 6 | 84.23 -> 84.37 | 3/6 | +0.2% (flat) |
+| Qwen2.5-0.5B Q8_0 control | 6 | 88.96 -> 88.92 | 3/6 | -0.1% (flat) |
+
+The untouched Q4_K function was byte-identical in both direct-harness binaries,
+yet its temporary-harness control moved -7.5% in one interleaved batch and -0.7%
+in the aligned batch (2/8 wins in each). With no reproducible model-level win and
+a confounded control, the candidate was removed rather than shipped. Restored
+source matches HEAD, tests are **195/195**, and the restored health sweep completed
+under heavy load (24.87 GB/s memory read), so that sweep is not used as a ratio.
+Raw results: `C:\Users\Yunus-Emre\AppData\Local\Temp\opencode\tge_q6loop_ab.json`;
+sample summaries: `tge_q4k_decode_lines.txt`, `tge_q6k_decode_lines.txt`.
