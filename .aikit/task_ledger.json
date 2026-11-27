@@ -1,17 +1,20 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795814662.56476,
-    "completed_head": "6715bdadaacaffc08f0afb8e2be18a5bf2918711",
-    "completed_tree": "e3894cdfdcae3018b37edbdfc4b9b243e3ca7a2d",
+    "active_phase": 2,
     "continuations": [],
-    "last_phase": "phase 4",
-    "lease_until": 1795821837.96956,
+    "impact_assessment": {
+      "benefits": "Potential lossless prefill gain from halving per-token weight reads in the integer K-quant dot",
+      "mitigation": "Keep each token's maddubs/madd/FMA sequence in the original order; exact two-token-pair and Q6_K tests plus full 198/198; disassembly spill check; interleaved direct A/B at multiple token counts; two-model prefill A/B with identical ids and a Q8 control; revert on mismatch or no gain",
+      "risks": "contract: internal batch kernel and its dispatch only, per-token outputs must stay bit-identical; dependency: none; concurrency: per-row work stays in the same pool tasks; state: none",
+      "why": "The shipped kq8x2 kernel shares weight bytes across two tokens; weight traffic dominates roughly 37:1 over activation bytes, so a four-token pass can halve it again in batched prefill"
+    },
+    "last_phase": "phase 2",
+    "lease_until": 1795821959.26901,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-    "status": "completed",
-    "task_id": "TGE-KQ4-SHUFFLE-HOIST",
-    "updated_at": 1795814637.96956,
+    "status": "in_progress",
+    "task_id": "TGE-KQ8-X4",
+    "updated_at": 1795814759.26901,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,24 +23,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "checklists": "passed",
-      "description": "[3/3] Q8_K bsums rejection documented with byte-oracle and direct numbers; source restored to HEAD; suite 198/198; hygiene, knowledge-base, secrets and test gates 4/4; checklists: passed",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-Q8K-BSUMS",
-      "timestamp": 1795808404.01922,
-      "timestamp_str": "2026-11-27 22:40:04",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode",
       "delivery": {
@@ -417,6 +402,30 @@
       "task_id": "TGE-KQ4-SHUFFLE-HOIST",
       "timestamp": 1795814662.56476,
       "timestamp_str": "2026-11-28 00:24:22"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/3] Baseline and four-token Q4_K x Q8_K dot (x4) sharing one weight pass across four activation rows; [2/3] exact 198/198 and frame/spill check plus direct kq8 A/B; [3/3] two-model prefill A/B with identical ids and Q8 control, docs/gates/commit",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Potential lossless prefill gain from halving per-token weight reads in the integer K-quant dot",
+        "mitigation": "Keep each token's maddubs/madd/FMA sequence in the original order; exact two-token-pair and Q6_K tests plus full 198/198; disassembly spill check; interleaved direct A/B at multiple token counts; two-model prefill A/B with identical ids and a Q8 control; revert on mismatch or no gain",
+        "risks": "contract: internal batch kernel and its dispatch only, per-token outputs must stay bit-identical; dependency: none; concurrency: per-row work stays in the same pool tasks; state: none",
+        "why": "The shipped kq8x2 kernel shares weight bytes across two tokens; weight traffic dominates roughly 37:1 over activation bytes, so a four-token pass can halve it again in batched prefill"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "4591acd282dd1837a012dcc053999b8bb477e624acc7ce50276afe3bdf979087",
+      "status": "in_progress",
+      "task_id": "TGE-KQ8-X4",
+      "timestamp": 1795814759.26901,
+      "timestamp_str": "2026-11-28 00:25:59",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1
