@@ -1,14 +1,14 @@
 {
   "active_task": {
-    "active_phase": 3,
+    "active_phase": 4,
     "continuations": [],
-    "last_phase": "phase 3",
-    "lease_until": 1795857533.95016,
+    "last_phase": "phase 4",
+    "lease_until": 1795857832.76639,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "in_progress",
     "task_id": "TGE-KQ8-BANDS",
-    "updated_at": 1795850333.95016,
+    "updated_at": 1795850632.76639,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -17,23 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[3/4] Q4_K shuffle-mask hoist produced byte-identical release code (179 instructions, 6 vpshufb loads, frame 0xb0, 20 stack YMM refs) and 198/198; no possible speed effect, so reverted without model runs",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-KQ4-SHUFFLE-HOIST",
-      "timestamp": 1795814620.99279,
-      "timestamp_str": "2026-11-28 00:23:40",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "checklists": "passed",
@@ -409,6 +392,24 @@
       "task_id": "TGE-KQ8-BANDS",
       "timestamp": 1795850333.95016,
       "timestamp_str": "2026-11-28 10:18:53",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "checklists": "passed",
+      "description": "[3/3] kq8x2 band sweep rejected: factor 2 -6% to -15%, factor 8 slower on three of four cells with only an unchanged control positive; source stayed at shipped factor 4; exact suite 198/198; all four gates verified 4/4 via in-process runner; checklists: passed",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-KQ8-BANDS",
+      "timestamp": 1795850632.76639,
+      "timestamp_str": "2026-11-28 10:23:52",
       "workspaces": [
         {
           "name": "aegean-tge",

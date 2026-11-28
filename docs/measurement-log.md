@@ -8231,3 +8231,21 @@ The untouched controls moved by several percent, so the direct window was not
 clean; combined with the worse-than-x8 spill signal there was no basis for
 model runs. The source and test were reverted to HEAD in full; tests are
 **198/198**. Raw results: `tge_kq4x6_direct.json`.
+
+## 2026-11-28 - kq8x2 band-granularity sweep (REJECTED, no code kept)
+The integer prefill dispatch fixes band size at `rows / (threads * 4)`. Both
+alternatives compiled and stayed **198/198**: `rows / (threads * 2)` and
+`rows / (threads * 8)`. A rotation-based three-way interleaved A/B (9 samples
+per shape, baseline factor 4) found no winning factor:
+
+| shape | factor 2 vs 4 | factor 8 vs 4 |
+|---|---:|---:|
+| Q4_K 4864x1536 x64 | -6.12% | -0.85% |
+| Q4_K 4864x1536 x256 | -8.04% | -2.12% |
+| Q6_K 3072x1536 x64 (control) | -14.63% | -4.66% |
+| Q6_K 3072x1536 x256 (control) | -8.74% | +2.51% |
+
+Factor 2 was consistently slower; factor 8 was slower on three of four cells,
+and its only positive cell was an unchanged Q6_K control, not a target path.
+No model runs were spent, the working-tree source stayed at the shipped factor
+4, and tests remain **198/198**. Raw results: `tge_kq8band_direct.json`.
