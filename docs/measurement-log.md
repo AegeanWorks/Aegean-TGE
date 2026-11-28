@@ -8400,3 +8400,12 @@ pair count rather than as a precision figure. The Q8_0 decode control's -3.01%
 came from only 2/6 wins and is inside the noise observed throughout these
 waves, so it is not treated as a shipped regression. Raw results:
 `tge_cumulative_ab.json`.
+
+## 2026-11-28 - Q8_0 decode regression check (no regression)
+The Wave 32 control's -3.01% paired on 2/6 pairs was re-measured over 16
+interleaved pairs with identical generated ids: **88.09 -> 87.91 tok/s,
+-0.20% rate, +0.06% paired, 8/16 wins**. The signal was noise, so no regressions
+exist in the shipped Q8_0 decode path and no fix wave is opened. Gate note: the
+first strict check failed only because the temp drive was full during
+compilation; removing obsolete `*_disasm.txt` artifacts freed ~1 GB and the
+re-run passed 4/4. Raw results: `tge_q8regress_ab.json`.
