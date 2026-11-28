@@ -1,28 +1,20 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795878542.33492,
-    "completed_head": "976ecfbc5463a0a3f98b38393537cf0779723824",
-    "completed_tree": "b527a98338f1a517b1d19c1dd849fb6eb9bc89cd",
+    "active_phase": 2,
     "continuations": [],
-    "forced_completion": {
-      "agent": "opencode",
-      "at": 1795878542.33492,
-      "reason": "rejected before benchmarking: kSpeculativeBatch 6->5 exposed out-of-bounds writes in three hardwired draft loops; source reverted, clean rebuild 198/198"
-    },
     "impact_assessment": {
-      "benefits": "Possible lossless speculative-decode gain on repetitive prompts",
-      "mitigation": "Grep every kSpeculativeBatch call site and pin literal counts where needed; exact 198/198; byte-identical ids on two prompts; interleaved decode A/B with 6 as control; revert on no gain",
-      "risks": "contract: verifier batch constant and coordinated loops only, sampling ids must stay identical; dependency: none; concurrency: unchanged; state: none",
-      "why": "Six-row speculation shipped; eight was rejected as too costly. Five is an untried point that may verify slightly cheaper while keeping most accepted chains"
+      "benefits": "Possible lossless build-level gain across all kernels",
+      "mitigation": "Exact 198/198 and identical model ids; interleaved kernel and two-model decode A/B; revert CMake change on no gain or toolchain failure",
+      "risks": "contract: build configuration only, outputs must stay bitwise identical; dependency: MinGW LTO plugin available; concurrency: none; state: none",
+      "why": "All source-level hot paths have been probed; LTO can still improve cross-TU inlining of the fused decode and prefill kernels without changing arithmetic"
     },
     "last_phase": "phase 2",
-    "lease_until": 1795885418.41342,
+    "lease_until": 1795885820.68085,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-    "status": "completed",
-    "task_id": "TGE-SPEC-5",
-    "updated_at": 1795878218.41342,
+    "status": "in_progress",
+    "task_id": "TGE-LTO",
+    "updated_at": 1795878620.68085,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -31,28 +23,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "foreign Reforge state; not created or modified by this task",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-KQ8-BANDS' completed successfully.",
-      "head": "8dc10057d7342f4dc9735c5a7aa24f4c7cbf4e48",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-KQ8-BANDS",
-      "timestamp": 1795850654.64403,
-      "timestamp_str": "2026-11-28 10:24:14"
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[1/3] Baseline and 24-bands-per-worker decode variant against shipped 20; [2/3] exact 198/198 and interleaved decode A/B on two models with controls; [3/3] multi-model decode A/B with identical ids, docs/gates/commit",
@@ -448,6 +418,30 @@
       "task_id": "TGE-SPEC-5",
       "timestamp": 1795878542.33492,
       "timestamp_str": "2026-11-28 18:09:02"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/3] Baseline and link-time-optimization build (CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON); [2/3] exact 198/198 and interleaved kernel/decode A/B; [3/3] two-model decode A/B with identical ids, docs/gates/commit",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Possible lossless build-level gain across all kernels",
+        "mitigation": "Exact 198/198 and identical model ids; interleaved kernel and two-model decode A/B; revert CMake change on no gain or toolchain failure",
+        "risks": "contract: build configuration only, outputs must stay bitwise identical; dependency: MinGW LTO plugin available; concurrency: none; state: none",
+        "why": "All source-level hot paths have been probed; LTO can still improve cross-TU inlining of the fused decode and prefill kernels without changing arithmetic"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "c8ef4602c4200cbc8a8fb5e526b6b293605cbaec7ce4838ff08ad3a295a5e4fe",
+      "status": "in_progress",
+      "task_id": "TGE-LTO",
+      "timestamp": 1795878620.68085,
+      "timestamp_str": "2026-11-28 18:10:20",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1
