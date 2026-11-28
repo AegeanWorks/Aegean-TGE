@@ -8371,3 +8371,13 @@ above array bounds of int[5]` in the fused and sampled paths. A safe 5-row
 variant needs coordinated restructuring of all three decode paths, so the
 constant was reverted rather than shipping UB; the clean rebuild is **198/198**
 with no warnings. No A/B was run.
+
+## 2026-11-28 - Link-time optimization (REJECTED, toolchain failure)
+A separate `build/lto` tree was configured with
+`CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON` against the same sources. Compilation
+succeeded, but the link failed with dozens of undefined references to ordinary
+project symbols (`ThreadPool`, dispatch functions, attention kernels, GPU
+stubs) from the LTO translation units. This is a MinGW LTO/static-archive
+toolchain incompatibility, not a source defect. No executable was produced, so
+no tests or A/B could run; the shipped build is unchanged and remains
+**198/198** with 4/4 gates.
