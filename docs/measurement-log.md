@@ -8349,4 +8349,15 @@ HEAD in full; tests are **198/198**. Raw results: `tge_prefetch_ab.json`.
 Gate note: the shared `scripts/` directory and root `aikit.py` were removed by a
 concurrent kit refactor while this wave was closing, so the AIKit gate runner
 and ledger CLI could not be invoked; the exact suite above was run directly.
-No foreign refactor files were touched.
+No foreign refactor files were touched. The later native `aikit.exe` CLI
+restored the gates, which passed 4/4 after refreshing the codebase map.
+
+## 2026-11-28 - Q4_K accumulator-count sweep (CLOSED AT PLANNING)
+The Wave 27 profile pointed at the fused Q4_K weight matvec as the dominant
+decode cost, and `dot_q4k_row_avx2` uses four 8-lane accumulators. Inspecting
+the reference showed the count is pinned by the lossless invariant: the stored
+dequantize-then-dot reference `dot_f32` also uses four accumulators, and its
+reduction fixes the per-lane addition order. Moving to two or eight
+accumulators would regroup each lane's FMAs and break the bitwise equality the
+fused dot must preserve, so no lossless variant exists on this axis. No source
+change was made; the task was closed at planning.
