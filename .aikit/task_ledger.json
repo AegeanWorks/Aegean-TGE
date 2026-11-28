@@ -1,17 +1,20 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795846299.65591,
-    "completed_head": "20f360bc532111f0a9f93ba49ae53350abc6cbd6",
-    "completed_tree": "2820e1f0a2246f47827ca34ef3d0653454593efe",
+    "active_phase": 2,
     "continuations": [],
-    "last_phase": "phase 4",
-    "lease_until": 1795853455.35184,
+    "impact_assessment": {
+      "benefits": "Potential further lossless Q4_K prefill gain beyond the shipped x4 win",
+      "mitigation": "Keep each token's op order; extend exact Q4_K equality test to token counts crossing 8 boundaries; check frame/spills; interleaved direct A/B with unchanged Q6_K control; two-model prefill A/B with identical ids and Q8 control; revert on mismatch or no gain",
+      "risks": "contract: internal batch kernel and dispatch only, outputs must stay bit-identical; dependency: none; concurrency: unchanged pool partitioning; state: none",
+      "why": "The shipped x4 kernel halves weight traffic again at four tokens; an eight-token pass can halve it once more for 64/256-token prefill batches"
+    },
+    "last_phase": "phase 2",
+    "lease_until": 1795853592.56111,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-    "status": "completed",
-    "task_id": "TGE-KQ8-X4",
-    "updated_at": 1795846255.35184,
+    "status": "in_progress",
+    "task_id": "TGE-KQ8-Q4-X8",
+    "updated_at": 1795846392.56111,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,63 +23,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[3/4] Clean rerun rejected 128-wide tiling (-14.93% at 4096, 0/8) while 96-wide gained +45.64% at 1024 and +4.41% at 4096 with flat 64 control; 128 branch removed, 96-only build remains 198/198; clean confirmation pending rustc load",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-ATTN-DIM-TILE",
-      "timestamp": 1795809238.6416,
-      "timestamp_str": "2026-11-27 22:53:58",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "checklists": "passed",
-      "description": "[4/4] 96-wide register tiling shipped after decisive Phi 2k-context A/B +6.25% rate / +7.08% paired (8/8, ids identical), head-dim-64 control flat; head_dim 128 branch rejected for regression; suite 198/198, no frame expansion; README and measurement log updated; checklists: passed",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-ATTN-DIM-TILE",
-      "timestamp": 1795810680.15594,
-      "timestamp_str": "2026-11-27 23:18:00",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "foreign Reforge state; not created or modified by this task",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-ATTN-DIM-TILE' completed successfully.",
-      "head": "22a6f08ce8e58b092e3a176ab8894061a398b411",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-ATTN-DIM-TILE",
-      "timestamp": 1795810719.44658,
-      "timestamp_str": "2026-11-27 23:18:39"
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[1/3] Single-pass 12-register accumulation for head_dim 96 to remove the two-pass scores/values re-read; [2/3] exact 198/198 plus no-spill frame check and interleaved direct A/B; [3/3] Phi 2k-context decode A/B with 64-wide control, docs/gates/commit",
@@ -417,6 +363,71 @@
       "task_id": "TGE-KQ8-X4",
       "timestamp": 1795846299.65591,
       "timestamp_str": "2026-11-28 09:11:39"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/3] Baseline and four-token Q6_K x Q8_K dot sharing one weight decode; [2/3] exact 198/198 and direct kq8 A/B with Q4_K control; [3/3] Q6_K model prefill A/B with identical ids and Q8 control, docs/gates/commit",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Potential lossless Q6_K prefill gain analogous to the shipped Q4_K x4 win",
+        "mitigation": "Keep each token's maddubs/madd/fmadd order; extend exact Q6_K equality test to tokens 2..9; check frame/spills; interleaved direct A/B with unchanged Q4_K as control; two-model Q6_K prefill A/B with identical ids and Q8 control; revert on mismatch or no gain",
+        "risks": "contract: internal batch kernel and dispatch only, outputs must stay bit-identical; dependency: none; concurrency: unchanged pool partitioning; state: none",
+        "why": "Q4_K now shares one weight decode across four tokens with +4-6% model prefill gains; Q6_K still uses the two-token kernel and has the same weight-dominant traffic pattern"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "837befad8a210ffaeb9bfe2a1ab211018a47e16b2a8ac249760189840bd2d303",
+      "status": "in_progress",
+      "task_id": "TGE-KQ8-Q6-X4",
+      "timestamp": 1795846362.7317,
+      "timestamp_str": "2026-11-28 09:12:42",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode",
+      "delivery": {
+        "forced": true,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-KQ8-Q6-X4' completed successfully.",
+      "head": "fba6510d7e801945e619e5835db4f8c007a0414e",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-KQ8-Q6-X4",
+      "timestamp": 1795846385.37707,
+      "timestamp_str": "2026-11-28 09:13:05"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/3] Baseline and eight-token Q4_K x Q8_K dot sharing one weight decode; [2/3] exact 198/198 and direct kq8 A/B with Q6_K as control; [3/3] two-model Q4_K prefill A/B with identical ids and Q8 control, docs/gates/commit",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Potential further lossless Q4_K prefill gain beyond the shipped x4 win",
+        "mitigation": "Keep each token's op order; extend exact Q4_K equality test to token counts crossing 8 boundaries; check frame/spills; interleaved direct A/B with unchanged Q6_K control; two-model prefill A/B with identical ids and Q8 control; revert on mismatch or no gain",
+        "risks": "contract: internal batch kernel and dispatch only, outputs must stay bit-identical; dependency: none; concurrency: unchanged pool partitioning; state: none",
+        "why": "The shipped x4 kernel halves weight traffic again at four tokens; an eight-token pass can halve it once more for 64/256-token prefill batches"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "b7a8f189c1a06373a542058ae5cab512a2a78e6f6d0cdad6e344ee003fef5a89",
+      "status": "in_progress",
+      "task_id": "TGE-KQ8-Q4-X8",
+      "timestamp": 1795846392.56111,
+      "timestamp_str": "2026-11-28 09:13:12",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1
