@@ -1,20 +1,14 @@
 {
   "active_task": {
-    "active_phase": 2,
+    "active_phase": 4,
     "continuations": [],
-    "impact_assessment": {
-      "benefits": "Evidence of overall progress and a safety check on all shipped changes together",
-      "mitigation": "Use the CPU-delta load gate; require identical generated ids; document all four models and controls",
-      "risks": "contract: read-only measurement; dependency: baseline binary in temp; concurrency: none; state: none",
-      "why": "After many waves and rejections, a cumulative verification quantifies the actual net speedup from waves 15-31 and checks for regressions"
-    },
-    "last_phase": "phase 2",
-    "lease_until": 1795886092.01459,
+    "last_phase": "phase 4",
+    "lease_until": 1795886653.53092,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "in_progress",
     "task_id": "TGE-CUMULATIVE-VERIFY",
-    "updated_at": 1795878892.01459,
+    "updated_at": 1795879453.53092,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -23,24 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "checklists": "passed",
-      "description": "[3/3] 24-band decode rejected: Phi +0.09% paired (4/8) and control -0.18%, both noise; source restored to shipped factor 20; suite 198/198; all four gates verified 4/4 via in-process runner; checklists: passed",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-DECODE-BANDS-24",
-      "timestamp": 1795851091.02611,
-      "timestamp_str": "2026-11-28 10:31:31",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode",
       "delivery": {
@@ -436,6 +412,24 @@
       "task_id": "TGE-CUMULATIVE-VERIFY",
       "timestamp": 1795878892.01459,
       "timestamp_str": "2026-11-28 18:14:52",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "checklists": "passed",
+      "description": "[2/2] Cumulative verification complete: prefill +19.99% Qwen-1.5B and +17.40% Llama-3B, Phi decode +4.02% paired, Q8 control -3.01% (2/6, noise); all ids identical; no shipped regression; gates 4/4; checklists: passed",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-CUMULATIVE-VERIFY",
+      "timestamp": 1795879453.53092,
+      "timestamp_str": "2026-11-28 18:24:13",
       "workspaces": [
         {
           "name": "aegean-tge",
