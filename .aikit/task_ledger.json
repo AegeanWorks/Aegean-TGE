@@ -1,14 +1,14 @@
 {
   "active_task": {
-    "active_phase": 3,
+    "active_phase": 4,
     "continuations": [],
-    "last_phase": "phase 3",
-    "lease_until": 1795858630.66995,
+    "last_phase": "phase 4",
+    "lease_until": 1795862774.91157,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "in_progress",
     "task_id": "TGE-ATTN128-SINGLE",
-    "updated_at": 1795851430.66995,
+    "updated_at": 1795855574.91157,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -17,30 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/3] Baseline and eight-token Q4_K x Q8_K dot sharing one weight decode; [2/3] exact 198/198 and direct kq8 A/B with Q6_K as control; [3/3] two-model Q4_K prefill A/B with identical ids and Q8 control, docs/gates/commit",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Potential further lossless Q4_K prefill gain beyond the shipped x4 win",
-        "mitigation": "Keep each token's op order; extend exact Q4_K equality test to token counts crossing 8 boundaries; check frame/spills; interleaved direct A/B with unchanged Q6_K control; two-model prefill A/B with identical ids and Q8 control; revert on mismatch or no gain",
-        "risks": "contract: internal batch kernel and dispatch only, outputs must stay bit-identical; dependency: none; concurrency: unchanged pool partitioning; state: none",
-        "why": "The shipped x4 kernel halves weight traffic again at four tokens; an eight-token pass can halve it once more for 64/256-token prefill batches"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "b7a8f189c1a06373a542058ae5cab512a2a78e6f6d0cdad6e344ee003fef5a89",
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-Q4-X8",
-      "timestamp": 1795846392.56111,
-      "timestamp_str": "2026-11-28 09:13:12",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[2/3] Eight-token Q4_K dot implemented with x8/x4/x2/single tails; exact suite 198/198 with token cover 2..9,15..17; baseline tge_kq8x8_base.exe; frame 0x518->0x548 and stack-YMM 223->365 vs shipped x4, so spill impact needs timing; deferred while rustc load remains",
@@ -416,6 +392,24 @@
       "task_id": "TGE-ATTN128-SINGLE",
       "timestamp": 1795851430.66995,
       "timestamp_str": "2026-11-28 10:37:10",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "checklists": "passed",
+      "description": "[3/3] 128-wide single-pass rejected: direct +23%/+11% but Qwen decode +1.6-3.3% and Llama -2.2-3.9% over 16 pairs with flat head-dim-64 control; no reproducible model gain; source reverted, suite 198/198, gates 4/4; checklists: passed",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-ATTN128-SINGLE",
+      "timestamp": 1795855574.91157,
+      "timestamp_str": "2026-11-28 11:46:14",
       "workspaces": [
         {
           "name": "aegean-tge",

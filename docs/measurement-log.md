@@ -8264,3 +8264,33 @@ gain:
 Both cells are noise-level and the target gain was below the control, so the
 source was reverted to the shipped factor 20 in full; tests are **198/198**.
 Raw results: `tge_band24_ab.json`.
+
+## 2026-11-28 - Single-pass 128-wide attention (REJECTED, reverted)
+The head_dim 128 branch was changed to one token loop holding sixteen named
+YMM accumulators, with head_dim 64 and 96 untouched. It stayed **198/198** with
+an identical harness checksum (31090.6414); the inlined group kernel frame grew
+0x348 -> 0x368 and stack-YMM references 423 -> 471.
+
+Interleaved direct A/B (8 pairs, saved harnesses):
+
+| dim x count | pairs | old -> new median us | new wins | result |
+|---|---:|---:|---:|---:|
+| 128x1024 | 8 | 29.48 -> 23.93 | 8/8 | +23.19% |
+| 128x4096 | 8 | 162.59 -> 147.02 | 8/8 | +10.59% |
+| 96x1024 (control) | 8 | 18.27 -> 17.82 | 3/8 | +2.53% (noise) |
+| 96x4096 (control) | 8 | 126.15 -> 128.88 | 3/8 | -2.12% (noise) |
+| 64x4096 (control) | 8 | 74.68 -> 74.34 | 6/8 | +0.46% (flat) |
+
+The direct gate was clear, so real 2k-context, 32-token decode A/B with
+identical generated ids was run:
+
+| model | pairs | wins | old -> new median tok/s | median paired change |
+|---|---:|---:|---:|---:|
+| Qwen2.5-1.5B Q4_K_M | 8 / 8 | 8 / 7 | 31.58 -> 32.45 | +3.32% / +1.60% |
+| Llama-3.2-3B Q4_K_M | 8 / 16 | 2 / 4 | 13.61 -> 13.04 | -3.85% / -2.16% |
+| Phi-3.5 Q4_K_M (head_dim 64 control) | 8 | 4 | 11.09 -> 11.18 | +0.59% |
+
+Qwen improved but Llama consistently regressed over 16 pairs, and the head-dim
+64 control was flat. With no reproducible model-level gain the source was
+reverted to HEAD in full. Raw results: `tge_attn128_direct.json`,
+`tge_attn128_ab.json`.
