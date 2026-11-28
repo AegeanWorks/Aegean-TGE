@@ -1,14 +1,14 @@
 {
   "active_task": {
-    "active_phase": 3,
+    "active_phase": 4,
     "continuations": [],
-    "last_phase": "phase 3",
-    "lease_until": 1795854537.39693,
+    "last_phase": "phase 4",
+    "lease_until": 1795857241.28539,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "in_progress",
     "task_id": "TGE-KQ4-X6",
-    "updated_at": 1795847337.39693,
+    "updated_at": 1795850041.28539,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -17,23 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[3/4] Full-dequant shift/mask was bitwise identical and 198/198 but direct gains were only +1.97% (5/8) and +0.73% (6/8), below the 3% gate; source reverted and rejection logged",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-Q5K-DEQUANT-SHIFT",
-      "timestamp": 1795814263.57903,
-      "timestamp_str": "2026-11-28 00:17:43",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "checklists": "passed",
@@ -409,6 +392,24 @@
       "task_id": "TGE-KQ4-X6",
       "timestamp": 1795847337.39693,
       "timestamp_str": "2026-11-28 09:28:57",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "checklists": "passed",
+      "description": "[4/4] Six-token Q4_K rejection documented with direct and disassembly evidence; source and test restored to HEAD; suite 198/198; all four gates verified 4/4 via in-process runner (hygiene, guidelines, secrets, test); checklists: passed",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-KQ4-X6",
+      "timestamp": 1795850041.28539,
+      "timestamp_str": "2026-11-28 10:14:01",
       "workspaces": [
         {
           "name": "aegean-tge",

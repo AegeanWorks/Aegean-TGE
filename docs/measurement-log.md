@@ -8210,3 +8210,24 @@ There was no clear, stable Q4_K gain, and the static spill signal explains why:
 holding eight weight-row accumulators costs more than the extra weight reuse
 saves. No model runs were spent. The source and test were reverted to HEAD in
 full; tests are **198/198**. Raw results: `tge_kq8x8_direct.json`.
+
+## 2026-11-28 - Six-token Q4_K x Q8_K dot (REJECTED, reverted)
+The weight-reuse idea was tried at six tokens, between the shipped four-token
+win and the rejected eight-token attempt, with x4/x2/single tails. Exact Q4_K
+equality coverage grew to tokens 2..9, 12, 13, 18 and 19; the full suite stayed
+**198/198**. Disassembly was worse than the failed x8 attempt: the inlined
+dispatch frame grew 0x518 -> 0x808 and stack-YMM references 223 -> 392.
+
+Interleaved direct A/B (8 pairs, baseline `tge_kq4x6_base.exe`):
+
+| kernel/shape | pairs | old -> new median ms | new wins | result |
+|---|---:|---:|---:|---:|
+| Q4_K 4864x1536 x64 | 8 | 1.5425 -> 1.5570 | 4/8 | -0.93% |
+| Q4_K 4864x1536 x256 | 8 | 6.054 -> 5.835 | 5/8 | +3.75% |
+| Q6_K 3072x1536 x64 (control) | 8 | 1.1425 -> 1.2340 | 2/8 | -7.41% |
+| Q6_K 3072x1536 x256 (control) | 8 | 4.382 -> 4.597 | 2/8 | -4.68% |
+
+The untouched controls moved by several percent, so the direct window was not
+clean; combined with the worse-than-x8 spill signal there was no basis for
+model runs. The source and test were reverted to HEAD in full; tests are
+**198/198**. Raw results: `tge_kq4x6_direct.json`.
