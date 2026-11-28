@@ -8294,3 +8294,38 @@ Qwen improved but Llama consistently regressed over 16 pairs, and the head-dim
 64 control was flat. With no reproducible model-level gain the source was
 reverted to HEAD in full. Raw results: `tge_attn128_direct.json`,
 `tge_attn128_ab.json`.
+
+## 2026-11-28 - Per-kernel profile (read-only, Wave 27)
+No source change. Kernel medians on a clear host (best/repeat where the CLI
+reports it):
+
+| kernel / shape | median |
+|---|---:|
+| kq8x2 Q4_K 4864x1536 x64 / x256 | 1.647 / 6.330 ms |
+| kq8x2 Q4_K 3072x1536 x64 / x256 | 1.173 / 4.298 ms |
+| kq8x2 Q4_K 1536x1536 x64 / x256 | 0.634 / 2.524 ms |
+| kq8x2 Q6_K 3072x1536 x64 / x256 | 1.472 / 5.235 ms |
+| kq8x2 Q6_K 1536x1536 x64 / x256 | 0.904 / 2.476 ms |
+| f32 gemv 8192x3072 / 4096x1536 | 4.660 / 1.265 ms |
+| attention group dim64 x1024 / x4096 | 11.91 / 74.76 us |
+| attention group dim96 x1024 / x4096 | 24.64 / 159.82 us |
+| attention group dim128 x1024 / x4096 | 44.06 / 156.15 us |
+
+Model baselines (two runs, second on an idle host; rates varied with host
+load, so treat them as order-of-magnitude only):
+
+| model | decode tok/s | prefill-512 tok/s |
+|---|---:|---:|
+| Phi-3.5-mini Q4_K_M | 3.60 -> 9.37 | 18.40 -> 20.70 |
+| Qwen2.5-1.5B Q4_K_M | 11.86 -> 40.98 | 128.70 -> 188.00 |
+| Llama-3.2-3B Q4_K_M | 3.82 -> 12.77 | 33.20 -> 38.70 |
+| Qwen2.5-0.5B Q8_0 | 90.38 -> 92.83 | 428.20 -> 483.10 |
+
+The largest single attention group cost is ~0.16 ms even at 4096 positions,
+while one weight matvec is 1.3-4.7 ms and decode spends 11-107 ms per token
+across all layers. Attention tile edits therefore cannot move end-to-end
+decode much, which matches the recent 96/128 results. The dominant remaining
+cost is the repeated memory-bound weight matvec across layers. The next wave
+will target decode weight-streaming locality rather than another attention or
+quantizer micro-optimization. Raw data: `tge_wave27_kernel_profile.txt`,
+`tge_wave27_model_profile.json`.

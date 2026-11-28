@@ -1,20 +1,14 @@
 {
   "active_task": {
-    "active_phase": 2,
+    "active_phase": 4,
     "continuations": [],
-    "impact_assessment": {
-      "benefits": "Evidence-based target selection for the next lossless wave",
-      "mitigation": "Use the CPU-delta load gate; record kernel medians and model tok/s in docs/measurement-log.md; derive the next target from the dominant cost",
-      "risks": "contract: read-only measurements, no source change; dependency: none; concurrency: benchmarks only on an idle host; state: none",
-      "why": "Recent waves are mostly rejections; a measured per-kernel profile will identify where time actually remains instead of guessing another micro-optimization"
-    },
-    "last_phase": "phase 2",
-    "lease_until": 1795863051.61334,
+    "last_phase": "phase 4",
+    "lease_until": 1795867004.27794,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "in_progress",
     "task_id": "TGE-PROFILE-NEXT",
-    "updated_at": 1795855851.61334,
+    "updated_at": 1795859804.27794,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -23,24 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "checklists": "passed",
-      "description": "[4/4] Eight-token Q4_K rejection documented; source and test restored to HEAD; suite 198/198; all four gates verified 4/4 via in-process runner (hygiene, guidelines, secrets, test) while the aikit.py wrapper misreported guidelines through a stale native shell helper during concurrent Rust edits; checklists: passed",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-Q4-X8",
-      "timestamp": 1795847077.81519,
-      "timestamp_str": "2026-11-28 09:24:37",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode",
       "delivery": {
@@ -428,6 +404,24 @@
       "task_id": "TGE-PROFILE-NEXT",
       "timestamp": 1795855851.61334,
       "timestamp_str": "2026-11-28 11:50:51",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "checklists": "passed",
+      "description": "[2/2] Wave 27 profile complete: per-kernel kq8x2/gemv/attention medians and four model decode+prefill baselines recorded; dominant cost is repeated memory-bound weight matvec, not attention; next wave targets decode weight streaming locality; no source changes; gates 4/4; checklists: passed",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-PROFILE-NEXT",
+      "timestamp": 1795859804.27794,
+      "timestamp_str": "2026-11-28 12:56:44",
       "workspaces": [
         {
           "name": "aegean-tge",
