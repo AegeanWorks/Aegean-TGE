@@ -1,7 +1,15 @@
 {
   "active_task": {
-    "active_phase": 2,
+    "active_phase": 5,
+    "completed_at": 1795878542.33492,
+    "completed_head": "976ecfbc5463a0a3f98b38393537cf0779723824",
+    "completed_tree": "b527a98338f1a517b1d19c1dd849fb6eb9bc89cd",
     "continuations": [],
+    "forced_completion": {
+      "agent": "opencode",
+      "at": 1795878542.33492,
+      "reason": "rejected before benchmarking: kSpeculativeBatch 6->5 exposed out-of-bounds writes in three hardwired draft loops; source reverted, clean rebuild 198/198"
+    },
     "impact_assessment": {
       "benefits": "Possible lossless speculative-decode gain on repetitive prompts",
       "mitigation": "Grep every kSpeculativeBatch call site and pin literal counts where needed; exact 198/198; byte-identical ids on two prompts; interleaved decode A/B with 6 as control; revert on no gain",
@@ -12,7 +20,7 @@
     "lease_until": 1795885418.41342,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-SPEC-5",
     "updated_at": 1795878218.41342,
     "workspaces": [
@@ -23,24 +31,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "checklists": "passed",
-      "description": "[3/3] kq8x2 band sweep rejected: factor 2 -6% to -15%, factor 8 slower on three of four cells with only an unchanged control positive; source stayed at shipped factor 4; exact suite 198/198; all four gates verified 4/4 via in-process runner; checklists: passed",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-BANDS",
-      "timestamp": 1795850632.76639,
-      "timestamp_str": "2026-11-28 10:23:52",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode",
       "delivery": {
@@ -441,6 +431,23 @@
           "path": "projects/aegean-tge"
         }
       ]
+    },
+    {
+      "agent": "opencode",
+      "delivery": {
+        "forced": true,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-SPEC-5' completed successfully.",
+      "head": "976ecfbc5463a0a3f98b38393537cf0779723824",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-SPEC-5",
+      "timestamp": 1795878542.33492,
+      "timestamp_str": "2026-11-28 18:09:02"
     }
   ],
   "version": 1
