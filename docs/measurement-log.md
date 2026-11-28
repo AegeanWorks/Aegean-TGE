@@ -8249,3 +8249,18 @@ Factor 2 was consistently slower; factor 8 was slower on three of four cells,
 and its only positive cell was an unchanged Q6_K control, not a target path.
 No model runs were spent, the working-tree source stayed at the shipped factor
 4, and tests remain **198/198**. Raw results: `tge_kq8band_direct.json`.
+
+## 2026-11-28 - 24 bands per decode worker (REJECTED, reverted)
+The fused decode dispatch uses 20 bands per worker (12 was rejected earlier).
+Raising the constant in `fused_decode_band_rows` to 24 compiled and stayed
+**198/198**, but interleaved decode A/B with identical generated ids found no
+gain:
+
+| model | pairs | wins | old -> new median tok/s | median paired change |
+|---|---:|---:|---:|---:|
+| Phi-3.5-mini Q4_K_M decode | 8 | 4 | 15.87 -> 15.93 | +0.09% |
+| Qwen2.5-0.5B Q8_0 decode control | 6 | 3 | 92.05 -> 91.67 | -0.18% |
+
+Both cells are noise-level and the target gain was below the control, so the
+source was reverted to the shipped factor 20 in full; tests are **198/198**.
+Raw results: `tge_band24_ab.json`.
