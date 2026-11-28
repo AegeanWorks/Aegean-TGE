@@ -1,20 +1,14 @@
 {
   "active_task": {
-    "active_phase": 2,
+    "active_phase": 3,
     "continuations": [],
-    "impact_assessment": {
-      "benefits": "Better load balance on small/large row counts could improve prefill without any kernel change",
-      "mitigation": "Keep exact 198/198; interleave old/new direct A/B on multiple row/token shapes with flat controls; two-model prefill A/B with identical ids and Q8 control; revert on no gain",
-      "risks": "contract: dispatch-only change, outputs unchanged; dependency: none; concurrency: changes task partitioning only; state: none",
-      "why": "Weight reuse is at its practical limit (x4 shipped, x6/x8 rejected); the remaining kq8 knob is band granularity, currently fixed at four bands per thread"
-    },
-    "last_phase": "phase 2",
-    "lease_until": 1795857314.88878,
+    "last_phase": "phase 3",
+    "lease_until": 1795857533.95016,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "in_progress",
     "task_id": "TGE-KQ8-BANDS",
-    "updated_at": 1795850114.88878,
+    "updated_at": 1795850333.95016,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -23,30 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/3] Baseline and hoist the eight Q4_K shuffle masks out of the maddubs loop in dot_q4k_q8k and dot_q4k_q8k_x2; [2/3] exact 198/198 plus spill/frame check and direct kq8 A/B; [3/3] Q4_K/Q6_K prefill A/B with Q8 controls, docs/gates/commit",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Lossless reduction of per-block scalar and broadcast work in the hot integer K-quant dot",
-        "mitigation": "Exact kq8 x2-vs-single and float-oracle tests plus full 198/198; frame/spill check; interleaved direct kq8x2 A/B; two-model prefill A/B with identical ids and Q8 control; revert on mismatch or no gain",
-        "risks": "contract: internal dot kernels only, outputs must stay bit-identical; dependency: none; concurrency: per-row kernel is stateless; state: none",
-        "why": "Each block iteration recomputes eight k4_shuffle_mask values with scalar ops and broadcasts; they are fixed constants and can be unrolled/hoisted"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "fe2b9d5d4e870edfe881034d80c2753d34304eb260c0da68e0f107ff87315519",
-      "status": "in_progress",
-      "task_id": "TGE-KQ4-SHUFFLE-HOIST",
-      "timestamp": 1795814338.70414,
-      "timestamp_str": "2026-11-28 00:18:58",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[3/4] Q4_K shuffle-mask hoist produced byte-identical release code (179 instructions, 6 vpshufb loads, frame 0xb0, 20 stack YMM refs) and 198/198; no possible speed effect, so reverted without model runs",
@@ -422,6 +392,23 @@
       "task_id": "TGE-KQ8-BANDS",
       "timestamp": 1795850114.88878,
       "timestamp_str": "2026-11-28 10:15:14",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[2/3] Band factors 2 and 8 built and saved as tge_kq8band2.exe / tge_kq8band8.exe, each 198/198; source restored to shipped factor 4 and rebuilt; baseline tge_kq8band_base.exe; interleaved direct A/B deferred while rustc load remains",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-KQ8-BANDS",
+      "timestamp": 1795850333.95016,
+      "timestamp_str": "2026-11-28 10:18:53",
       "workspaces": [
         {
           "name": "aegean-tge",
