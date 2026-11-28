@@ -1,28 +1,20 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795878819.1999,
-    "completed_head": "6023ea8feeabc204a293fe121049eb6aec5c72d6",
-    "completed_tree": "1b866301b81193a9c17f90c48d3793bf4c2309e5",
+    "active_phase": 2,
     "continuations": [],
-    "forced_completion": {
-      "agent": "opencode",
-      "at": 1795878819.1999,
-      "reason": "rejected: MinGW LTO link failed with widespread undefined references; no executable produced, shipped build unchanged"
-    },
     "impact_assessment": {
-      "benefits": "Possible lossless build-level gain across all kernels",
-      "mitigation": "Exact 198/198 and identical model ids; interleaved kernel and two-model decode A/B; revert CMake change on no gain or toolchain failure",
-      "risks": "contract: build configuration only, outputs must stay bitwise identical; dependency: MinGW LTO plugin available; concurrency: none; state: none",
-      "why": "All source-level hot paths have been probed; LTO can still improve cross-TU inlining of the fused decode and prefill kernels without changing arithmetic"
+      "benefits": "Evidence of overall progress and a safety check on all shipped changes together",
+      "mitigation": "Use the CPU-delta load gate; require identical generated ids; document all four models and controls",
+      "risks": "contract: read-only measurement; dependency: baseline binary in temp; concurrency: none; state: none",
+      "why": "After many waves and rejections, a cumulative verification quantifies the actual net speedup from waves 15-31 and checks for regressions"
     },
     "last_phase": "phase 2",
-    "lease_until": 1795885820.68085,
+    "lease_until": 1795886092.01459,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-    "status": "completed",
-    "task_id": "TGE-LTO",
-    "updated_at": 1795878620.68085,
+    "status": "in_progress",
+    "task_id": "TGE-CUMULATIVE-VERIFY",
+    "updated_at": 1795878892.01459,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -31,23 +23,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[2/3] Fused decode band factor changed 20->24 in dequant_batch_avx2.cpp; exact suite 198/198; baseline tge_band24_base.exe; decode A/B deferred while two rustc workers remain above 100% CPU",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-DECODE-BANDS-24",
-      "timestamp": 1795850811.55307,
-      "timestamp_str": "2026-11-28 10:26:51",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "checklists": "passed",
@@ -443,6 +418,30 @@
       "task_id": "TGE-LTO",
       "timestamp": 1795878819.1999,
       "timestamp_str": "2026-11-28 18:13:39"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/2] Cumulative A/B of current HEAD against the pre-Wave-15 baseline tge_q5bit_base.exe on four models (decode and prefill) with identical ids; [2/2] record net gains per model and confirm no shipped regression, docs/ledger commit",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Evidence of overall progress and a safety check on all shipped changes together",
+        "mitigation": "Use the CPU-delta load gate; require identical generated ids; document all four models and controls",
+        "risks": "contract: read-only measurement; dependency: baseline binary in temp; concurrency: none; state: none",
+        "why": "After many waves and rejections, a cumulative verification quantifies the actual net speedup from waves 15-31 and checks for regressions"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "082c81376be28d57a627253e848c974060c2f0b5618e452fb391ba354f01de6d",
+      "status": "in_progress",
+      "task_id": "TGE-CUMULATIVE-VERIFY",
+      "timestamp": 1795878892.01459,
+      "timestamp_str": "2026-11-28 18:14:52",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1
