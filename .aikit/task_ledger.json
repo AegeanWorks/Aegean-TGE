@@ -1,20 +1,14 @@
 {
   "active_task": {
-    "active_phase": 2,
+    "active_phase": 3,
     "continuations": [],
-    "impact_assessment": {
-      "benefits": "Possible modest lossless decode gain from finer band partitioning",
-      "mitigation": "Exact 198/198; interleaved decode A/B with identical ids and flat controls on two models; revert on no gain",
-      "risks": "contract: dispatch-only scheduling change, outputs unchanged; dependency: none; concurrency: task partitioning only; state: none",
-      "why": "Band factor 20 was kept and 12 rejected for Q8_0 fused decode; 24 is an untried point on the same scheduling knob"
-    },
-    "last_phase": "phase 2",
-    "lease_until": 1795857904.10869,
+    "last_phase": "phase 3",
+    "lease_until": 1795858011.55307,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "in_progress",
     "task_id": "TGE-DECODE-BANDS-24",
-    "updated_at": 1795850704.10869,
+    "updated_at": 1795850811.55307,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -23,30 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/3] Baseline and four-token Q4_K x Q8_K dot (x4) sharing one weight pass across four activation rows; [2/3] exact 198/198 and frame/spill check plus direct kq8 A/B; [3/3] two-model prefill A/B with identical ids and Q8 control, docs/gates/commit",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Potential lossless prefill gain from halving per-token weight reads in the integer K-quant dot",
-        "mitigation": "Keep each token's maddubs/madd/FMA sequence in the original order; exact two-token-pair and Q6_K tests plus full 198/198; disassembly spill check; interleaved direct A/B at multiple token counts; two-model prefill A/B with identical ids and a Q8 control; revert on mismatch or no gain",
-        "risks": "contract: internal batch kernel and its dispatch only, per-token outputs must stay bit-identical; dependency: none; concurrency: per-row work stays in the same pool tasks; state: none",
-        "why": "The shipped kq8x2 kernel shares weight bytes across two tokens; weight traffic dominates roughly 37:1 over activation bytes, so a four-token pass can halve it again in batched prefill"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "4591acd282dd1837a012dcc053999b8bb477e624acc7ce50276afe3bdf979087",
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-X4",
-      "timestamp": 1795814759.26901,
-      "timestamp_str": "2026-11-28 00:25:59",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[2/3] Q4_K x4 kernel and 4-token dispatch implemented; exact suite 198/198 with Q4_K token cover 2..9; baseline binary tge_kq8x4_base.exe saved; static check shows dispatch lambda frame 0x2a8->0x518 and stack-YMM 106->223 after inlining, so spill quality must be judged before keeping; timing deferred while node/rustc load remains",
@@ -422,6 +392,23 @@
       "task_id": "TGE-DECODE-BANDS-24",
       "timestamp": 1795850704.10869,
       "timestamp_str": "2026-11-28 10:25:04",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[2/3] Fused decode band factor changed 20->24 in dequant_batch_avx2.cpp; exact suite 198/198; baseline tge_band24_base.exe; decode A/B deferred while two rustc workers remain above 100% CPU",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-DECODE-BANDS-24",
+      "timestamp": 1795850811.55307,
+      "timestamp_str": "2026-11-28 10:26:51",
       "workspaces": [
         {
           "name": "aegean-tge",
