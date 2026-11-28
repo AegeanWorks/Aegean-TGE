@@ -1,20 +1,14 @@
 {
   "active_task": {
-    "active_phase": 2,
+    "active_phase": 3,
     "continuations": [],
-    "impact_assessment": {
-      "benefits": "Possible extra lossless Q4_K prefill gain beyond x4 without the x8 spill cost",
-      "mitigation": "Keep each token's op order; extend exact equality cover around multiples of 6; check frame/spills vs x4 and x8; interleaved direct A/B with unchanged Q6_K control; two-model prefill A/B with identical ids and Q8 control; revert on mismatch or no gain",
-      "risks": "contract: internal batch kernel and dispatch only, outputs bit-identical; dependency: none; concurrency: unchanged pool partitioning; state: none",
-      "why": "x4 shipped with +4-6% prefill, x8 failed from register pressure; six tokens uses twelve accumulators and may sit at the sweet spot"
-    },
-    "last_phase": "phase 2",
-    "lease_until": 1795854340.07506,
+    "last_phase": "phase 3",
+    "lease_until": 1795854537.39693,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "in_progress",
     "task_id": "TGE-KQ4-X6",
-    "updated_at": 1795847140.07506,
+    "updated_at": 1795847337.39693,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -23,30 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/3] Baseline and shift/mask extraction in dequantize_group_q5_k (full dequant path); [2/3] exact q5k_avx2_matches_scalar_exactly plus 198/198 and direct dequant A/B; [3/3] Q5_K prefill/decode model A/B with Q4_K/Q8 controls, docs/gates/commit",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Lossless dequant gain on paths that materialise Q5_K weights, with a proven bitwise-exact formula",
-        "mitigation": "Reuse the verified 4096-case extraction oracle; exact q5k_avx2_matches_scalar_exactly and full 198/198; direct dequant-row A/B; Q5_K model prefill/decode A/B with identical ids and Q4_K/Q8 controls; revert on any byte mismatch or no model gain",
-        "risks": "contract: internal dequant helper only, output floats must match scalar bit for bit; dependency: none; concurrency: per-row dequant is stateless; state: none",
-        "why": "The fused Q5_K dot already replaced its compare extraction with exact shifts for +12.9-20.5% direct; the full dequantize_group_q5_k path still uses and+cmpeq+and on every 32-value group"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "0dfafda8e98c88b705a1d63aa31f55edb988dd5468f916b79307393fa5aa5e0b",
-      "status": "in_progress",
-      "task_id": "TGE-Q5K-DEQUANT-SHIFT",
-      "timestamp": 1795814100.91886,
-      "timestamp_str": "2026-11-28 00:15:00",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[3/4] Full-dequant shift/mask was bitwise identical and 198/198 but direct gains were only +1.97% (5/8) and +0.73% (6/8), below the 3% gate; source reverted and rejection logged",
@@ -422,6 +392,23 @@
       "task_id": "TGE-KQ4-X6",
       "timestamp": 1795847140.07506,
       "timestamp_str": "2026-11-28 09:25:40",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[2/3] Six-token Q4_K dot implemented with x6/x4/x2/single tails; exact suite 198/198 with token cover 2..9,12,13,18,19; baseline tge_kq4x6_base.exe; frame 0x518->0x808 and stack-YMM 223->392, worse than the rejected x8, so timing must confirm no gain; deferred while rustc load remains",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-KQ4-X6",
+      "timestamp": 1795847337.39693,
+      "timestamp_str": "2026-11-28 09:28:57",
       "workspaces": [
         {
           "name": "aegean-tge",
