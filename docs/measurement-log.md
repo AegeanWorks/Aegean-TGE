@@ -8361,3 +8361,13 @@ reduction fixes the per-lane addition order. Moving to two or eight
 accumulators would regroup each lane's FMAs and break the bitwise equality the
 fused dot must preserve, so no lossless variant exists on this axis. No source
 change was made; the task was closed at planning.
+
+## 2026-11-28 - Five-token speculation (REJECTED before benchmarking)
+Changing `Qwen2::kSpeculativeBatch` from 6 to 5 exposed three hardwired draft
+loops in `apps/cli/main.cpp` (`draft5[5]` filled for 5 drafts, `draft[6]` filled
+for 6, and the sampled path's `draft[5] = draft[4]` row-5 handling). The compiler
+reported `iteration 5 invokes undefined behavior` and `array subscript 5 is
+above array bounds of int[5]` in the fused and sampled paths. A safe 5-row
+variant needs coordinated restructuring of all three decode paths, so the
+constant was reverted rather than shipping UB; the clean rebuild is **198/198**
+with no warnings. No A/B was run.
