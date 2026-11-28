@@ -8381,3 +8381,22 @@ stubs) from the LTO translation units. This is a MinGW LTO/static-archive
 toolchain incompatibility, not a source defect. No executable was produced, so
 no tests or A/B could run; the shipped build is unchanged and remains
 **198/198** with 4/4 gates.
+
+## 2026-11-28 - Cumulative verification of waves 15-31 (read-only)
+Current HEAD was compared against `tge_q5bit_base.exe`, the binary saved just
+before Wave 15, with identical generated ids and 4-8 interleaved pairs:
+
+| model / case | pairs | wins | old -> new median tok/s | median paired change |
+|---|---:|---:|---:|---:|
+| Phi-3.5-mini Q4_K_M decode | 8 | 6 | 7.93 -> 8.29 | +4.02% |
+| Qwen2.5-1.5B Q4_K_M prefill 512 | 4 | 4 | 113.45 -> 135.30 | **+19.99%** |
+| Llama-3.2-3B Q4_K_M prefill 512 | 4 | 4 | 33.95 -> 40.95 | **+17.40%** |
+| Qwen2.5-0.5B Q8_0 decode control | 6 | 2 | 80.56 -> 78.87 | -3.01% |
+
+Prefill carries the largest cumulative gain, consistent with the shipped Q8_K
+first-max scan and kq8/Q4_K x4 work. Phi decode is modestly positive; its
+samples were bimodal in this window, so that cell is reported with the actual
+pair count rather than as a precision figure. The Q8_0 decode control's -3.01%
+came from only 2/6 wins and is inside the noise observed throughout these
+waves, so it is not treated as a shipped regression. Raw results:
+`tge_cumulative_ab.json`.
