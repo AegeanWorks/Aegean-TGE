@@ -1,28 +1,20 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795878171.83312,
-    "completed_head": "145feebf11ccae37a545941dda37dc8b621cf8f5",
-    "completed_tree": "9d1964dde227aa0bc9dd61ad70112fccb0880bd6",
+    "active_phase": 2,
     "continuations": [],
-    "forced_completion": {
-      "agent": "opencode",
-      "at": 1795878171.83312,
-      "reason": "closed at planning: accumulator count is pinned by bitwise identity with the 4-accumulator dot_f32 reference, so no lossless 2/8 variant exists"
-    },
     "impact_assessment": {
-      "benefits": "Possible lossless decode gain from better ILP or lower register pressure in the hot matvec",
-      "mitigation": "Exact 198/198 and bitwise fused-vs-stored check; direct fused-row A/B with frame/spill inspection; two-model decode A/B with identical ids and controls; revert on mismatch or no gain",
-      "risks": "contract: internal dot kernel only, output must stay bit-identical; dependency: none; concurrency: per-row state unchanged; state: none",
-      "why": "Wave 27 identified fused weight matvec as the dominant decode cost; the Q4_K fused dot uses four YMM accumulators and other counts are untried"
+      "benefits": "Possible lossless speculative-decode gain on repetitive prompts",
+      "mitigation": "Grep every kSpeculativeBatch call site and pin literal counts where needed; exact 198/198; byte-identical ids on two prompts; interleaved decode A/B with 6 as control; revert on no gain",
+      "risks": "contract: verifier batch constant and coordinated loops only, sampling ids must stay identical; dependency: none; concurrency: unchanged; state: none",
+      "why": "Six-row speculation shipped; eight was rejected as too costly. Five is an untried point that may verify slightly cheaper while keeping most accepted chains"
     },
     "last_phase": "phase 2",
-    "lease_until": 1795885162.74176,
+    "lease_until": 1795885418.41342,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-    "status": "completed",
-    "task_id": "TGE-Q4K-ACC",
-    "updated_at": 1795877962.74176,
+    "status": "in_progress",
+    "task_id": "TGE-SPEC-5",
+    "updated_at": 1795878218.41342,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -31,23 +23,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[2/3] Band factors 2 and 8 built and saved as tge_kq8band2.exe / tge_kq8band8.exe, each 198/198; source restored to shipped factor 4 and rebuilt; baseline tge_kq8band_base.exe; interleaved direct A/B deferred while rustc load remains",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-KQ8-BANDS",
-      "timestamp": 1795850333.95016,
-      "timestamp_str": "2026-11-28 10:18:53",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "checklists": "passed",
@@ -442,6 +417,30 @@
       "task_id": "TGE-Q4K-ACC",
       "timestamp": 1795878171.83312,
       "timestamp_str": "2026-11-28 18:02:51"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/3] Baseline and five-token speculative verification batch against shipped six; [2/3] exact 198/198 and byte-identical speculative ids on story/repetitive prompts; [3/3] interleaved speculative decode A/B on Qwen and Coder with identical ids, docs/gates/commit",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Possible lossless speculative-decode gain on repetitive prompts",
+        "mitigation": "Grep every kSpeculativeBatch call site and pin literal counts where needed; exact 198/198; byte-identical ids on two prompts; interleaved decode A/B with 6 as control; revert on no gain",
+        "risks": "contract: verifier batch constant and coordinated loops only, sampling ids must stay identical; dependency: none; concurrency: unchanged; state: none",
+        "why": "Six-row speculation shipped; eight was rejected as too costly. Five is an untried point that may verify slightly cheaper while keeping most accepted chains"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "34cc1eb2e9bf609138c78831c17e3dbdc33fd016028a97f74c1c294ec6f291ad",
+      "status": "in_progress",
+      "task_id": "TGE-SPEC-5",
+      "timestamp": 1795878218.41342,
+      "timestamp_str": "2026-11-28 18:03:38",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1
