@@ -1162,7 +1162,7 @@ TGE_TEST(kq8_x2_two_token_pairs_match_single_token_exactly) {
   // order, so every output must match the single-token kernel bit for bit.
   constexpr int kRows = 5;
   for (const int cols : {256, 1024}) {
-    for (const int tokens : {2, 3, 6, 7}) {
+    for (const int tokens : {2, 3, 4, 5, 6, 7, 8, 9}) {
       const std::vector<std::uint8_t> q4k =
           make_q4_k_matrix(kRows * cols / kBlockElements, 0x5EED1234u);
       std::vector<float> input(static_cast<std::size_t>(tokens) * cols);

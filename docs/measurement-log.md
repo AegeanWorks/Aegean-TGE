@@ -8153,3 +8153,38 @@ Release disassembly of the protected symbol was **identical** before and after:
 Because the generated code did not change at all, no model runs were spent; any
 timing difference would have been pure noise. The source was reverted to HEAD in
 full and tests are **198/198**.
+
+## 2026-11-28 - Four-token Q4_K x Q8_K dot (KEPT, +4-6% Q4_K prefill)
+The integer K-quant prefill kernel shared one weight decode across two tokens.
+`dot_q4k_q8k_x4` now decodes each Q4_K block once and applies it to four Q8_K
+activation rows; each token keeps the original `maddubs`/`madd`/FMA order, so
+all outputs are bit-identical. The dispatch uses four-token groups for Q4_K,
+then the unchanged two-token and single-token tails. Q6_K code is untouched.
+The exact Q4_K equality test now covers token counts 2..9; full suite
+**198/198**. The inlined dispatch lambda frame grew 0x2a8 -> 0x518, but stack
+vector moves grew only in proportion to the added code path (vmovaps 28->44,
+vmovups 15->30, maddubs 32->64), so the wider frame is not pathological spilling.
+
+Interleaved direct A/B (8 pairs, baseline `tge_kq8x4_base.exe`):
+
+| kernel/shape | pairs | old -> new median ms | new wins | result |
+|---|---:|---:|---:|---:|
+| Q4_K 4864x1536 x64 | 8 | 1.644 -> 1.540 | 7/8 | +6.75% |
+| Q4_K 4864x1536 x256 | 8 | 6.6085 -> 6.0395 | 7/8 | +9.42% |
+| Q6_K 3072x1536 x64 (control) | 8 | 1.242 -> 1.153 | 7/8 | +7.77% (small-shape drift) |
+| Q6_K 3072x1536 x256 (control) | 8 | 4.2565 -> 4.2715 | 5/8 | -0.35% (flat) |
+
+The 64-token control shape drifted, so the clean 256-token cell is the direct
+gate. Real prefill A/B with identical generated ids and a flat Q8 control:
+
+| model/case | pairs | wins | old -> new median tok/s | median paired change |
+|---|---:|---:|---:|---:|
+| Qwen2.5-1.5B Q4_K_M prefill 512 | 4 | 4 | 160.10 -> 179.20 | **+5.75%** (+11.93% rate) |
+| Qwen2.5-1.5B Q4_K_M prefill 2048 | 2 | 2 | 51.70 -> 52.40 | +1.35% |
+| Llama-3.2-3B Q4_K_M prefill 512 | 4 | 4 | 38.45 -> 40.25 | **+4.02%** (+4.68% rate) |
+| Llama-3.2-3B Q4_K_M prefill 2048 | 2 | 2 | 68.80 -> 72.65 | +5.60% |
+| Qwen2.5-0.5B Q8_0 decode control | 6 | 2 | 90.97 -> 90.65 | -0.32% |
+
+All four Q4_K cells improved with identical ids and the untouched control was
+flat, so the four-token kernel was kept. Health sweep read 52.52 GB/s under
+load. Raw results: `tge_kq8x4_direct.json`, `tge_kq8x4_ab.json`.

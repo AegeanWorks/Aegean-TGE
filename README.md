@@ -160,6 +160,7 @@ aegean-tge/
 | Q8_K first-maximum scan | eight AVX2 lanes with first-index tracking and non-finite fallback; direct kq8 +5.2% to +18.9%, 512-token prefill Qwen-1.5B +10.71%, Llama-3B +6.17%, Phi-3.5 +3.26%; Q8_K blocks and ids identical; Q4_K decode control -0.80% paired |
 | Q5_K high-bit extraction | exact shift/mask replaces compare chain; direct fused Q5_K +12.86% (8/8) and +20.45% (7/8), Phi decode +1.54% paired, Q5_K_M +0.17%; 4096-case oracle and ids identical; Q4_K/Q8 controls non-regressing |
 | 96-wide attention tiling | 64+32 named-register accumulation for head_dim 96 (head_dim 64 untouched, 128 branch rejected); Phi-3.5 2k-context 32-token decode +6.25% rate / +7.08% paired (8/8), ids identical; head-dim-64 control flat |
+| Four-token Q4_K x Q8_K dot | one weight decode shared by four activations; direct +6.75%/+9.42% Q4_K, Qwen-1.5B prefill +5.75% paired, Llama-3B +4.02%/+5.60%, ids identical; Q8 control -0.32% |
 | Block prefill attention (f32/f16 KV) | 8k prompt: prefill 682.7 -> 475.0 s and 600.9 -> 501.7 s (1.44x / 1.20x), attention 1.63-1.88x; ids identical |
 | kq8d opt-in, `--kq8d head` | f32 KV: mean KL 1.874e-4, top-1 393/399 at 399 positions; 2,399 positions top-1 98.83%; head matvec 3.3-3.6x |
 | kq8d opt-in, `--kq8d head,down` | f32 KV: mean KL 9.711e-4, top-1 390/399 at 399 positions; 2,399 positions top-1 97.67%; default off |

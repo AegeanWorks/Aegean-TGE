@@ -369,6 +369,128 @@ void dot_q4k_q8k_x2(const Q4KBlock* x, const Q8KBlock* y0, const Q8KBlock* y1,
   out1 = hsum_float_8(acc1) + _mm_cvtss_f32(acc_m1);
 }
 
+// Four activation rows against one Q4_K weight row. The weight block decode,
+// nibble split and scale unpack happen once; each token's maddubs/madd order is
+// the same as in the single and two-token dots, so all four outputs are
+// bit-identical to four separate calls.
+void dot_q4k_q8k_x4(const Q4KBlock* x, const Q8KBlock* y0, const Q8KBlock* y1,
+                    const Q8KBlock* y2, const Q8KBlock* y3, int blocks,
+                    float& out0, float& out1, float& out2, float& out3) {
+  static const std::uint32_t kmask1 = 0x3F3F3F3F;
+  static const std::uint32_t kmask2 = 0x0F0F0F0F;
+  static const std::uint32_t kmask3 = 0x03030303;
+
+  const __m256i m4 = _mm256_set1_epi8(0x0F);
+  __m256 acc0 = _mm256_setzero_ps();
+  __m256 acc1 = _mm256_setzero_ps();
+  __m256 acc2 = _mm256_setzero_ps();
+  __m256 acc3 = _mm256_setzero_ps();
+  __m128 acc_m0 = _mm_setzero_ps();
+  __m128 acc_m1 = _mm_setzero_ps();
+  __m128 acc_m2 = _mm_setzero_ps();
+  __m128 acc_m3 = _mm_setzero_ps();
+  std::uint32_t utmp[4] = {};
+
+  for (int i = 0; i < blocks; ++i) {
+    const float d0 = y0[i].d * half_to_float_fast(x[i].d_bits);
+    const float d1 = y1[i].d * half_to_float_fast(x[i].d_bits);
+    const float d2 = y2[i].d * half_to_float_fast(x[i].d_bits);
+    const float d3 = y3[i].d * half_to_float_fast(x[i].d_bits);
+    const float dmin0 = -y0[i].d * half_to_float_fast(x[i].dmin_bits);
+    const float dmin1 = -y1[i].d * half_to_float_fast(x[i].dmin_bits);
+    const float dmin2 = -y2[i].d * half_to_float_fast(x[i].dmin_bits);
+    const float dmin3 = -y3[i].d * half_to_float_fast(x[i].dmin_bits);
+
+    std::memcpy(utmp, x[i].scales, 12);
+    utmp[3] = ((utmp[2] >> 4) & kmask2) | (((utmp[1] >> 6) & kmask3) << 4);
+    const std::uint32_t uaux = utmp[1] & kmask1;
+    utmp[1] = (utmp[2] & kmask2) | (((utmp[0] >> 6) & kmask3) << 4);
+    utmp[2] = uaux;
+    utmp[0] &= kmask1;
+
+    const std::uint8_t* q4 = x[i].qs;
+    const std::int8_t* q8_0 = y0[i].qs;
+    const std::int8_t* q8_1 = y1[i].qs;
+    const std::int8_t* q8_2 = y2[i].qs;
+    const std::int8_t* q8_3 = y3[i].qs;
+
+    const __m256i mins_and_scales = _mm256_cvtepu8_epi16(
+        _mm_set_epi32(static_cast<int>(utmp[3]), static_cast<int>(utmp[2]),
+                      static_cast<int>(utmp[1]), static_cast<int>(utmp[0])));
+    const __m128i mins = _mm256_extracti128_si256(mins_and_scales, 1);
+
+    const auto bias_term = [&](const Q8KBlock& y, float dmin, __m128& acc_m) {
+      const __m256i q8sums =
+          _mm256_loadu_si256(reinterpret_cast<const __m256i*>(y.bsums));
+      const __m128i q8s = _mm_hadd_epi16(
+          _mm256_extracti128_si256(q8sums, 0),
+          _mm256_extracti128_si256(q8sums, 1));
+      acc_m = _mm_fmadd_ps(_mm_set1_ps(dmin),
+                           _mm_cvtepi32_ps(_mm_madd_epi16(mins, q8s)), acc_m);
+    };
+    bias_term(y0[i], dmin0, acc_m0);
+    bias_term(y1[i], dmin1, acc_m1);
+    bias_term(y2[i], dmin2, acc_m2);
+    bias_term(y3[i], dmin3, acc_m3);
+
+    const __m128i sc128 = _mm256_extracti128_si256(mins_and_scales, 0);
+    const __m256i scales = mm256_set_m128i(sc128, sc128);
+
+    __m256i sumi0 = _mm256_setzero_si256();
+    __m256i sumi1 = _mm256_setzero_si256();
+    __m256i sumi2 = _mm256_setzero_si256();
+    __m256i sumi3 = _mm256_setzero_si256();
+
+    const auto token_term = [&](const __m256i q4l, const __m256i q4h,
+                                const __m256i scale_l, const __m256i scale_h,
+                                const std::int8_t*& q8, __m256i& sumi) {
+      const __m256i q8l =
+          _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8));
+      q8 += 32;
+      __m256i p16l = _mm256_maddubs_epi16(q4l, q8l);
+      p16l = _mm256_madd_epi16(scale_l, p16l);
+      const __m256i q8h =
+          _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8));
+      q8 += 32;
+      __m256i p16h = _mm256_maddubs_epi16(q4h, q8h);
+      p16h = _mm256_madd_epi16(scale_h, p16h);
+      sumi = _mm256_add_epi32(sumi, _mm256_add_epi32(p16l, p16h));
+    };
+
+    for (int j = 0; j < 4; ++j) {
+      const __m256i scale_l = _mm256_shuffle_epi8(scales, k4_shuffle_mask(2 * j));
+      const __m256i scale_h =
+          _mm256_shuffle_epi8(scales, k4_shuffle_mask(2 * j + 1));
+
+      const __m256i q4bits =
+          _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q4));
+      q4 += 32;
+      const __m256i q4l = _mm256_and_si256(q4bits, m4);
+      const __m256i q4h = _mm256_and_si256(_mm256_srli_epi16(q4bits, 4), m4);
+
+      token_term(q4l, q4h, scale_l, scale_h, q8_0, sumi0);
+      token_term(q4l, q4h, scale_l, scale_h, q8_1, sumi1);
+      token_term(q4l, q4h, scale_l, scale_h, q8_2, sumi2);
+      token_term(q4l, q4h, scale_l, scale_h, q8_3, sumi3);
+    }
+
+    acc0 = _mm256_fmadd_ps(_mm256_set1_ps(d0), _mm256_cvtepi32_ps(sumi0), acc0);
+    acc1 = _mm256_fmadd_ps(_mm256_set1_ps(d1), _mm256_cvtepi32_ps(sumi1), acc1);
+    acc2 = _mm256_fmadd_ps(_mm256_set1_ps(d2), _mm256_cvtepi32_ps(sumi2), acc2);
+    acc3 = _mm256_fmadd_ps(_mm256_set1_ps(d3), _mm256_cvtepi32_ps(sumi3), acc3);
+  }
+
+  const auto finish = [](__m128 acc_m, __m256 acc) {
+    acc_m = _mm_add_ps(acc_m, _mm_movehl_ps(acc_m, acc_m));
+    acc_m = _mm_add_ss(acc_m, _mm_movehdup_ps(acc_m));
+    return hsum_float_8(acc) + _mm_cvtss_f32(acc_m);
+  };
+  out0 = finish(acc_m0, acc0);
+  out1 = finish(acc_m1, acc1);
+  out2 = finish(acc_m2, acc2);
+  out3 = finish(acc_m3, acc3);
+}
+
 // Integer Q6_K x Q8_K dot, AVX2 path transcribed from
 // ggml_vec_dot_q6_K_q8_K (arch/x86/quants.c at cd8427d): the -32 offset
 // is handled once per superblock via precomputed bsums
@@ -793,7 +915,9 @@ void gemv_dequant_batch_kq8_x2_avx2(const DequantBatchArgs& args,
     band_rows = 1;
   }
   const int bands = (rows + band_rows - 1) / band_rows;
-  const int pairs = tokens / 2;
+  // Q4_K uses one weight pass for four tokens; Q6_K keeps the two-token path.
+  const int quads = is_q4k ? tokens / 4 : 0;
+  const int pairs = (tokens - 4 * quads) / 2;
 
   pool.parallel_for(bands, 1, [&](int band) {
     const int begin = band * band_rows;
@@ -802,10 +926,28 @@ void gemv_dequant_batch_kq8_x2_avx2(const DequantBatchArgs& args,
         args.data + static_cast<std::size_t>(begin) * row_bytes;
 
     for (int index = begin; index < end; ++index) {
+      int quad = 0;
+      for (; quad < quads; ++quad) {
+        const int base = 4 * quad;
+        const Q8KBlock* y0 =
+            quantized_rows + static_cast<std::size_t>(base) * blocks;
+        float out0 = 0.0F;
+        float out1 = 0.0F;
+        float out2 = 0.0F;
+        float out3 = 0.0F;
+        dot_q4k_q8k_x4(reinterpret_cast<const Q4KBlock*>(row), y0, y0 + blocks,
+                       y0 + 2 * blocks, y0 + 3 * blocks, blocks, out0, out1,
+                       out2, out3);
+        args.out[static_cast<std::size_t>(base) * rows + index] = out0;
+        args.out[static_cast<std::size_t>(base + 1) * rows + index] = out1;
+        args.out[static_cast<std::size_t>(base + 2) * rows + index] = out2;
+        args.out[static_cast<std::size_t>(base + 3) * rows + index] = out3;
+      }
       int pair = 0;
       for (; pair < pairs; ++pair) {
+        const int base = 4 * quads + 2 * pair;
         const Q8KBlock* y0 =
-            quantized_rows + static_cast<std::size_t>(2 * pair) * blocks;
+            quantized_rows + static_cast<std::size_t>(base) * blocks;
         const Q8KBlock* y1 = y0 + blocks;
         float out0 = 0.0F;
         float out1 = 0.0F;
@@ -816,10 +958,10 @@ void gemv_dequant_batch_kq8_x2_avx2(const DequantBatchArgs& args,
           dot_q6k_q8k_x2(reinterpret_cast<const Q6KBlock*>(row), y0, y1,
                          blocks, out0, out1);
         }
-        args.out[static_cast<std::size_t>(2 * pair) * rows + index] = out0;
-        args.out[static_cast<std::size_t>(2 * pair + 1) * rows + index] = out1;
+        args.out[static_cast<std::size_t>(base) * rows + index] = out0;
+        args.out[static_cast<std::size_t>(base + 1) * rows + index] = out1;
       }
-      for (int token = 2 * pairs; token < tokens; ++token) {
+      for (int token = 4 * quads + 2 * pairs; token < tokens; ++token) {
         const Q8KBlock* y =
             quantized_rows + static_cast<std::size_t>(token) * blocks;
         args.out[static_cast<std::size_t>(token) * rows + index] =
