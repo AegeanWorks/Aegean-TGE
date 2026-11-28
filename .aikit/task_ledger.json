@@ -1,17 +1,20 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795850063.15968,
-    "completed_head": "98112fdf8c334df6098cbe4e4ea70c1aaf0814ec",
-    "completed_tree": "d81fd679067352ce2f1330b9b6ec5bf77ff13aab",
+    "active_phase": 2,
     "continuations": [],
-    "last_phase": "phase 4",
-    "lease_until": 1795857241.28539,
+    "impact_assessment": {
+      "benefits": "Better load balance on small/large row counts could improve prefill without any kernel change",
+      "mitigation": "Keep exact 198/198; interleave old/new direct A/B on multiple row/token shapes with flat controls; two-model prefill A/B with identical ids and Q8 control; revert on no gain",
+      "risks": "contract: dispatch-only change, outputs unchanged; dependency: none; concurrency: changes task partitioning only; state: none",
+      "why": "Weight reuse is at its practical limit (x4 shipped, x6/x8 rejected); the remaining kq8 knob is band granularity, currently fixed at four bands per thread"
+    },
+    "last_phase": "phase 2",
+    "lease_until": 1795857314.88878,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-    "status": "completed",
-    "task_id": "TGE-KQ4-X6",
-    "updated_at": 1795850041.28539,
+    "status": "in_progress",
+    "task_id": "TGE-KQ8-BANDS",
+    "updated_at": 1795850114.88878,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,28 +23,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "foreign Reforge state; not created or modified by this task",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-Q5K-DEQUANT-SHIFT' completed successfully.",
-      "head": "ddf2be2fa1e890ba2b35a998b970df6ec18f3c2a",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-Q5K-DEQUANT-SHIFT",
-      "timestamp": 1795814301.39924,
-      "timestamp_str": "2026-11-28 00:18:21"
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[1/3] Baseline and hoist the eight Q4_K shuffle masks out of the maddubs loop in dot_q4k_q8k and dot_q4k_q8k_x2; [2/3] exact 198/198 plus spill/frame check and direct kq8 A/B; [3/3] Q4_K/Q6_K prefill A/B with Q8 controls, docs/gates/commit",
@@ -423,6 +404,30 @@
       "task_id": "TGE-KQ4-X6",
       "timestamp": 1795850063.15968,
       "timestamp_str": "2026-11-28 10:14:23"
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[1/3] Baseline and band-size sweep for the kq8x2 prefill dispatch (rows/(threads*4)); [2/3] exact 198/198 and interleaved direct A/B across Q4_K/Q6_K shapes; [3/3] two-model Q4_K prefill A/B with identical ids and Q8 control, docs/gates/commit",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Better load balance on small/large row counts could improve prefill without any kernel change",
+        "mitigation": "Keep exact 198/198; interleave old/new direct A/B on multiple row/token shapes with flat controls; two-model prefill A/B with identical ids and Q8 control; revert on no gain",
+        "risks": "contract: dispatch-only change, outputs unchanged; dependency: none; concurrency: changes task partitioning only; state: none",
+        "why": "Weight reuse is at its practical limit (x4 shipped, x6/x8 rejected); the remaining kq8 knob is band granularity, currently fixed at four bands per thread"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "91b6ab71b775c00d0314ad97ef7c4c538f53ca6ca3becb89f6593206dd0c42b0",
+      "status": "in_progress",
+      "task_id": "TGE-KQ8-BANDS",
+      "timestamp": 1795850114.88878,
+      "timestamp_str": "2026-11-28 10:15:14",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1
