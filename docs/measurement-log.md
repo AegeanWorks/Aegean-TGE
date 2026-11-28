@@ -8188,3 +8188,25 @@ gate. Real prefill A/B with identical generated ids and a flat Q8 control:
 All four Q4_K cells improved with identical ids and the untouched control was
 flat, so the four-token kernel was kept. Health sweep read 52.52 GB/s under
 load. Raw results: `tge_kq8x4_direct.json`, `tge_kq8x4_ab.json`.
+
+## 2026-11-28 - Eight-token Q4_K x Q8_K dot (REJECTED, reverted)
+The shipped four-token kernel was extended to eight tokens, with x4/x2/single
+tails for token remainders and Q6_K untouched as a control. Exact Q4_K equality
+coverage grew to tokens 2..9 and 15..17; the full suite stayed **198/198**.
+Disassembly against the shipped x4 baseline showed the inlined dispatch frame
+growing 0x518 -> 0x548 and stack-YMM references 223 -> 365, hinting at extra
+register pressure.
+
+Interleaved direct A/B (8 pairs, baseline `tge_kq8x8_base.exe`):
+
+| kernel/shape | pairs | old -> new median ms | new wins | result |
+|---|---:|---:|---:|---:|
+| Q4_K 4864x1536 x64 | 8 | 1.5655 -> 1.5850 | 3/8 | -1.23% |
+| Q4_K 4864x1536 x256 | 8 | 6.5335 -> 6.4300 | 6/8 | +1.61% |
+| Q6_K 3072x1536 x64 (control) | 8 | 1.3445 -> 1.3055 | 6/8 | +2.99% (drift) |
+| Q6_K 3072x1536 x256 (control) | 8 | 4.5945 -> 4.6225 | 3/8 | -0.61% (flat) |
+
+There was no clear, stable Q4_K gain, and the static spill signal explains why:
+holding eight weight-row accumulators costs more than the extra weight reuse
+saves. No model runs were spent. The source and test were reverted to HEAD in
+full; tests are **198/198**. Raw results: `tge_kq8x8_direct.json`.

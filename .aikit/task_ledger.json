@@ -3,12 +3,12 @@
     "active_phase": 3,
     "continuations": [],
     "last_phase": "phase 3",
-    "lease_until": 1795853931.37459,
+    "lease_until": 1795854068.25601,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "in_progress",
     "task_id": "TGE-KQ8-Q4-X8",
-    "updated_at": 1795846731.37459,
+    "updated_at": 1795846868.25601,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -17,23 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[2/3] Single-pass 12-register 96-wide tile implemented: exact suite 198/198, harness checksum identical to shipped baseline at 96x1024 and 96x4096, frame unchanged 0x348, instructions 3641->3621 and stack_ymm 423->421 (no new spills); direct/model timing deferred while node/MsMpEng load remains",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-ATTN96-SINGLEPASS",
-      "timestamp": 1795811068.53774,
-      "timestamp_str": "2026-11-27 23:24:28",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[3/4] Single-pass 96-wide tile was bit-identical and gained +9.77%/+13.88% directly, but the 16-pair Phi model A/B fell to +0.29% paired (9/16), below the +0.50% control; no reproducible model gain, so source reverted to HEAD and rejection logged",
@@ -409,6 +392,23 @@
       "task_id": "TGE-KQ8-Q4-X8",
       "timestamp": 1795846731.37459,
       "timestamp_str": "2026-11-28 09:18:51",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "description": "[3/4] Eight-token Q4_K dot was bit-identical and 198/198 but direct results failed: -1.23% at 64 tokens and +1.61% at 256, with spill signal frame 0x518->0x548 and stack-YMM 223->365; source and test reverted, rejection logged",
+      "files_affected": [],
+      "phase": "phase 3",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-KQ8-Q4-X8",
+      "timestamp": 1795846868.25601,
+      "timestamp_str": "2026-11-28 09:21:08",
       "workspaces": [
         {
           "name": "aegean-tge",
