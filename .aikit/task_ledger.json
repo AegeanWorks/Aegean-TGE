@@ -1,20 +1,14 @@
 {
   "active_task": {
-    "active_phase": 2,
+    "active_phase": 4,
     "continuations": [],
-    "impact_assessment": {
-      "benefits": "Potential decode gain on the dominant cost without changing any arithmetic",
-      "mitigation": "Exact 198/198; interleaved decode A/B with identical ids on Phi-3.5 and Qwen-0.5B controls; revert on no gain",
-      "risks": "contract: prefetch is hint-only, outputs unchanged; dependency: AVX2 prefetch intrinsics already available; concurrency: per-row decode unchanged; state: none",
-      "why": "Wave 27 profile shows attention costs at most 0.16 ms while decode spends 11-107 ms per token on repeated memory-bound weight matvec; prefetching upcoming weight rows is an untried lossless way to reduce that stall"
-    },
-    "last_phase": "phase 2",
-    "lease_until": 1795867071.45448,
+    "last_phase": "phase 4",
+    "lease_until": 1795885078.0454,
     "owner": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "started_by": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
     "status": "in_progress",
     "task_id": "TGE-DECODE-PREFETCH",
-    "updated_at": 1795859871.45448,
+    "updated_at": 1795877878.0454,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -23,23 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[2/3] Six-token Q4_K dot implemented with x6/x4/x2/single tails; exact suite 198/198 with token cover 2..9,12,13,18,19; baseline tge_kq4x6_base.exe; frame 0x518->0x808 and stack-YMM 223->392, worse than the rejected x8, so timing must confirm no gain; deferred while rustc load remains",
-      "files_affected": [],
-      "phase": "phase 3",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-KQ4-X6",
-      "timestamp": 1795847337.39693,
-      "timestamp_str": "2026-11-28 09:28:57",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "checklists": "passed",
@@ -428,6 +405,24 @@
       "task_id": "TGE-DECODE-PREFETCH",
       "timestamp": 1795859871.45448,
       "timestamp_str": "2026-11-28 12:57:51",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
+      "checklists": "passed",
+      "description": "[2/2] Q4_K next-row prefetch rejected: first 8-pair Phi gain +4.01% vanished over 16 pairs (-0.01%, 8/16) with flat Q8 control; source reverted, suite 198/198, gates 4/4 via native aikit; checklists: passed",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-DECODE-PREFETCH",
+      "timestamp": 1795877878.0454,
+      "timestamp_str": "2026-11-28 17:57:58",
       "workspaces": [
         {
           "name": "aegean-tge",
