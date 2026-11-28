@@ -8329,3 +8329,24 @@ cost is the repeated memory-bound weight matvec across layers. The next wave
 will target decode weight-streaming locality rather than another attention or
 quantizer micro-optimization. Raw data: `tge_wave27_kernel_profile.txt`,
 `tge_wave27_model_profile.json`.
+
+## 2026-11-28 - Q4_K decode next-row prefetch (REJECTED, reverted)
+Following the Wave 27 finding that decode is dominated by weight matvec, an
+`_mm_prefetch(_MM_HINT_T0)` hint for the next weight row was added to the
+`gemv_q4k_fused_avx2` row loop. The hint cannot change arithmetic; the suite
+stayed **198/198** and generated ids were identical in every A/B pair.
+
+| model | pairs | wins | old -> new median tok/s | median paired change |
+|---|---:|---:|---:|---:|
+| Phi-3.5-mini Q4_K_M (first run) | 8 | 4 | 7.45 -> 7.84 | +4.01% |
+| Phi-3.5-mini Q4_K_M (confirmation) | 16 | 8 | 7.17 -> 7.06 | -0.01% |
+| Qwen2.5-0.5B Q8_0 control | 6 | 3 | 91.45 -> 91.40 | -0.65% |
+
+The initial 8-pair gain disappeared over 16 pairs and the unchanged control was
+flat, so there was no reproducible model-level gain. The source was reverted to
+HEAD in full; tests are **198/198**. Raw results: `tge_prefetch_ab.json`.
+
+Gate note: the shared `scripts/` directory and root `aikit.py` were removed by a
+concurrent kit refactor while this wave was closing, so the AIKit gate runner
+and ledger CLI could not be invoked; the exact suite above was run directly.
+No foreign refactor files were touched.
