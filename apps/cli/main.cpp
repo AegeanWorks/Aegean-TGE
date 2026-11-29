@@ -1622,6 +1622,12 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
   batch_positions.reserve(static_cast<std::size_t>(sequences));
   batch_sequences.reserve(static_cast<std::size_t>(sequences));
   std::vector<std::vector<int>> transcripts(static_cast<std::size_t>(requests));
+  struct Admission {
+    int slot;
+    int row;
+  };
+  std::vector<Admission> admissions;
+  admissions.reserve(static_cast<std::size_t>(sequences));
 
   const auto start = Clock::now();
   while (finished < requests) {
@@ -1641,33 +1647,50 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
     }
     const int active_count = static_cast<int>(batch_tokens.size());
 
-    int new_slot = -1;
+    // Admit every free slot that fits the remaining prefill-row budget in
+    // this pass. The shipped scheduler admitted one slot per pass, so an
+    // N-slot run spent its first N-1 weight-stream passes on 1..N-1 rows.
+    // forward_batch is row-independent and float-only, so co-batching the
+    // admissions is bit-identical and removes those ramp passes.
+    admissions.clear();
+    int row_budget = 64 - active_count;
+    if (row_budget < 0) {
+      row_budget = 0;
+    }
     if (admitted < requests) {
-      for (int slot = 0; slot < sequences; ++slot) {
-        if (!slots[static_cast<std::size_t>(slot)].active) {
-          new_slot = slot;
+      for (int slot = 0; slot < sequences && row_budget > 0; ++slot) {
+        if (slots[static_cast<std::size_t>(slot)].active) {
+          continue;
+        }
+        // Stage-2 shared-prefix skip: when the full admission prompt is
+        // already cached, prime its K/V rows and admit only the trailing
+        // row (whose logits produce the first generated token). Earlier
+        // rows' logits are never read, and decode rows attend their own
+        // sequences only, so the shortened batch is bit-identical.
+        int prompt_skip = 0;
+        if (prompt_tokens >= 16 &&
+            model->shared_prefix_len(prompt.data(), prompt_tokens) >=
+                prompt_tokens &&
+            model->prime_cache_from_table(slot, prompt.data(),
+                                          prompt_tokens)) {
+          prompt_skip = prompt_tokens - 1;
+        }
+        const int rows = prompt_tokens - prompt_skip;
+        if (rows > row_budget) {
           break;
         }
-      }
-    }
-    // Stage-2 shared-prefix skip: when the full admission prompt is already
-    // cached, prime its K/V rows and admit only the trailing row (whose
-    // logits produce the first generated token). Earlier rows' logits are
-    // never read, and decode rows attend their own sequences only, so the
-    // shortened batch is bit-identical for every row the caller reads.
-    int prompt_skip = 0;
-    if (new_slot >= 0 && prompt_tokens >= 16 &&
-        model->shared_prefix_len(prompt.data(), prompt_tokens) >=
-            prompt_tokens &&
-        model->prime_cache_from_table(new_slot, prompt.data(),
-                                      prompt_tokens)) {
-      prompt_skip = prompt_tokens - 1;
-    }
-    if (new_slot >= 0) {
-      for (int index = prompt_skip; index < prompt_tokens; ++index) {
-        batch_tokens.push_back(prompt[static_cast<std::size_t>(index)]);
-        batch_positions.push_back(index);
-        batch_sequences.push_back(new_slot);
+        const int first_row =
+            active_count + static_cast<int>(batch_tokens.size());
+        for (int index = prompt_skip; index < prompt_tokens; ++index) {
+          batch_tokens.push_back(prompt[static_cast<std::size_t>(index)]);
+          batch_positions.push_back(index);
+          batch_sequences.push_back(slot);
+        }
+        admissions.push_back({slot, first_row + rows - 1});
+        row_budget -= rows;
+        if (admitted + static_cast<int>(admissions.size()) >= requests) {
+          break;
+        }
       }
     }
     if (batch_tokens.empty()) {
@@ -1693,13 +1716,12 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
         entry.active = false;
       }
     }
-    if (new_slot >= 0) {
-      const int row =
-          active_count + (prompt_tokens - prompt_skip) - 1;
+    for (const Admission& pending : admissions) {
       const int first = tge::models::Qwen2::argmax(
-          logits + static_cast<std::size_t>(row) * static_cast<std::size_t>(vocab),
+          logits + static_cast<std::size_t>(pending.row) *
+                       static_cast<std::size_t>(vocab),
           vocab);
-      Slot& entry = slots[static_cast<std::size_t>(new_slot)];
+      Slot& entry = slots[static_cast<std::size_t>(pending.slot)];
       entry.active = true;
       entry.position = prompt_tokens;
       entry.generated.assign(1, first);

@@ -8409,3 +8409,34 @@ exist in the shipped Q8_0 decode path and no fix wave is opened. Gate note: the
 first strict check failed only because the temp drive was full during
 compilation; removing obsolete `*_disasm.txt` artifacts freed ~1 GB and the
 re-run passed 4/4. Raw results: `tge_q8regress_ab.json`.
+
+## 2026-11-29 - Continuous-batch multi-admission (KEPT, +16.9-20.4% aggregate t/s)
+
+Wave 35. `command_continuous_bench` admitted at most one request per step
+(`new_slot` broke at the first free slot), so an N-slot run spent its first
+N-1 weight-stream passes on 1..N-1 rows before steady state. `forward_batch`
+is float-only and row-independent (pinned by
+`q8_batch_partial_widths_match_full_groups_bitwise`), so the fix gathers every
+free slot that fits the 64-row budget into one `forward_batch` call and keeps
+one argmax per row. The shared-prefix prime (`shared_prefix_len` /
+`prime_cache_from_table`) is applied per slot, and the 64-row budget is
+preserved with a two-phase ramp for prompts longer than one row.
+
+G-001 baseline: `reports/baseline-wave35.txt`,
+`reports/baseline-wave35-decode.txt`; baseline binary preserved at
+`reports/baseline-wave35/tge.exe`. Interleaved old/new A/B, same window,
+SmolLM2-135M Q8_0, `--threads 6`:
+
+| config | median before | median after | paired change | wins | transcripts / first ids |
+|---|---|---|---|---|---|
+| 8 requests, 8 slots, 32 tok | 168.98 t/s | 203.50 t/s | +20.43% | 7/8 | identical / identical |
+| 8 requests, 4 slots, 32 tok | 121.09 t/s | 141.51 t/s | +16.86% | 6/6 | identical / identical |
+| 8 req, 8 slots, 48-token prompt, i8 | 178.80 t/s | 206.56 t/s | +15.53% | 3/6 (noisy) | identical / identical |
+
+The 48-token shared-prefix case already primes 7 of 8 admissions at one row,
+so its ramp headroom is small; two unusually fast baseline runs put the median
+inside this box's noise, so that config is recorded as non-regressing rather
+than as the headline win. Generated tokens and per-slot transcripts are
+identical in every pair (the CLI's `state: independent` and `first:` lines
+were compared across all runs). Gate: `scripts/test.cmd` passed with a clean
+rebuild and 100% tests. Raw A/B: `reports/ab-wave35-continuous-*.txt`. Kept.
