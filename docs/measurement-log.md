@@ -8440,3 +8440,30 @@ than as the headline win. Generated tokens and per-slot transcripts are
 identical in every pair (the CLI's `state: independent` and `first:` lines
 were compared across all runs). Gate: `scripts/test.cmd` passed with a clean
 rebuild and 100% tests. Raw A/B: `reports/ab-wave35-continuous-*.txt`. Kept.
+
+## 2026-11-29 - Four-token Q6_K x Q8_K prefill dot (REJECTED, fully reverted)
+
+Wave 36. The shipped batch entry decodes one Q6_K super-block once per two
+activation rows (`dot_q6k_q8k_x2`), while Q4_K already shared one decode
+across four rows. A coder subagent added `dot_q6k_q8k_x4` mirroring the Q4_K
+structure with each token's maddubs/madd/sum/q8sclsub/FMA order unchanged,
+routed Q6_K four-token groups to it, and extended the exact memcmp differential
+to token counts 2..9. The strengthened differential passed and
+`scripts/test.cmd` stayed at 100%, so the kernel is bit-correct.
+
+Interleaved old/new A/B, same window, 16 pairs, best-of-5, baseline binary
+preserved from before the change:
+
+| shape | median before | median after | paired change | wins |
+|---|---|---|---|---|
+| Q6_K 3072x1536, 64 tok | 257.86 GFLOPS | 259.42 GFLOPS | +0.60% | 10/16 |
+| Q6_K 3072x1536, 256 tok | 245.56 GFLOPS | 255.48 GFLOPS | +4.04% | 11/16 |
+| Q4_K 4864x1536, 64 tok (control) | 267.41 GFLOPS | 269.63 GFLOPS | +0.83% | 9/16 |
+
+The 64-token result is inside the control's noise and the 256-token result
+falls below the project's ~78% pair-win bar (11/16 = 69%). An earlier 8-pair
+sample looked better (+4.1% at both shapes) but the larger sample pulled the
+first shape back to noise, which is exactly the run-to-run variance the log
+warns about. No spill signal was inspected in the binary, but the measured
+gain does not justify keeping the extra 200-line kernel. Verdict: REJECTED,
+source fully reverted; raw data in `reports/ab-wave36-q6kx4-*.txt`.
