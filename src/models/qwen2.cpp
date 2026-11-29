@@ -744,6 +744,7 @@ void Qwen2::set_threads(int threads) {
   threads_ = threads;
   decode_pool_.reset();
   prefill_pool_.reset();
+  short_prefill_pool_.reset();
 }
 
 #if defined(_MSC_VER)
@@ -763,6 +764,13 @@ core::ThreadPool& Qwen2::prefill_pool() const {
         std::make_unique<core::ThreadPool>(prefill_threads(), false);
   }
   return *prefill_pool_;
+}
+
+core::ThreadPool& Qwen2::short_prefill_pool() const {
+  if (!short_prefill_pool_) {
+    short_prefill_pool_ = std::make_unique<core::ThreadPool>(threads_, false);
+  }
+  return *short_prefill_pool_;
 }
 
 int Qwen2::prefill_threads() const {
@@ -1069,15 +1077,25 @@ void Qwen2::matvec(const Matrix& weight, const float* input,
 void Qwen2::batch_matvec(const Matrix& weight, const float* input,
                          float* output, int tokens,
                          const cpu::Q8Quantized* quantized,
-                         bool float_only) const {
+                         bool float_only, bool prefill) const {
   if (tokens <= 0) {
     return;
   }
   const std::uint64_t t0 = clock_ns();
-  // Prompt processing is compute-bound, so it takes every logical processor
-  // rather than the smaller decode pool (see prefill_threads()).
-  const int workers = prefill_threads();
-  const cpu::GemvConfig config{workers, &prefill_pool()};
+  // Prompt processing is usually compute-bound and takes every logical
+  // processor. Measured exception: on a small-width model with a short chunk,
+  // 16-way bands are slower than the caller's explicit thread count (pp16
+  // 246->371 t/s, pp32 454->588 t/s, 12/12 pairs) while pp64+ and 1536-wide
+  // models prefer all cores. Respect --threads only in that measured corner;
+  // no --threads and explicit --prefill-threads keep the existing policy.
+  int workers = prefill_threads();
+  core::ThreadPool* pool = &prefill_pool();
+  if (prefill && prefill_threads_override_ <= 0 && threads_ > 0 &&
+      tokens <= 32 && config_.embedding_length <= 768) {
+    workers = threads_;
+    pool = &short_prefill_pool();
+  }
+  const cpu::GemvConfig config{workers, pool};
 
   // Batch offload: one H2D (activations) + one dispatch + one D2H per mat.
   // Q8_0 rides the device today (F32 twin unwritten, K-quants stay CPU by
@@ -2360,7 +2378,6 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
       throw std::runtime_error("prefill: token outside the vocabulary");
     }
   }
-
   const int dim = config_.embedding_length;
   const int kv_dim = config_.kv_dim();
   const int ffn = config_.feed_forward_length;
@@ -2530,11 +2547,11 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
                 : cpu::Q8Quantized{};
       const cpu::Q8Quantized* q_attn_in_ptr = vnni_ ? &q_attn_in : nullptr;
       batch_matvec(layer.wq, batch_h_.data(), batch_q_.data(), chunk,
-                   q_attn_in_ptr);
+                   q_attn_in_ptr, false, true);
       batch_matvec(layer.wk, batch_h_.data(), batch_k_.data(), chunk,
-                   q_attn_in_ptr);
+                   q_attn_in_ptr, false, true);
       batch_matvec(layer.wv, batch_h_.data(), batch_v_.data(), chunk,
-                   q_attn_in_ptr);
+                   q_attn_in_ptr, false, true);
 
       for (int token = 0; token < chunk; ++token) {
         float* q = batch_q_.data() + static_cast<std::size_t>(token) * dim;
@@ -2585,7 +2602,7 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
           vnni_ ? quantize_activations(batch_attn_.data(), chunk, dim)
                 : cpu::Q8Quantized{};
       batch_matvec(layer.wo, batch_attn_.data(), batch_h_.data(), chunk,
-                   vnni_ ? &q_attn_out : nullptr);
+                   vnni_ ? &q_attn_out : nullptr, false, true);
       for (int token = 0; token < chunk; ++token) {
         float* x = batch_x_.data() + static_cast<std::size_t>(token) * dim;
         const float* residual =
@@ -2606,9 +2623,9 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
                 : cpu::Q8Quantized{};
       const cpu::Q8Quantized* q_ffn_ptr = vnni_ ? &q_ffn : nullptr;
       batch_matvec(layer.w_gate, batch_h_.data(), batch_gate_.data(), chunk,
-                   q_ffn_ptr);
+                   q_ffn_ptr, false, true);
       batch_matvec(layer.w_up, batch_h_.data(), batch_up_.data(), chunk,
-                   q_ffn_ptr);
+                   q_ffn_ptr, false, true);
       const std::size_t activation_elements =
           static_cast<std::size_t>(chunk) * static_cast<std::size_t>(ffn);
       silu_gated(batch_gate_.data(), batch_up_.data(),
@@ -2618,7 +2635,7 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
           vnni_ ? quantize_activations(batch_gate_.data(), chunk, ffn)
                 : cpu::Q8Quantized{};
       batch_matvec(layer.w_down, batch_gate_.data(), batch_h_.data(), chunk,
-                   vnni_ ? &q_down : nullptr);
+                   vnni_ ? &q_down : nullptr, false, true);
       for (int token = 0; token < chunk; ++token) {
         float* x = batch_x_.data() + static_cast<std::size_t>(token) * dim;
         const float* residual =
@@ -2779,7 +2796,7 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
         vnni_ ? quantize_activations(batch_h_.data(), last_rows, dim)
               : cpu::Q8Quantized{};
     batch_matvec(output_, batch_h_.data(), all_logits, last_rows,
-                 vnni_ ? &q_out : nullptr);
+                 vnni_ ? &q_out : nullptr, false, true);
     const std::size_t last_row =
         static_cast<std::size_t>(last_rows - 1) * config_.vocab_size;
     std::memcpy(logits_.data(), all_logits + last_row,

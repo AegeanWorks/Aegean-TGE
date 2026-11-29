@@ -233,3 +233,10 @@ performance claim in ADR-029 is unchanged: a quiet-box recheck measured
 - **Context**: The caller-thread and process-class priority steps were kept for single-stream generate but missing from continuous and sessions decode, whose workers were already ABOVE_NORMAL.
 - **Decision**: Move both calls into apply_decode_priority() invoked once from dispatch_main, covering all commands; remove the duplicate from command_generate. No higher priority rung is introduced.
 - **Consequences**: Interleaved A/B, identical transcripts: SmolLM2-135M Q8_0 +45.16% (9/12) and +51.23% (11/12 with reversed order), combined 20/24 wins; Qwen2-1.5B Q4_K_M +3.00% (7/8). generate text byte-identical. scripts/test.cmd passed.
+
+### ADR-032: Narrow prefill pool for short chunks on small-width models
+- **Date**: 2026-11-29
+- **Status**: Accepted
+- **Context**: A 16-thread prefill pool is slower than the explicit --threads count for <=32-token chunks on 576-dim models, but faster at >=64 tokens and on 1536-dim models.
+- **Decision**: Add a prefill-only parameter to batch_matvec and a lazily created short_prefill_pool sized to threads_. Apply only for prefill_run calls with tokens<=32, embedding_length<=768, explicit --threads, and no --prefill-threads override. forward_batch is untouched.
+- **Consequences**: pp16 +31.89% (8/8) and pp32 +4.13% (5/8) in the final window, larger gains in earlier windows, continuous +2.29% (9/16), ids identical, 100% tests. Intermediate variants that touched forward_batch regressed and were corrected before delivery.

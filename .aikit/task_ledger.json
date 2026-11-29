@@ -1,60 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795978584.34305,
-    "completed_head": "b253b6012ffe39c317b45bcf8b72430f5f049963",
-    "completed_tree": "3fc3fddd530879793baee4bba052c951a599975a",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1795985769.92247,
-    "owner": "opencode:ses-priority-wave43",
-    "started_by": "opencode:ses-priority-wave43",
-    "status": "completed",
-    "task_id": "TGE-PRIORITY-ALL",
-    "updated_at": 1795978569.92247
+    "lease_until": 1795988462.45191,
+    "owner": "opencode:ses-short-prefill",
+    "started_by": "opencode:ses-short-prefill",
+    "status": "in_progress",
+    "task_id": "TGE-SHORT-PREFILL",
+    "updated_at": 1795981262.45191
   },
   "checkpoints": [
-    {
-      "agent": "opencode",
-      "delivery": {
-        "forced": true,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-SPEC-5' completed successfully.",
-      "head": "976ecfbc5463a0a3f98b38393537cf0779723824",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-SPEC-5",
-      "timestamp": 1795878542.33492,
-      "timestamp_str": "2026-11-28 18:09:02"
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/3] Baseline and link-time-optimization build (CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON); [2/3] exact 198/198 and interleaved kernel/decode A/B; [3/3] two-model decode A/B with identical ids, docs/gates/commit",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Possible lossless build-level gain across all kernels",
-        "mitigation": "Exact 198/198 and identical model ids; interleaved kernel and two-model decode A/B; revert CMake change on no gain or toolchain failure",
-        "risks": "contract: build configuration only, outputs must stay bitwise identical; dependency: MinGW LTO plugin available; concurrency: none; state: none",
-        "why": "All source-level hot paths have been probed; LTO can still improve cross-TU inlining of the fused decode and prefill kernels without changing arithmetic"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "c8ef4602c4200cbc8a8fb5e526b6b293605cbaec7ce4838ff08ad3a295a5e4fe",
-      "status": "in_progress",
-      "task_id": "TGE-LTO",
-      "timestamp": 1795878620.68085,
-      "timestamp_str": "2026-11-28 18:10:20",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode",
       "delivery": {
@@ -393,6 +349,36 @@
       "task_id": "TGE-PRIORITY-ALL",
       "timestamp": 1795978584.34305,
       "timestamp_str": "2026-11-29 21:56:24"
+    },
+    {
+      "agent": "opencode:ses-short-prefill",
+      "description": "[1/2] Use an explicit-thread-sized prefill pool only for <=32-token chunks on <=768-dim models",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Higher prompt-processing tok/s for short prompts without touching decode or continuous batching",
+        "mitigation": "Gate on prefill_run only, keep all overrides and larger shapes on the wide pool; require identical ids and 100% tests",
+        "risks": "contract: no token/output change; dependency: none; concurrency: separate lazily created pool, reset on set_threads; state: none",
+        "why": "16-way prefill bands measured slower than explicit --threads at pp16/pp32 on 576-dim models but faster at pp64+ and on 1536-dim models"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "67d9a3e6617615cccbe7f808627eb31ada79eff1301ff6e14faaca71a7087733",
+      "status": "in_progress",
+      "task_id": "TGE-SHORT-PREFILL",
+      "timestamp": 1795981261.5466,
+      "timestamp_str": "2026-11-29 22:41:01"
+    },
+    {
+      "agent": "opencode:ses-short-prefill",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: pp16 +31.89% (8/8), pp32 +4.13% (5/8, larger earlier windows), continuous +2.29% (9/16); ids identical; 100% tests; ADR-032",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-SHORT-PREFILL",
+      "timestamp": 1795981262.45191,
+      "timestamp_str": "2026-11-29 22:41:02"
     }
   ],
   "version": 1

@@ -8712,3 +8712,35 @@ and pp128 19/28 (68%), both below the ~78% bar. The original +5.7% wide-row
 regression therefore survives the activation-reuse change and the 16384-row
 guard is validated. Verdict: REJECTED, source and test fully reverted; final
 gate 100% tests. Raw data: `reports/ab-wave45-tiled-*.txt`.
+
+## 2026-11-29 - Short-prefill narrow pool for small models (KEPT)
+
+Wave 46 attacked the remaining prefill gap. A direct A/B with
+`--prefill-threads 6` on SmolLM2-135M Q8_0 (--threads 6) showed 16-way bands
+are counterproductive for short chunks: pp16 +50.4% (6/6), pp32 +29.5% (12/12),
+but pp64 -11.8%, pp96 -4.2%, pp128 -19.4%; a 1536-wide Qwen2-1.5B Q4_K_M lost
+21-31% at every shape. The rule is therefore deliberately narrow: in
+`batch_matvec`, use a dedicated pool sized to the explicit `--threads` value
+only when the call comes from `prefill_run` (explicit `prefill=true` argument),
+`tokens <= 32`, `embedding_length <= 768`, and no `--prefill-threads` override.
+Explicit prefill threads, default thread selection, wider models, longer chunks
+and all `forward_batch` calls keep the wide 16-thread pool.
+
+An intermediate version keyed on `float_only` regressed continuous batching
+(-5.4%, 1/8) because forward_batch's output projection also passes false; a
+second version with a hot-path RAII flag still showed mixed continuous noise.
+The final version uses a compile-time-false default parameter at the seven
+prefill call sites, so the continuous path has no extra branch. Final
+interleaved A/B against the preserved pre-change binary
+(`reports/baseline-wave46-adaptive/tge.exe`), SmolLM2-135M Q8_0, --threads 6:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| continuous 32 requests, auto | 680.02 t/s | 695.57 t/s | +2.29% | 9/16 |
+| pp16 | 224.5 t/s | 296.1 t/s | +31.89% | 8/8 |
+| pp32 | 436.7 t/s | 454.75 t/s | +4.13% | 5/8 |
+
+Earlier sampled windows for pp16/pp32 were +26-69% and +4-46% respectively;
+the box varies by >20% between windows, so only the direction is stable.
+Generated ids identical in every pair; `scripts/test.cmd` passes 100% tests.
+Raw: `reports/ab-wave46*.txt`. Kept.

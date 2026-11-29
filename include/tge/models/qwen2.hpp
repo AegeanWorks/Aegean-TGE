@@ -415,7 +415,7 @@ class Qwen2 {
                         float* const* outputs, int count) const;
   void batch_matvec(const Matrix& weight, const float* input, float* output,
                     int tokens, const cpu::Q8Quantized* quantized = nullptr,
-                    bool float_only = false) const;
+                    bool float_only = false, bool prefill = false) const;
   /// Final vocabulary projection for one decoded token: the CPU rms_norm
   /// into h_ stays at the call site; this tries the single-sync GPU GEMV
   /// (one H2D + one D2H) when the static winners hold and the backend is
@@ -447,6 +447,8 @@ class Qwen2 {
   }
   core::ThreadPool& create_decode_pool() const;
   core::ThreadPool& prefill_pool() const;
+  /// Narrow pool for short chunks on small models; see batch_matvec.
+  core::ThreadPool& short_prefill_pool() const;
   /// Worker count for prefill work (batch GEMM, chunk attention).
   int prefill_threads() const;
   /// All query heads for one decode token, spread over the pool.
@@ -499,6 +501,7 @@ class Qwen2 {
   bool use_gpu_requested_ = false;
   mutable std::unique_ptr<core::ThreadPool> decode_pool_;
   mutable std::unique_ptr<core::ThreadPool> prefill_pool_;
+  mutable std::unique_ptr<core::ThreadPool> short_prefill_pool_;
   mutable std::uint64_t phase_matvec_ns_ = 0;
   mutable std::uint64_t phase_attn_ns_ = 0;
   mutable std::uint64_t phase_norm_ns_ = 0;
