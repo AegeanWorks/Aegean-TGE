@@ -9007,3 +9007,39 @@ The headline sign flips across windows (13/28 wins overall), so throughput is
 flat within this box's +-20% noise. No speed improvement is claimed; the change
 is kept because it removes a real correctness hole at no measurable cost.
 `scripts/test.cmd` passes 100% tests. Raw: `reports/ab-wave19-d0-*.txt`.
+
+## 2026-11-30 - d0-verified lookup drafting for 48-token continuous workload (CLOSED AT PLANNING)
+
+Wave 20 asked for a lossless speed mechanism on the non-period-1 continuous
+workload (48-token prompt, currently +1.91% at 5/8). Two read-only subagents
+returned decisive 'none' verdicts.
+
+Root cause: the shipped continuous speculation gate requires a proven period-1
+lock (four equal trailing tokens, apps/cli/main.cpp:1727-1735). The 48-token
+transcript contains the 6-token repeat '253 9125 2179 84 80 347' TWICE but
+separated by '3007 284 6765', so it is not a period-1 run and those slots are
+never eligible. Exploiting it requires per-row prompt_lookup/bigram drafts with
+per-row d0 verification and re-indexed acceptance, which wave 52 already
+audited and rejected as a correctness rework, not a small patch
+(measurement-log.md:8884-8887). Wave 53 kept only the cap fix with the accept
+loop untouched.
+
+Prior art closes the remaining variants: bigram second-best tied/reverted
+(:2760-2810), trigram unreachable (:3761-3768), recent-first tied/reverted
+(:2606-2614), two-substitution gapped failed the gate (:4823-4835), unigram
+10W/14L -1.8% (:5167-5176), 8-token spans cancelling (:5308-5315), majority-
+vote trie drafter killed (idea-verdict-index.md:21). The global close records
+the spans+bigram+gapped chain saturated at 1.0-5.0/step wherever repetition
+exists, with a reopen trigger (best-misses/gapped-abstains split, or acceptance
+below 1.0/step with repetition present) that this config does not meet
+(measurement-log.md:3254-3259). Wide verify is killed (~1.02x at 12 rows,
+idea-verdict-index.md:253-254; 6->8 rows 0W/24L, :5317-5326) and the 64-row
+budget caps widening. Continuous kq8 is barred by the recorded LEAK
+(measurement-log.md:8848, 3817-3818), so any new verifier must be rebuilt on
+the float_only forward_batch - the same correctness rework already declined.
+The d0 pre-check itself was throughput-flat and negative on this exact config
+(-9.78%, 4/8, measurement-log.md:9004-9008).
+
+Verdict: CLOSED AT PLANNING, no source change. No proveable lossless mechanism
+remains for this workload without reintroducing already-killed unverified
+fan-out. Gate remains 100% tests.
