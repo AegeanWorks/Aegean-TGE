@@ -9043,3 +9043,28 @@ The d0 pre-check itself was throughput-flat and negative on this exact config
 Verdict: CLOSED AT PLANNING, no source change. No proveable lossless mechanism
 remains for this workload without reintroducing already-killed unverified
 fan-out. Gate remains 100% tests.
+
+## 2026-11-30 - pp32 band-factor-4 hypothesis CLOSED AT PLANNING
+
+Wave 21 asked for a new lossless pp32 prefill mechanism. Two subagents ran.
+The band subagent suggested factor 4 as the untested interpolation between
+kept factor 8 and killed factors 2/16, but a direct search of
+docs/measurement-log.md falsifies it: section 'Batch kernel band factor 4 -> 8
+(KEPT, +1% prefill)' at line 5688 records the sweep, with factor 4 as the
+baseline and factor 8 kept; factor 16 was rejected at :5708, factor 6 at :6322,
+and the tiled-kernel sweep at :6972-7013 rejected factor 2 and large-FFN
+factor 16. Output pool factors 2/3/6/8 were all rejected (:6061, :6249, :6284).
+So factor 4 is prior art, not an untried mechanism.
+
+The second subagent found no surviving mechanism: pp32 is 85-90% matvec
+(attn 6-10%, norm ~1%), the batch GEMM already runs at 97% of its roof
+(:1783-1797), the 2x8 tile is at the 16-YMM register limit (ADR-014), and the
+only conceivable new kernel (token-transposed activation GEMM) saves only the
+epilogue (low single digit % of a matvec that is <=15% of the remaining gap),
+would need exact FMA-order preservation, and cannot clear a 5% bar on this
++-20% box. Full 294-verdict sweep found every matvec idea shipped or killed.
+
+Verdict: CLOSED AT PLANNING, no source change. The remaining pp32 gap versus
+llama.cpp is structural: llama's 8-bit activation path is lossy (ADR-003),
+while this engine's lossless integer activations are barred by the 1e-9 bar.
+Gate remains 100% tests.
