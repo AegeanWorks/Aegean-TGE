@@ -1,54 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795985512.60093,
-    "completed_head": "fd2eda6c79c931cf71449c595ce81c7f7667affa",
-    "completed_tree": "b5db3c0563ebab46d950fcdd5f44d890135ebd44",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1795992709.60219,
-    "owner": "opencode:ses-contspec-wave51",
-    "started_by": "opencode:ses-contspec-wave51",
-    "status": "completed",
-    "task_id": "TGE-CONT-SPEC",
-    "updated_at": 1795985509.60219
+    "lease_until": 1795993699.61995,
+    "owner": "opencode:ses-redist2-wave53",
+    "started_by": "opencode:ses-redist2-wave53",
+    "status": "in_progress",
+    "task_id": "TGE-REDIST2",
+    "updated_at": 1795986499.61995
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-continuous-wave35",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: 8-slot continuous aggregate 168.98 -> 203.50 t/s (+20.43%, 7/8 pairs); 4-slot +16.86% (6/6); transcripts and first ids identical; scripts/test.cmd 100%; ADR-029",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-CONTINUOUS-MULTIADMIT",
-      "timestamp": 1795973941.46069,
-      "timestamp_str": "2026-11-29 20:39:01"
-    },
-    {
-      "agent": "opencode:ses-continuous-wave35",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports/ is local-only A/B data and baseline binary; reforge state is foreign",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/",
-          "reports/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-CONTINUOUS-MULTIADMIT' completed successfully.",
-      "head": "bdc7a54ed39a06a55b57fbc6651922e1fe904ed7",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-CONTINUOUS-MULTIADMIT",
-      "timestamp": 1795973961.48163,
-      "timestamp_str": "2026-11-29 20:39:21"
-    },
     {
       "agent": "opencode:ses-auto16-wave38",
       "description": "[1/2] Raise --sequences auto ceiling from 8 to 16; headroom quotient and explicit --sequences unchanged",
@@ -366,6 +328,36 @@
       "task_id": "TGE-CONT-SPEC",
       "timestamp": 1795985512.60093,
       "timestamp_str": "2026-11-29 23:51:52"
+    },
+    {
+      "agent": "opencode:ses-redist2-wave53",
+      "description": "[1/2] Redistribute spare spec rows to locked slots with a bonus-token-aware cap",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "More accepted tokens per weight pass on mixed-progress batches",
+        "mitigation": "Cap at tokens-n-1; require id parity every pair, 78% wins, flat auto control and 100% tests",
+        "risks": "contract: byte-identical ids and token counts; dependency: none; concurrency: same 64-row budget; state: KV overwrite semantics unchanged",
+        "why": "Wave 52's off-by-one emitted an extra token; wave 51's uniform division wasted ineligible slots' rows"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "4194354ca515da010a358ed5d55c257050457e51ebe11d340e9e617787bb5e31",
+      "status": "in_progress",
+      "task_id": "TGE-REDIST2",
+      "timestamp": 1795986499.204,
+      "timestamp_str": "2026-11-30 00:08:19"
+    },
+    {
+      "agent": "opencode:ses-redist2-wave53",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: 8-slot +15.74% (11/12), short +7.41% (6/8), auto flat 13/28, ids identical; 100% tests; ADR-036",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-REDIST2",
+      "timestamp": 1795986499.61995,
+      "timestamp_str": "2026-11-30 00:08:19"
     }
   ],
   "version": 1

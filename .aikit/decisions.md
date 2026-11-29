@@ -261,3 +261,10 @@ performance claim in ADR-029 is unchanged: a quiet-box recheck measured
 - **Context**: forward_batch is already a per-sequence, per-position, float_only batched verifier; continuous batching never used it for speculation, and the single-sequence verify_draft path is incompatible with occupancy invariance.
 - **Decision**: For active slots with a proven period-1 lock and enough remaining tokens, append draft rows to the same forward_batch within the 64-row budget and accept with the greedy argmax rule; count emitted ids normally.
 - **Consequences**: Interleaved A/B, byte-identical ids and token counts: 8-slot/32-token +46.02% (12/12), auto/32-request +46.40% (12/12), 8-token +7.33% (7/8), 48-token prompt +1.91% (5/8). scripts/test.cmd passed. A remaining-token gate was added after the first version regressed short runs.
+
+### ADR-036: Corrected per-slot spec-row budget with bonus-token headroom
+- **Date**: 2026-11-29
+- **Status**: Accepted
+- **Context**: Wave 52 redistributed spare verify rows but capped a slot at tokens-n, emitting one token beyond the requested count; wave 51's uniform division also wasted rows declined by ineligible slots.
+- **Decision**: Cap at tokens-n-1 so the bonus token always has a position, and redistribute the remaining 64-row budget to locked slots round-robin. Leave the accept loop unchanged.
+- **Consequences**: Interleaved A/B, identical ids and token counts: 8-slot +15.74% (11/12), auto flat across 28 pairs, short +7.41% (6/8), single-stream text/ids identical. scripts/test.cmd passed.

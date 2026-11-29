@@ -8900,3 +8900,36 @@ prompt48 -1.39% 4/8, seq16 -1.56% 5/8) with identical ids, but a single
 byte-identity violation is decisive. Verdict: REJECTED, source fully reverted;
 final `scripts/test.cmd` passes 100% tests. Raw:
 `reports/ab-wave52-redistribute-*.txt`. No source change remains from this wave.
+
+## 2026-11-29 - Corrected per-slot spec-row redistribution (KEPT)
+
+Wave 53 fixed the correctness defect found in wave 52's redistribution spike.
+The extra emitted token came from capping a slot's row count at
+`tokens - n`: a verified slot emits accepted drafts PLUS one bonus token, so
+the row count must be `tokens - n - 1`. Wave 52 produced 33 ids instead of 32
+and 256 decoded tokens instead of 248; with the corrected cap, ids and token
+counts are identical in every pair.
+
+The allocator itself is unchanged: a first pass collects slots with a proven
+period-1 lock and their per-slot caps, the second pass gives each eligible
+slot at least one extra verification row and redistributes the remaining
+64-row budget round-robin instead of dividing it uniformly (the shipped
+wave-51 code divided by active_count, so rows declined by ineligible slots
+were wasted). Acceptance and bonus logic are untouched.
+
+Interleaved A/B against a preserved pre-change binary
+(`reports/baseline-wave53-redist2/tge.exe`), SmolLM2-135M Q8_0 --threads 6,
+byte-identical ids and token counts in every pair:
+
+| config | before | after | paired change | wins |
+|---|---|---|---|---|
+| 8 requests, 8 slots, 32 tokens | 648.03 t/s | 750.03 t/s | +15.74% | 11/12 |
+| 32 requests, auto slots, 32 tokens | 953.39 t/s | 945.58 t/s | -0.82% | 6/12 |
+| auto, 16 additional pairs | 946.09 t/s | 947.00 t/s | +0.10% | 7/16 |
+| 8 requests, 8 slots, 8 tokens | 335.54 t/s | 360.42 t/s | +7.41% | 6/8 |
+
+The auto config is flat across 28 pairs (13/28) and is recorded as a
+non-regressing control; the 8-slot gain clears the ~78% bar and the short run
+stays positive. A single-stream `generate` check produced byte-identical ids
+and text. `scripts/test.cmd` passes 100% tests. Raw:
+`reports/ab-wave53-redist2-*.txt`. Kept.

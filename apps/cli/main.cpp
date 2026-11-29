@@ -1715,34 +1715,74 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
     std::vector<int> spec_token(static_cast<std::size_t>(active_count), -1);
     std::vector<int> spec_rows(static_cast<std::size_t>(active_count), 1);
     if (active_count > 0) {
-      const int spare = 64 - static_cast<int>(batch_tokens.size());
-      const int rows_per_slot = std::min(6, 1 + spare / active_count);
-      if (rows_per_slot >= 2) {
-        for (int index = 0; index < active_count; ++index) {
-          const int slot = batch_sequences[static_cast<std::size_t>(index)];
-          const Slot& entry = slots[static_cast<std::size_t>(slot)];
-          const std::vector<int>& h = entry.generated;
-          const int n = static_cast<int>(h.size());
-          if (n < 4 || tokens - n < rows_per_slot ||
-              entry.position + rows_per_slot > model->max_context()) {
-            continue;
+      int extra_budget = 64 - static_cast<int>(batch_tokens.size());
+      std::vector<int> eligible;
+      std::vector<int> caps(static_cast<std::size_t>(active_count), 0);
+      std::vector<int> locked_token(static_cast<std::size_t>(active_count), -1);
+      for (int index = 0; index < active_count; ++index) {
+        const int slot = batch_sequences[static_cast<std::size_t>(index)];
+        const Slot& entry = slots[static_cast<std::size_t>(slot)];
+        const std::vector<int>& h = entry.generated;
+        const int n = static_cast<int>(h.size());
+        if (n < 4 || entry.position + 6 > model->max_context()) {
+          continue;
+        }
+        const int token = h[static_cast<std::size_t>(n - 1)];
+        if (h[static_cast<std::size_t>(n - 2)] != token ||
+            h[static_cast<std::size_t>(n - 3)] != token ||
+            h[static_cast<std::size_t>(n - 4)] != token ||
+            model->config().is_end_token(token)) {
+          continue;
+        }
+        // A verified slot emits accepted drafts plus one bonus token, so its
+        // row count must leave one position for that bonus. The previous cap
+        // of (tokens - n) emitted one token too many.
+        int cap = std::min(6, tokens - n - 1);
+        cap = std::min(cap, model->max_context() - entry.position);
+        if (cap < 2) {
+          continue;
+        }
+        eligible.push_back(index);
+        caps[static_cast<std::size_t>(index)] = cap;
+        locked_token[static_cast<std::size_t>(index)] = token;
+      }
+      std::vector<int> extra(static_cast<std::size_t>(active_count), 0);
+      if (extra_budget >= static_cast<int>(eligible.size())) {
+        for (const int index : eligible) {
+          extra[static_cast<std::size_t>(index)] = 1;
+          --extra_budget;
+        }
+        bool progress = true;
+        while (extra_budget > 0 && progress) {
+          progress = false;
+          for (const int index : eligible) {
+            if (extra_budget <= 0) {
+              break;
+            }
+            if (extra[static_cast<std::size_t>(index)] + 1 <
+                caps[static_cast<std::size_t>(index)]) {
+              ++extra[static_cast<std::size_t>(index)];
+              --extra_budget;
+              progress = true;
+            }
           }
-          const int token = h[static_cast<std::size_t>(n - 1)];
-          if (h[static_cast<std::size_t>(n - 2)] != token ||
-              h[static_cast<std::size_t>(n - 3)] != token ||
-              h[static_cast<std::size_t>(n - 4)] != token ||
-              model->config().is_end_token(token)) {
-            continue;
-          }
-          spec_token[static_cast<std::size_t>(index)] = token;
-          spec_rows[static_cast<std::size_t>(index)] = rows_per_slot;
-          extra_first[static_cast<std::size_t>(index)] =
-              static_cast<int>(batch_tokens.size());
-          for (int row = 1; row < rows_per_slot; ++row) {
-            batch_tokens.push_back(token);
-            batch_positions.push_back(entry.position + row);
-            batch_sequences.push_back(slot);
-          }
+        }
+      }
+      for (const int index : eligible) {
+        const int rows = 1 + extra[static_cast<std::size_t>(index)];
+        if (rows < 2) {
+          continue;
+        }
+        const int slot = batch_sequences[static_cast<std::size_t>(index)];
+        const int token = locked_token[static_cast<std::size_t>(index)];
+        spec_token[static_cast<std::size_t>(index)] = token;
+        spec_rows[static_cast<std::size_t>(index)] = rows;
+        extra_first[static_cast<std::size_t>(index)] =
+            static_cast<int>(batch_tokens.size());
+        for (int row = 1; row < rows; ++row) {
+          batch_tokens.push_back(token);
+          batch_positions.push_back(slots[static_cast<std::size_t>(slot)].position + row);
+          batch_sequences.push_back(slot);
         }
       }
     }
