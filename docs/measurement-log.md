@@ -8872,3 +8872,31 @@ The first implementation regressed the 8-token config by -23.28% (0/8) because
 speculation fired with too few tokens left to fill a batch; the remaining-token
 gate fixed it (7/8, +7.33%). `scripts/test.cmd` passes 100% tests. Raw:
 `reports/ab-wave51*-contspec-*.txt`. Kept.
+
+## 2026-11-29 - Continuous spec row redistribution REJECTED; spec-gate closure (read-only except reverted spike)
+
+Wave 52 launched two subagents on the just-landed multi-slot speculation path.
+The gate lens found NO earlier coverage on the bench's seeded history: the
+transcript is 28,216,33,32,32,..., so a period-1 lock first qualifies at
+generated length 6; prompt_lookup_draft has no exact span match (the prompt is
+32 copies of token 128), bigram needs an observed (32,32) pair that appears
+only at length 6, gapped needs two mismatches it cannot allow, and period-2
+never occurs. Per-row drafts would require re-indexing the accept loop (the
+current one compares one scalar token and has no d0 pre-check), so that is a
+correctness rework, not a small patch. Wide verify is prior-art killed
+(12-row verifier ~1.02x), and the 64-row budget caps any widening.
+
+The new-mechanism lens proposed redistributing row budget that ineligible
+slots leave unused: the shipped wave-51 code divides spare rows uniformly
+(rows_per_slot = min(6, 1 + spare/active_count)), so a slot that fails the lock
+wastes its share. I implemented a two-pass allocator that gives eligible
+slots up to six rows from the shared budget. Interleaved A/B against a
+preserved pre-change binary (`reports/baseline-wave52-redistribute/tge.exe`)
+showed a CORRECTNESS FAILURE on the canonical 8-slot/32-token config: the
+generated transcript grew from 32 ids to 33 ids and the decoded token count
+from 248 to 256 in every pair, although the 32-id prefix matched. Other
+configs were within noise (auto32 +2.56% 8/12, short8 +1.57% 6/8,
+prompt48 -1.39% 4/8, seq16 -1.56% 5/8) with identical ids, but a single
+byte-identity violation is decisive. Verdict: REJECTED, source fully reverted;
+final `scripts/test.cmd` passes 100% tests. Raw:
+`reports/ab-wave52-redistribute-*.txt`. No source change remains from this wave.
