@@ -9102,3 +9102,34 @@ spurious verification rows, consistent with the subagent's predicted loss.
 Verdict: REJECTED, source reverted. A transient linker lock from a lingering
 benchmark process was cleared before the final gate; scripts/test.cmd passes
 100% tests. Raw: reports/ab-wave23-lock3-*.txt.
+
+## 2026-11-30 - pp32 gap re-measured (historical deficit CLOSED) and large-pages line untestable
+
+Wave 24 ran two subagents on remaining mechanisms and on the historical pp32
+gap. The mechanism lens swept all 294 verdicts, ~213 log sections, ten reforge
+reviews and ADRs 001-037: the only genuinely untried idea is Windows large pages
+for the read-only GGUF weight mapping (docs/measurement-log.md:128-129 and :398
+list it as future work, never as a kill; change site src/models/gguf.cpp:434-447:
+CreateFileMappingW/MapViewOfFile plus a MEM_LARGE_PAGES VirtualAlloc copy with
+the current mapping as fallback). It is byte-identical by construction (same
+weight bytes and FMA order), but whoami /priv confirms SeLockMemoryPrivilege is
+absent on this account, so it cannot be enabled or falsified here. Every other
+mechanism is shipped, measured-and-killed, or analytically closed.
+
+The llama lens and a direct re-measurement here overturn the historical gap.
+Historical figure (commit c684981, logging line 8648): llama cd8427d 298.76
++/- 24.33 t/s vs TGE 224.2 t/s at pp32, i.e. TGE at 75%. On the current tree,
+8 interleaved same-window pairs with llama-bench cd8427d -t 6 -ngl 0 -p 32
+-n 1 -r 5 versus tge generate --tokens <ids 1..32> --n 1 --threads 6
+--prefill-threads 6 give medians llama 225.26 t/s and TGE 413.0 t/s, ratio
+1.83, TGE winning 8/8 (raw: reports/ab-wave24-llama-pp32.txt). The subagent's
+independent 8-pair protocol measured 368.64 vs 536.65 t/s (7/8, ratio 1.38-1.46)
+with the same sign. The deficit no longer reproduces; the later kept short-
+prefill pool wins (waves 46-48, log:8716-8807) are the likely cause, and the
+sign holds with both an explicit 6-thread prefill pool and built-in defaults
+in the subagent's spot check. Caveats remain: +-20% box noise, shape-matched
+not content-matched prompts, llama f16 KV vs TGE f32. No speed claim is made
+here; this is a read-only measurement correcting a stale premise.
+
+Verdict: no code change; the sole untried mechanism is blocked by missing OS
+privilege. Gate remains 100% tests.
