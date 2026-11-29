@@ -8588,3 +8588,28 @@ same-window, 6 pairs each, 32 requests / 32 tokens / `--sequences auto` /
 All runs selected 8 slots before and 16 after; `state: independent` and the
 `first:` id string matched in every pair. Raw data: `reports/ab-wave41-*.txt`.
 Read-only; no source change. Gate remains 100% tests.
+
+## 2026-11-29 - Batched-decode exhaustion and thread sweep (read-only)
+
+Wave 9 ran three subagent lenses against the ~16-row `forward_batch` path:
+batched attention, output projection, and per-row KV writes. All three returned
+no viable candidate, with evidence: score buffers and RoPE tables are
+preallocated at load (`qwen2.cpp:607-614, 677-706`); the 16 decode rows belong
+to 16 distinct sequences so there is no K/V to share; prefill already uses the
+query-block kernel for cross-query K/V reuse; attention is ~4% of decode
+(`measurement-log.md:7500-7503`) and the largest group is ~0.16 ms at 4096
+versus 1.3-4.7 ms per weight matvec; output projection already uses the 16-thread
+prefill pool and exactly two full 8-token groups at 16 rows, with every
+band/grain/spin/pool knob swept and reverted; K/V writes are one per distinct
+(sequence, position) under the float_only occupancy contract, with prefix rows
+memcpy'd by the shipped prime path. Prior-art kills cover grouped-head K/V
+sharing, token-outer GQA reuse, paged KV, and split-K has no observed straggler
+to pay for its reduction pass.
+
+A follow-up knob sweep compared `--threads` 4/6/10/16 on 32-request auto runs.
+A single-pass sweep suggested 16 threads (+12% median over 6), but an
+interleaved 12-pair A/B collapsed it to **+0.42%, 5/12 wins** with identical
+transcripts (`reports/ab-wave42-threads.txt`). The apparent gain was box
+variance, so no default is changed.
+
+No source change in this wave; the shipped cumulative gains stand.
