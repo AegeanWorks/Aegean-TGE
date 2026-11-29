@@ -1543,11 +1543,22 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
     if (sequences < 1) {
       sequences = 1;
     }
-    // Multi-admission (wave 35) removed the one-slot-per-pass ramp, so the
-    // old 8-slot ceiling is no longer needed. Explicit --sequences already
-    // permits up to 64 within the 64-row prefill budget; auto may use 16.
-    if (sequences > 16) {
-      sequences = 16;
+    // Multi-admission (wave 35) removed the one-slot-per-pass ramp. Wave 39
+    // measured 24 slots: +26% at 24 requests but -2% at 32, so the measured
+    // ceiling stays at 16. Lower-headroom hosts self-limit via the quotient.
+    constexpr int kAutoSlots = 16;
+    constexpr int kPrefillRows = 64;
+    if (sequences > kAutoSlots) {
+      sequences = kAutoSlots;
+    }
+    // Never pick a count the shared 64-row prefill guard would reject: auto
+    // must stay usable for long prompts instead of failing after selection.
+    const int guard_slots = kPrefillRows - prompt_tokens;
+    if (sequences > guard_slots) {
+      sequences = guard_slots;
+    }
+    if (sequences < 1) {
+      sequences = 1;
     }
     if (sequences < 4) {
       std::fprintf(stderr,

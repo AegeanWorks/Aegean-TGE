@@ -8522,3 +8522,34 @@ The old binary always selected 8 slots and the new one always 16; all
 `reports/ab-wave38-auto-*.txt`. Prior art (4->8 MIXED under memory pressure,
 6-slot peak, wide-verify kill) was measured under the old one-admission
 scheduler and does not transfer. Kept.
+
+## 2026-11-29 --sequences auto: 24-slot cap REJECTED, guard-aware clamp KEPT
+
+Wave 39. The auto branch computed ~42 slots from 6.6-8.0 GiB headroom at
+180 MiB/session, so the 16-slot ceiling still bound. A 24-slot cap (4.2 GiB KV)
+was tried with a preserved cap-16 baseline binary and interleaved A/B, same
+window, SmolLM2-135M Q8_0, `--threads 6`:
+
+| config | median before | median after | paired change | wins |
+|---|---|---|---|---|
+| 24 requests, auto | 406.93 t/s | 512.70 t/s | +25.99% | 7/8 |
+| 48 requests, auto | 409.52 t/s | 522.19 t/s | +27.51% | 5/6 |
+| 32 requests, auto (16 pairs) | 422.46 t/s | 414.08 t/s | -1.98% | 11/16 |
+| 32 requests, 48-token prompt | 338.80 t/s | 336.31 t/s | -0.73% | 2/4 (both 16 slots) |
+
+Transcripts were identical in every pair, but the sign flips with request
+count: 24 slots helps when it removes a whole wave (24/48 requests) and is
+flat-to-negative at 32 requests where the wave count does not change. The
+32-request result fails the ~78% pair-win bar, and the memory margin is thinner
+(4.2 GiB KV). Verdict: the 24-slot cap is REJECTED and reverted; raw data in
+`reports/ab-wave39-cap24-*.txt`.
+
+The accompanying auto clamp change is KEPT: auto now also limits the selected
+slot count to `64 - prompt_tokens`, so it never picks a count that the existing
+64-row prefill guard rejects. Before: `--prompt-tokens 60 --sequences auto`
+printed 16 slots and exited 1 with "prompt-tokens + sequences must fit the 64
+prefill rows". After: it selects 4 slots and runs (`state: independent`, 56
+tokens, identical first ids). `--prompt-tokens 48` still selects 16 slots, so
+the Wave 38 headline config is unchanged (508.26 t/s in the final gate check).
+No speed claim is made for the clamp itself; it removes a self-rejection. Gate:
+`scripts/test.cmd` passes with 100% tests.
