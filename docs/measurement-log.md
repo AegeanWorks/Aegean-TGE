@@ -9133,3 +9133,28 @@ here; this is a read-only measurement correcting a stale premise.
 
 Verdict: no code change; the sole untried mechanism is blocked by missing OS
 privilege. Gate remains 100% tests.
+
+## 2026-11-30 - No new mechanism; 20-slot probe flat; cumulative gain re-verified
+
+Wave 25 launched two subagents. The mechanism lens found none testable on this
+box: with SeLockMemoryPrivilege absent, the only untried idea (large pages) is
+unavailable, and every other lever is shipped, killed or analytically closed.
+The regression lens found no regression: against the pre-wave baseline binary
+(reports/baseline-wave35/tge.exe), current fixed8 went 165.25 -> 564.10 t/s
+and auto32 238.06 -> 779.15 t/s with byte-identical ids in all pairs; it noted
+the baseline predates several CLI paths but still supports the measured ones.
+
+My own 6-pair interleaved check with the standard model confirms the direction:
+fixed8 198.91 -> 546.95 t/s, +174.98%, 6/6 wins, ids identical
+(reports/ab-wave25-cumulative.txt). The large cumulative factor is consistent
+with compounding the kept waves (multi-admission, auto cap, priority ladder,
+prefill pools, continuous speculation, redistribution), not with a new win.
+
+The untested slot-count point between the kept 16 and rejected 24 caps was
+probed with explicit --sequences 20 versus --sequences auto (16), 12
+interleaved pairs, 32 requests/32 tokens/--threads 6: auto 682.60 t/s,
+20 slots 709.32 t/s, +3.91%, 6/12 wins, ids identical
+(reports/ab-wave25-slots20.txt). That is inside box noise and below the ~78%
+bar, so the auto cap stays at 16.
+
+Verdict: no code change; gate remains 100% tests.
