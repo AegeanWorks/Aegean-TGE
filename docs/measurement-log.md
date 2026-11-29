@@ -8814,3 +8814,25 @@ interleaved batches of 12/16/16 pairs: -6.25% (2/12), -2.28% (9/16), +2.01%
 (8/16). The sign follows machine load and the aggregate across 44 pairs is
 flat; no reproducible regression. `scripts/test.cmd` passes 100% tests. Raw:
 `reports/ab-wave48-midpool-*.txt`. Kept.
+
+## 2026-11-29 - New prefill mechanisms: pinned pools REJECTED, other lines closed (read-only except reverted spike)
+
+Wave 15 launched three subagents on mechanisms not previously used for prefill:
+
+1. **Dispatch fusion** (port the kept grouped-Q8 single-parallel_for kernel from decode to prefill wq/wk/wv and gate/up): 240 fork/join dispatches per 30-layer chunk, but the batched kernels already amortize each join, the decode analogue was below the bar at 576 dims, and the mixed-quant generalization prototype was rejected. The subagent classified it as prior art with a low-single-digit/0% expectation requiring a large risky refactor. Not attempted; the measured pp32 gap would remain even at its optimistic ceiling.
+2. **Dual-pool / idle decode pool during prefill**: none. Adding ~10-12 workers to 16 logical cores is oversubscription; wide-pool-for-attention was 6W/18L (-79% median) and dedicated/ priority-scoped pools were all reverted. No headroom.
+3. **Output-projection vocab split / different band factor**: none. Wide 16-thread pool is already +6-17% shipped; bands 2/3/8, one/two bands per worker, strided vocab rows (-9.6%), 10/12/14-thread pools and fused argmax were all measured and reverted. The matvec is bandwidth-bound.
+
+I tested the one cheap untried mechanism: pin the 10-worker short pool and 12-worker mid pool to P-cores (pin=true) instead of leaving placement to the OS. Interleaved A/B against a preserved pre-change binary (`reports/baseline-wave49-pin/tge.exe`), SmolLM2-135M Q8_0, --threads 6, generated ids identical in every pair:
+
+| prompt | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp16 | 303.20 t/s | 220.85 t/s | -27.16% | 0/8 |
+| pp32 | 422.90 t/s | 304.75 t/s | -27.94% | 2/12 |
+| pp48 | 545.15 t/s | 365.30 t/s | -32.99% | 0/12 |
+| pp64 | 693.45 t/s | 467.00 t/s | -32.66% | 0/12 |
+| pp80 | 900.00 t/s | 495.15 t/s | -44.98% | 0/12 |
+| pp96 | 968.00 t/s | 537.20 t/s | -44.50% | 0/12 |
+| pp128 | 1039.20 t/s | 582.50 t/s | -43.95% | 0/12 |
+
+Pinning is decisively harmful (E-cores contribute throughput and unpinned work-stealing absorbs their slower pace); consistent with the decode affinity kills. Verdict: REJECTED, both pool constructors restored to unpinned; raw data `reports/ab-wave49-pin-*.txt`. Final `scripts/test.cmd`: 100% tests. No source change remains from this wave.
