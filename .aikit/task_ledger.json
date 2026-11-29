@@ -1,40 +1,19 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1795978584.34305,
+    "completed_head": "b253b6012ffe39c317b45bcf8b72430f5f049963",
+    "completed_tree": "3fc3fddd530879793baee4bba052c951a599975a",
     "continuations": [],
     "last_phase": "in_progress",
     "lease_until": 1795985769.92247,
     "owner": "opencode:ses-priority-wave43",
     "started_by": "opencode:ses-priority-wave43",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-PRIORITY-ALL",
     "updated_at": 1795978569.92247
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/3] Baseline and five-token speculative verification batch against shipped six; [2/3] exact 198/198 and byte-identical speculative ids on story/repetitive prompts; [3/3] interleaved speculative decode A/B on Qwen and Coder with identical ids, docs/gates/commit",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Possible lossless speculative-decode gain on repetitive prompts",
-        "mitigation": "Grep every kSpeculativeBatch call site and pin literal counts where needed; exact 198/198; byte-identical ids on two prompts; interleaved decode A/B with 6 as control; revert on no gain",
-        "risks": "contract: verifier batch constant and coordinated loops only, sampling ids must stay identical; dependency: none; concurrency: unchanged; state: none",
-        "why": "Six-row speculation shipped; eight was rejected as too costly. Five is an untried point that may verify slightly cheaper while keeping most accepted chains"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "34cc1eb2e9bf609138c78831c17e3dbdc33fd016028a97f74c1c294ec6f291ad",
-      "status": "in_progress",
-      "task_id": "TGE-SPEC-5",
-      "timestamp": 1795878218.41342,
-      "timestamp_str": "2026-11-28 18:03:38",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode",
       "delivery": {
@@ -391,6 +370,29 @@
       "task_id": "TGE-PRIORITY-ALL",
       "timestamp": 1795978569.92247,
       "timestamp_str": "2026-11-29 21:56:09"
+    },
+    {
+      "agent": "opencode:ses-priority-wave43",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "reports/ is local-only A/B data and baseline binary; reforge state is foreign",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/",
+          "reports/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-PRIORITY-ALL' completed successfully.",
+      "head": "b253b6012ffe39c317b45bcf8b72430f5f049963",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-PRIORITY-ALL",
+      "timestamp": 1795978584.34305,
+      "timestamp_str": "2026-11-29 21:56:24"
     }
   ],
   "version": 1
