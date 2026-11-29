@@ -1,33 +1,19 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1795981265.69778,
+    "completed_head": "dd770213594d537f79d5cd6204f8305b2ccee5bb",
+    "completed_tree": "9d1cda5aa90eef0ed5e19d869e2eec4436a429ec",
     "continuations": [],
     "last_phase": "in_progress",
     "lease_until": 1795988462.45191,
     "owner": "opencode:ses-short-prefill",
     "started_by": "opencode:ses-short-prefill",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-SHORT-PREFILL",
     "updated_at": 1795981262.45191
   },
   "checkpoints": [
-    {
-      "agent": "opencode",
-      "delivery": {
-        "forced": true,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-LTO' completed successfully.",
-      "head": "6023ea8feeabc204a293fe121049eb6aec5c72d6",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-LTO",
-      "timestamp": 1795878819.1999,
-      "timestamp_str": "2026-11-28 18:13:39"
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[1/2] Cumulative A/B of current HEAD against the pre-Wave-15 baseline tge_q5bit_base.exe on four models (decode and prefill) with identical ids; [2/2] record net gains per model and confirm no shipped regression, docs/ledger commit",
@@ -379,6 +365,29 @@
       "task_id": "TGE-SHORT-PREFILL",
       "timestamp": 1795981262.45191,
       "timestamp_str": "2026-11-29 22:41:02"
+    },
+    {
+      "agent": "opencode:ses-short-prefill",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "reports/ is local-only A/B data and baseline binaries; reforge state is foreign",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/",
+          "reports/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-SHORT-PREFILL' completed successfully.",
+      "head": "dd770213594d537f79d5cd6204f8305b2ccee5bb",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-SHORT-PREFILL",
+      "timestamp": 1795981265.69778,
+      "timestamp_str": "2026-11-29 22:41:05"
     }
   ],
   "version": 1
