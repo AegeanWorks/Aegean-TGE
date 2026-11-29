@@ -9068,3 +9068,37 @@ Verdict: CLOSED AT PLANNING, no source change. The remaining pp32 gap versus
 llama.cpp is structural: llama's 8-bit activation path is lossy (ADR-003),
 while this engine's lossless integer activations are barred by the 1e-9 bar.
 Gate remains 100% tests.
+
+## 2026-11-30 - Three-equal speculation lock (REJECTED, fully reverted)
+
+Wave 23 tested a new mechanism enabled by the shipped in-pass d0 pre-check:
+relax the continuous speculation eligibility lock from four equal trailing
+tokens to three. A subagent proved from source that this is byte-identical:
+the lock only gates which slots speculate, while emitted ids are a function of
+d0 argmax, per-extra-row argmax and the unchanged accept/bonus rule; a false
+lock falls back to the exact greedy id (apps/cli/main.cpp:1804-1832). KV rows
+are position-indexed and rejected suffixes are overwritten on the next decode
+(qwen2.cpp:1787-1813, main.cpp:1821-1831). Prior widening/shortening kills
+concern verifier width, not eligibility, so they do not block the lens.
+
+The four-token check was changed to three and the h[n-4] term removed; cap,
+row allocation, d0 and accept loop untouched. Interleaved A/B against a
+preserved pre-change binary (reports/baseline-wave23-lock3/tge.exe),
+SmolLM2-135M Q8_0 --threads 6, byte-identical ids and token counts in EVERY
+pair:
+
+| config | first batch | second batch |
+|---|---|---|
+| 8 slots, 32 tokens | +5.36% (11/12) | - |
+| 8 slots, 8 tokens | +32.99% (7/8) | -5.72% (8/16) |
+| 32 requests, auto slots | -5.59% (6/12) | +3.02% (8/16) |
+| 8 slots, 48-token prompt | +2.04% (2/8) | - |
+
+The first batch looked like a clear win, but the larger sample reversed the
+sign on both replicated configs. Across 24-28 pairs the aggregate is flat
+inside this box's +-20% noise and no config clears the ~78% bar with a stable
+median. The lock is a proposal-quality gate: admitting weaker proposals adds
+spurious verification rows, consistent with the subagent's predicted loss.
+Verdict: REJECTED, source reverted. A transient linker lock from a lingering
+benchmark process was cleared before the final gate; scripts/test.cmd passes
+100% tests. Raw: reports/ab-wave23-lock3-*.txt.
