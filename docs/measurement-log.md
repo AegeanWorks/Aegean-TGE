@@ -8744,3 +8744,41 @@ Earlier sampled windows for pp16/pp32 were +26-69% and +4-46% respectively;
 the box varies by >20% between windows, so only the direction is stable.
 Generated ids identical in every pair; `scripts/test.cmd` passes 100% tests.
 Raw: `reports/ab-wave46*.txt`. Kept.
+
+## 2026-11-29 - Physical-core short-prefill pool extended to 64 tokens (KEPT)
+
+Wave 47 followed the reviewer's request to test 6-8 thread variants for chunks
+up to 64 tokens on 576-dim models. Two subagents ran: the sweep measured
+default vs --prefill-threads K on SmolLM2-135M Q8_0 and confirmed identical ids
+for every K; the design lens rejected a 6-thread extension citing the earlier
+pp64 -11.8% measurement and sign instability. Independent paired checks then
+separated the thread counts:
+
+| K vs default | n32 | n48 | n64 |
+|---|---|---|---|
+| 6 | +29.5% (12/12) earlier | -15% in sweep | -11.8% earlier / -6% in sweep |
+| 8 | +38.2% (12/12) | +62.3% (11/12) | -6.0% (5/12) |
+| 10 | +26.4% (10/12) | +39.7% (12/12) | +42.8% (12/12) |
+
+So 6-8 is NOT suitable for 64-token chunks; 10 threads is. Ten is this host's
+physical core count (tge info: 10 physical / 16 logical), so the pool size is
+now derived from `cpu::detect().topology.physical_cores` clamped to logical
+cores, and the short-prefill guard extends from `tokens <= 32` to
+`tokens <= 64`. All other exclusions remain: prefill_run only, no
+--prefill-threads override, explicit --threads, embedding_length <= 768.
+
+Interleaved A/B against the preserved pre-change binary
+(`reports/baseline-wave47-short10/tge.exe`), SmolLM2-135M Q8_0, --threads 6,
+12 pairs each, generated ids identical in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp32 | 441.85 t/s | 505.20 t/s | +14.34% | 10/12 |
+| pp48 | 523.80 t/s | 656.30 t/s | +25.30% | 12/12 |
+| pp64 | 713.05 t/s | 788.30 t/s | +10.55% | 11/12 |
+| pp96 (control, rule inactive) | 857.45 t/s | 891.60 t/s | +3.98% | 8/12 |
+| continuous 32 requests (control) | 666.82 t/s | 663.70 t/s | -0.47% | 5/12 |
+
+The three triggered shapes all clear the ~78% pair-win bar; controls are flat
+inside box noise. `scripts/test.cmd` passes 100% tests. Raw:
+`reports/ab-wave47-short10-*.txt` and `reports/wave13-sweep.txt`. Kept.

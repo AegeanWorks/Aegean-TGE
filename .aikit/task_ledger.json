@@ -1,61 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795981265.69778,
-    "completed_head": "dd770213594d537f79d5cd6204f8305b2ccee5bb",
-    "completed_tree": "9d1cda5aa90eef0ed5e19d869e2eec4436a429ec",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1795988462.45191,
-    "owner": "opencode:ses-short-prefill",
-    "started_by": "opencode:ses-short-prefill",
-    "status": "completed",
-    "task_id": "TGE-SHORT-PREFILL",
-    "updated_at": 1795981262.45191
+    "lease_until": 1795989941.87358,
+    "owner": "opencode:ses-short10-wave47",
+    "started_by": "opencode:ses-short10-wave47",
+    "status": "in_progress",
+    "task_id": "TGE-SHORT10",
+    "updated_at": 1795982741.87358
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/2] Cumulative A/B of current HEAD against the pre-Wave-15 baseline tge_q5bit_base.exe on four models (decode and prefill) with identical ids; [2/2] record net gains per model and confirm no shipped regression, docs/ledger commit",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Evidence of overall progress and a safety check on all shipped changes together",
-        "mitigation": "Use the CPU-delta load gate; require identical generated ids; document all four models and controls",
-        "risks": "contract: read-only measurement; dependency: baseline binary in temp; concurrency: none; state: none",
-        "why": "After many waves and rejections, a cumulative verification quantifies the actual net speedup from waves 15-31 and checks for regressions"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "082c81376be28d57a627253e848c974060c2f0b5618e452fb391ba354f01de6d",
-      "status": "in_progress",
-      "task_id": "TGE-CUMULATIVE-VERIFY",
-      "timestamp": 1795878892.01459,
-      "timestamp_str": "2026-11-28 18:14:52",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "checklists": "passed",
-      "description": "[2/2] Cumulative verification complete: prefill +19.99% Qwen-1.5B and +17.40% Llama-3B, Phi decode +4.02% paired, Q8 control -3.01% (2/6, noise); all ids identical; no shipped regression; gates 4/4; checklists: passed",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-CUMULATIVE-VERIFY",
-      "timestamp": 1795879453.53092,
-      "timestamp_str": "2026-11-28 18:24:13",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode",
       "delivery": {
@@ -388,6 +343,36 @@
       "task_id": "TGE-SHORT-PREFILL",
       "timestamp": 1795981265.69778,
       "timestamp_str": "2026-11-29 22:41:05"
+    },
+    {
+      "agent": "opencode:ses-short10-wave47",
+      "description": "[1/2] Size the short-prefill pool from physical cores and extend it to 64-token chunks on <=768-dim models",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Higher prefill tok/s at 32-64 token prompts without touching continuous batching or wider models",
+        "mitigation": "Keep all exclusions; require 78% pair wins and identical ids on three shapes plus flat controls",
+        "risks": "contract: no token/output change; dependency: CPU topology already declared; concurrency: separate lazy pool, reset with threads; state: none",
+        "why": "Reviewer-requested 6-8 thread probe rejected at 64 tokens; physical-core count (10) wins at 32/48/64 with identical ids"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "b2f977c156b1a9f3852efe4a86437dd21f34b3be46a848538bb5b101b0f9fb48",
+      "status": "in_progress",
+      "task_id": "TGE-SHORT10",
+      "timestamp": 1795982732.40013,
+      "timestamp_str": "2026-11-29 23:05:32"
+    },
+    {
+      "agent": "opencode:ses-short10-wave47",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: pp32 +14.34% (10/12), pp48 +25.30% (12/12), pp64 +10.55% (11/12), ids identical; controls flat; 100% tests; ADR-033",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-SHORT10",
+      "timestamp": 1795982741.87358,
+      "timestamp_str": "2026-11-29 23:05:41"
     }
   ],
   "version": 1

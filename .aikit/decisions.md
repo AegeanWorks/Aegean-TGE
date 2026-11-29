@@ -240,3 +240,10 @@ performance claim in ADR-029 is unchanged: a quiet-box recheck measured
 - **Context**: A 16-thread prefill pool is slower than the explicit --threads count for <=32-token chunks on 576-dim models, but faster at >=64 tokens and on 1536-dim models.
 - **Decision**: Add a prefill-only parameter to batch_matvec and a lazily created short_prefill_pool sized to threads_. Apply only for prefill_run calls with tokens<=32, embedding_length<=768, explicit --threads, and no --prefill-threads override. forward_batch is untouched.
 - **Consequences**: pp16 +31.89% (8/8) and pp32 +4.13% (5/8) in the final window, larger gains in earlier windows, continuous +2.29% (9/16), ids identical, 100% tests. Intermediate variants that touched forward_batch regressed and were corrected before delivery.
+
+### ADR-033: Physical-core prefill pool for short chunks up to 64 tokens
+- **Date**: 2026-11-29
+- **Status**: Accepted
+- **Context**: A reviewer-requested 6-8 thread probe showed 6 and 8 lose at 64 tokens while 10 (the physical core count) wins at 32/48/64 with identical ids.
+- **Decision**: Size short_prefill_pool from physical cores clamped to logical cores, and extend its guard from tokens<=32 to tokens<=64. Keep the prefill-only, dim<=768, explicit-threads and no-override gates.
+- **Consequences**: Interleaved A/B, identical ids: pp32 +14.34% (10/12), pp48 +25.30% (12/12), pp64 +10.55% (11/12); pp96 +3.98% (8/12) and continuous -0.47% (5/12) are noise-level controls. scripts/test.cmd passed.

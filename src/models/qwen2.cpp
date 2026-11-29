@@ -768,7 +768,18 @@ core::ThreadPool& Qwen2::prefill_pool() const {
 
 core::ThreadPool& Qwen2::short_prefill_pool() const {
   if (!short_prefill_pool_) {
-    short_prefill_pool_ = std::make_unique<core::ThreadPool>(threads_, false);
+    // Physical cores, not the explicit decode thread count or all logical
+    // processors: measured best for short chunks on small-width models
+    // (10 beats 6 and 16 at 32/48/64 tokens, with identical ids).
+    int size = static_cast<int>(cpu::detect().topology.physical_cores);
+    const int logical = cpu::resolve_thread_count(0);
+    if (size < 1) {
+      size = logical;
+    }
+    if (size > logical) {
+      size = logical;
+    }
+    short_prefill_pool_ = std::make_unique<core::ThreadPool>(size, false);
   }
   return *short_prefill_pool_;
 }
@@ -1091,7 +1102,7 @@ void Qwen2::batch_matvec(const Matrix& weight, const float* input,
   int workers = prefill_threads();
   core::ThreadPool* pool = &prefill_pool();
   if (prefill && prefill_threads_override_ <= 0 && threads_ > 0 &&
-      tokens <= 32 && config_.embedding_length <= 768) {
+      tokens <= 64 && config_.embedding_length <= 768) {
     workers = threads_;
     pool = &short_prefill_pool();
   }
