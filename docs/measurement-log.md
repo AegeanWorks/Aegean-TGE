@@ -8553,3 +8553,19 @@ tokens, identical first ids). `--prompt-tokens 48` still selects 16 slots, so
 the Wave 38 headline config is unchanged (508.26 t/s in the final gate check).
 No speed claim is made for the clamp itself; it removes a self-rejection. Gate:
 `scripts/test.cmd` passes with 100% tests.
+
+## 2026-11-29 - Cumulative verification of waves 35-39 (read-only)
+
+Final same-window interleaved A/B of the pre-wave baseline binary
+(`reports/baseline-wave35/tge.exe`) against the delivered tree, SmolLM2-135M
+Q8_0, `--threads 6`, 8 pairs each:
+
+| config | median before | median after | paired change | wins | transcripts / first ids |
+|---|---|---|---|---|---|
+| 8 requests, 8 slots fixed | 283.24 t/s | 323.21 t/s | +14.11% | 7/8 | identical / identical |
+| 32 requests, auto slots | 300.32 t/s | 435.10 t/s | +44.88% | 8/8 | identical / identical |
+
+Both headline configurations are positive on the same quiet machine, so the
+gains are cumulative rather than a single noisy measurement. Raw data:
+`reports/ab-wave40-cumulative-*.txt`. Final gate:
+`scripts/test.cmd` passes with 100% tests. Read-only; no source change.
