@@ -8657,3 +8657,26 @@ The historical headline comparison (section 19) uses qwen2.5-0.5b-instruct-q8_0.
 | Qwen2-1.5B Q4_K_M | tg32 | 12.42 +/- 0.99 t/s | 19.72 t/s | 1.59x |
 
 Caveats: shape-matched, not content-matched (llama-bench uses its own prompt ids); TGE reports 31 generated tokens after a 32-token prefill while llama tg32 counts 32; llama-bench defaults to f16 KV while these TGE runs used the f32 default; this box has +-20% run-to-run noise. This is a single-stream comparison only - llama-bench has no equivalent of the continuous-batch aggregate tok/s harness in which waves 35-43 measured their gains. The canonical 0.5B Q8_0 comparison (section 19, llama 11624) remains: tg128 45.04/45.94 vs 45.10 (parity), pp512 261-266 vs 352 (75-85%), pp2048 225-246 vs 288, tg32@2048 38.33 vs 46.92 (82%). This session's changes are in continuous batching and command-wide priority, not single-stream kernels, so those historical single-stream ratios stand.
+
+## 2026-11-29 - Reuse one tokenizer for encode and detokenize (KEPT, wall only)
+
+Wave 44. A subagent lens found that `command_generate` called
+`build_tokenizer()` twice on a `--text` invocation: once to encode the prompt
+(`main.cpp:672`) and again after generation to decode the ids
+(`main.cpp:1311`). With `--tokenizer-cache` the second build re-read and
+re-validated the sidecar for a vocabulary already in memory. The instance is
+now created once and shared; the `--tokens` path still builds one lazily for
+detokenizing. No tokenizer, prompt id, generated id or output text changes.
+
+This is NOT a token-generation-rate change: detokenization happens after the
+last token. Measured end-to-end wall time only, interleaved 10 pairs, warm
+sidecar (7,697,647 bytes), SmolLM2-135M Q8_0, 16 generated tokens, 6 threads:
+
+| config | before | after | delta | wins | text |
+|---|---|---|---|---|---|
+| --text, no cache | 381.5 ms | 386.0 ms | +1.2% (noise) | 5/10 | identical |
+| --text --tokenizer-cache | 354.5 ms | 342.0 ms | -12.5 ms (-3.5%) | 7/10 | identical |
+
+Raw: `reports/ab-wave44-tokenizer*.txt`. The win scales with sidecar size
+(the log records a 24.6 MB sidecar for Qwen2.5-0.5B). Gate: `scripts/test.cmd`
+passes with 100% tests. Kept as a wall-time fix; no tok/s claim is made.

@@ -666,13 +666,16 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
   };
 
   std::vector<int> tokens = prompt_ids;
+  // One tokenizer instance serves both prompt encoding and output detokenizing;
+  // with --tokenizer-cache the second build re-read the whole sidecar for a
+  // vocabulary that was already in memory.
+  std::unique_ptr<tge::models::Tokenizer> shared_tokenizer;
   if (tokens.empty() && !prompt_text.empty()) {
     std::string tokenizer_error;
     const auto tokenizer_start = Clock::now();
-    const std::unique_ptr<tge::models::Tokenizer> tokenizer =
-        build_tokenizer(tokenizer_error);
+    shared_tokenizer = build_tokenizer(tokenizer_error);
     const auto tokenizer_end = Clock::now();
-    if (!tokenizer) {
+    if (!shared_tokenizer) {
       std::fprintf(stderr, "generate: %s\n", tokenizer_error.c_str());
       return 1;
     }
@@ -680,7 +683,7 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
                 std::chrono::duration<double>(tokenizer_end - tokenizer_start)
                         .count() *
                     1e3);
-    tokens = tokenizer->encode(prompt_text);
+    tokens = shared_tokenizer->encode(prompt_text);
     std::printf("prompt   : %zu tokens from text\n", tokens.size());
     if (print_ids) {
       std::printf("promptids:");
@@ -1307,13 +1310,15 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
   }
 
   if (print_text) {
-    std::string tokenizer_error;
-    std::unique_ptr<tge::models::Tokenizer> tokenizer =
-        build_tokenizer(tokenizer_error);
-    if (!tokenizer) {
-      std::fprintf(stderr, "generate: %s\n", tokenizer_error.c_str());
+    if (!shared_tokenizer) {
+      std::string tokenizer_error;
+      shared_tokenizer = build_tokenizer(tokenizer_error);
+    }
+    if (!shared_tokenizer) {
+      std::fprintf(stderr, "generate: text output needs a tokenizer\n");
     } else {
-      std::printf("text     : %s\n", tokenizer->decode(generated).c_str());
+      std::printf("text     : %s\n",
+                  shared_tokenizer->decode(generated).c_str());
     }
   }
   return 0;
