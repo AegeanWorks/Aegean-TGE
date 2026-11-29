@@ -8680,3 +8680,35 @@ sidecar (7,697,647 bytes), SmolLM2-135M Q8_0, 16 generated tokens, 6 threads:
 Raw: `reports/ab-wave44-tokenizer*.txt`. The win scales with sidecar size
 (the log records a 24.6 MB sidecar for Qwen2.5-0.5B). Gate: `scripts/test.cmd`
 passes with 100% tests. Kept as a wall-time fix; no tok/s claim is made.
+
+## 2026-11-29 - Wide-row Q8 tiled batch guard (REJECTED, fully reverted)
+
+Wave 45 targeted the remaining prefill gap vs llama.cpp cd8427d (logged pp32
+224.2 vs 298.76 t/s). A subagent traced the 16384-row tiling guard at
+`src/models/qwen2.cpp:1131` to ADR-014's measured +5.7% regression at
+151936x896 with the PRE-activation-reuse tiled kernel. The later activation-reuse
+commit (+7.6-15.8% on gated shapes) never re-priced wide rows, and the tiled
+kernel has no row-count dependence, so the guard was a plausible stale lever.
+
+The guard was removed and the bit-exact differential
+`q8_batch_tiled_matches_shipped_bitwise` extended from rows {8,33,64} to
+{8,33,64,20480,49152} at cols 896 and tokens 32/64. The strengthened test
+passed and `scripts/test.cmd` stayed at 100%, so the change is bit-correct.
+
+Interleaved same-window A/B against a preserved pre-change binary
+(`reports/baseline-wave45-tiled/tge.exe`), SmolLM2-135M Q8_0, `--threads 6`,
+generated ids identical in every pair:
+
+| shape | batch | median before | median after | paired change | wins |
+|---|---|---|---|---|---|
+| pp32 | first 12 pairs | 350.75 t/s | 363.50 t/s | +3.64% | 6/12 |
+| pp32 | next 16 pairs | 433.15 t/s | 412.85 t/s | -4.69% | 5/16 |
+| pp128 | first 12 pairs | 911.05 t/s | 928.75 t/s | +1.94% | 9/12 |
+| pp128 | next 16 pairs | 942.80 t/s | 948.15 t/s | +0.57% | 10/16 |
+
+The first small positive batch did not survive replication: pp32 reverses
+sign and pp128 stays inside the +-20% box noise. Combined pp32 is 11/28 wins
+and pp128 19/28 (68%), both below the ~78% bar. The original +5.7% wide-row
+regression therefore survives the activation-reuse change and the 16384-row
+guard is validated. Verdict: REJECTED, source and test fully reverted; final
+gate 100% tests. Raw data: `reports/ab-wave45-tiled-*.txt`.
