@@ -8493,3 +8493,32 @@ Recheck on a quieter box, 8 interleaved pairs, same window, SmolLM2-135M Q8_0,
 `reports/ab-wave35-continuous-after-fix.txt`. The earlier 168.98 -> 203.50
 measurement was taken under load; both runs agree on the sign and the fix does
 not disturb the win. ADR-029 carries the correction note.
+
+## 2026-11-29 - Raise --sequences auto cap from 8 to 16 (KEPT, +49-99% aggregate)
+
+Wave 38. The `auto` branch sizes slots from live headroom (`headroom /
+kv_bytes_per_session`) and then clamped the result to 8. On this host it
+computed about 42 slots for SmolLM2-135M Q8_0 (KV/session 180 MiB, headroom
+7.5 GiB), so the clamp, not memory, set the slot count. Wave 35 multi-admission
+removed the one-slot-per-pass ramp that had made high slot counts unattractive,
+and explicit `--sequences` already permits up to 64 within the 64-row prefill
+budget. The auto ceiling is now 16 (2.9 GiB KV at 180 MiB/session, inside the
+7.5 GiB headroom). Lower-memory hosts still get a smaller count from the
+headroom quotient, so the cap only binds where it is affordable.
+
+Interleaved old/new A/B, same window, baseline binary preserved at
+`reports/baseline-wave38-auto/tge.exe`, SmolLM2-135M Q8_0, `--threads 6`:
+
+| config | median before | median after | paired change | wins | transcripts |
+|---|---|---|---|---|---|
+| 16 requests, auto, 32 tok | 204.79 t/s | 332.92 t/s | +62.56% | 8/8 | identical |
+| 32 requests, auto, 32 tok | 228.05 t/s | 453.18 t/s | +98.72% | 8/8 | identical |
+| 32 req, auto, 48-token prompt | 261.15 t/s | 481.93 t/s | +84.54% | 6/6 | identical |
+| 32 req, auto, --kv i8 | 195.34 t/s | 291.88 t/s | +49.42% | 5/6 | identical |
+
+The old binary always selected 8 slots and the new one always 16; all
+`state: independent` and `first:` lines matched in every pair. Gate:
+`scripts/test.cmd` passes with 100% tests. Raw A/B:
+`reports/ab-wave38-auto-*.txt`. Prior art (4->8 MIXED under memory pressure,
+6-slot peak, wide-verify kill) was measured under the old one-admission
+scheduler and does not transfer. Kept.

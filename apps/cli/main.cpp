@@ -1543,8 +1543,11 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
     if (sequences < 1) {
       sequences = 1;
     }
-    if (sequences > 8) {
-      sequences = 8;
+    // Multi-admission (wave 35) removed the one-slot-per-pass ramp, so the
+    // old 8-slot ceiling is no longer needed. Explicit --sequences already
+    // permits up to 64 within the 64-row prefill budget; auto may use 16.
+    if (sequences > 16) {
+      sequences = 16;
     }
     if (sequences < 4) {
       std::fprintf(stderr,

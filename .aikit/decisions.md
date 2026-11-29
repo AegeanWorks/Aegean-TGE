@@ -219,3 +219,10 @@ admission's trailing logits row. Corrected to use `batch_tokens.size()` via
 `tge::cli::admission_last_row`, with a unit test pinning the invariant. The
 performance claim in ADR-029 is unchanged: a quiet-box recheck measured
 414.07 -> 474.36 t/s aggregate, +14.61%, 8/8 pairs, identical transcripts.
+
+### ADR-030: Raise the --sequences auto ceiling to 16
+- **Date**: 2026-11-29
+- **Status**: Accepted
+- **Context**: After Wave 35 admitted all free slots in one pass, the old 8-slot auto ceiling was the only thing preventing extra decode rows per weight-stream pass. On this host auto computed ~42 slots from 7.5 GiB headroom and 180 MiB KV/session.
+- **Decision**: Clamp auto's computed slot count to 16 instead of 8. Explicit --sequences is unchanged up to 64; lower-memory hosts still choose fewer slots from the headroom quotient.
+- **Consequences**: Interleaved A/B with identical transcripts: 16 requests +62.56% (8/8), 32 requests +98.72% (8/8), 48-token prompt +84.54% (6/6), i8 KV +49.42% (5/6) aggregate tok/s. scripts/test.cmd passed. Memory use 2.9 GiB KV at 16 slots, within measured headroom.
