@@ -9185,3 +9185,16 @@ with the earlier logged comparisons (TGE decode at parity-to-ahead of MSVC
 build 11624 and well ahead of GCC cd8427d). Raw:
 reports/ab-wave26-llama-decode.txt. No speed claim for a new change is made;
 this is a read-only competitive measurement.
+
+### Wave 26 addendum - independent replication and spec caveat
+
+A second subagent independently replicated the decode comparison with four
+interleaved pairs and JSON-sampled llama-bench medians: SmolLM2-135M Q8_0
+llama 19.37 -> TGE 192.18 t/s (9.92x) and Qwen2-1.5B Q4_K_M llama 12.10 ->
+TGE 24.91 t/s (2.06x), same direction as the five-pair table above. It also
+checked --speculative on these shape-matched 32-id prompts: ids were
+byte-identical to the greedy baseline in 4/4 pairs for both models, but decode
+was slower (SmolLM2 163.34 vs 197.12 t/s = 0.829x; Qwen 20.18 vs 20.64 =
+0.978x). This is consistent with the recorded rule that prompt-lookup
+speculation pays on repetitive/story prompts and is neutral-to-negative on
+non-repetitive ones; no change is made.
