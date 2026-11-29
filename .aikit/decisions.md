@@ -268,3 +268,10 @@ performance claim in ADR-029 is unchanged: a quiet-box recheck measured
 - **Context**: Wave 52 redistributed spare verify rows but capped a slot at tokens-n, emitting one token beyond the requested count; wave 51's uniform division also wasted rows declined by ineligible slots.
 - **Decision**: Cap at tokens-n-1 so the bonus token always has a position, and redistribute the remaining 64-row budget to locked slots round-robin. Leave the accept loop unchanged.
 - **Consequences**: Interleaved A/B, identical ids and token counts: 8-slot +15.74% (11/12), auto flat across 28 pairs, short +7.41% (6/8), single-stream text/ids identical. scripts/test.cmd passed.
+
+### ADR-037: In-pass d0 pre-check for continuous speculation
+- **Date**: 2026-11-30
+- **Status**: Accepted (correctness hardening, no speed claim)
+- **Context**: Continuous speculation committed a history-locked token without checking the decode row's argmax, unlike the shipped single-stream path; a spurious lock could emit a non-greedy id.
+- **Decision**: Compute argmax of the slot's decode row once and fall back to plain decode when it differs from the locked token. No extra forward pass or rows.
+- **Consequences**: Byte-identical ids and token counts in every A/B pair; aggregate throughput flat across 28 headline pairs (sign flips between windows). scripts/test.cmd passed. Integer-dot alternatives were all killed by prior art.

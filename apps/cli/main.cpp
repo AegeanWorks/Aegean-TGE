@@ -1797,10 +1797,15 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
       const int slot = batch_sequences[static_cast<std::size_t>(index)];
       Slot& entry = slots[static_cast<std::size_t>(slot)];
       const int rows = spec_rows[static_cast<std::size_t>(index)];
+      // d0 pre-check: row <index> is this slot's decode row and predicts the
+      // next greedy token. Single-stream speculation checks this before
+      // committing a draft; the continuous path must do the same, otherwise a
+      // spurious history lock can emit a token the greedy path never would.
+      const int first = tge::models::Qwen2::argmax(
+          logits + static_cast<std::size_t>(index) * static_cast<std::size_t>(vocab),
+          vocab);
       if (rows <= 1) {
-        const int next = tge::models::Qwen2::argmax(
-            logits + static_cast<std::size_t>(index) * static_cast<std::size_t>(vocab),
-            vocab);
+        const int next = first;
         entry.generated.push_back(next);
         ++entry.position;
         ++decode_tokens;
@@ -1813,6 +1818,18 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
         continue;
       }
       const int token = spec_token[static_cast<std::size_t>(index)];
+      if (first != token) {
+        entry.generated.push_back(first);
+        ++entry.position;
+        ++decode_tokens;
+        if (static_cast<int>(entry.generated.size()) >= tokens ||
+            model->config().is_end_token(first)) {
+          transcripts[static_cast<std::size_t>(finished)] = entry.generated;
+          ++finished;
+          entry.active = false;
+        }
+        continue;
+      }
       const int first_extra = extra_first[static_cast<std::size_t>(index)];
       int accepted = 1;
       while (accepted < rows) {

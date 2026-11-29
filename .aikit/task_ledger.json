@@ -1,54 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795986501.53705,
-    "completed_head": "6c8a4ed63c3c72a08f0f5232939b27da9d2da6fd",
-    "completed_tree": "939f9e38d7c99b63858d91077c06d092e9654efd",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1795993699.61995,
-    "owner": "opencode:ses-redist2-wave53",
-    "started_by": "opencode:ses-redist2-wave53",
-    "status": "completed",
-    "task_id": "TGE-REDIST2",
-    "updated_at": 1795986499.61995
+    "lease_until": 1795995454.44418,
+    "owner": "opencode:ses-d0-wave19",
+    "started_by": "opencode:ses-d0-wave19",
+    "status": "in_progress",
+    "task_id": "TGE-D0CHECK",
+    "updated_at": 1795988254.44418
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-auto16-wave38",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: 32-request auto +98.72% (8/8), 16-request +62.56% (8/8), 48-token +84.54% (6/6), i8 +49.42% (5/6); transcripts identical; 100% tests; ADR-030",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-AUTO-16",
-      "timestamp": 1795975064.27406,
-      "timestamp_str": "2026-11-29 20:57:44"
-    },
-    {
-      "agent": "opencode:ses-auto16-wave38",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports/ is local-only A/B data and binaries; reforge state is foreign",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/",
-          "reports/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-AUTO-16' completed successfully.",
-      "head": "d0aac3f561dcb9b1d2bd2deaea28ce6283b7e89a",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-AUTO-16",
-      "timestamp": 1795975070.08853,
-      "timestamp_str": "2026-11-29 20:57:50"
-    },
     {
       "agent": "opencode:ses-priority-wave43",
       "description": "[1/2] Move the kept caller/process priority ladder into dispatch_main so continuous and sessions decode get the same OS scheduling as generate",
@@ -366,6 +328,36 @@
       "task_id": "TGE-REDIST2",
       "timestamp": 1795986501.53705,
       "timestamp_str": "2026-11-30 00:08:21"
+    },
+    {
+      "agent": "opencode:ses-d0-wave19",
+      "description": "[1/2] Add an in-pass d0 pre-check to continuous multi-slot speculation",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Closes a correctness hole with no extra forward pass",
+        "mitigation": "Require identical ids every pair and flat throughput across two windows",
+        "risks": "contract: ids must remain byte-identical; dependency: none; concurrency: same batch and budget; state: none",
+        "why": "History-only lock eligibility could emit a non-greedy id on a spurious lock; single-stream already checks d0"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "eaee673a3697ba07bdea07c67d1b8682ba0158ff7e3cb2f4897c0dc8891cd4f1",
+      "status": "in_progress",
+      "task_id": "TGE-D0CHECK",
+      "timestamp": 1795988253.85105,
+      "timestamp_str": "2026-11-30 00:37:33"
+    },
+    {
+      "agent": "opencode:ses-d0-wave19",
+      "checklists": "passed",
+      "description": "[2/2] KEPT as hardening: ids identical in all pairs, headline 13/28 wins with sign flips (flat), 100% tests; ADR-037; no speed claim",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-D0CHECK",
+      "timestamp": 1795988254.44418,
+      "timestamp_str": "2026-11-30 00:37:34"
     }
   ],
   "version": 1

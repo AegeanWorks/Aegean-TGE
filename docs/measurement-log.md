@@ -8965,3 +8965,45 @@ The decisive 256 result is 18/24 = 75%, just below the project's ~78% bar, and
 512 does not replicate. Prior art also reverted narrow output pools
 (measurement-log.md:4840-4853, 6144-6148, 6257-6263). Verdict: REJECTED; no
 source change. Raw: reports/prefill_width_*.txt, reports/ab-wave18-*.txt.
+
+## 2026-11-30 - Continuous spec d0 pre-check (KEPT as correctness hardening, no speed claim)
+
+Wave 19 launched two subagents on the reviewer's suggested mechanisms.
+The integer-dot lens found NONE: Q4_K's lossless integer prefill dot is already
+shipped and default (gemv_dequant_batch_kq8_avx2), every lossless micro-variant
+(VNNI, split-sumi, pair-dot, band-1, hoist, scratch, q4k-r2) is measured and
+killed, and the only untried R8/2x2 repack is barred by mmap-first with its
+cheap no-repack form already killed bit-exact. Q8_0's only integer dot is VNNI
+and it is lossy (KL ~1.5e-3); IDEA-1327 exact-int8 GEMV and IDEA-1558 exact
+scatter-int were both killed. IDEDECODE-INT rounds 1-6 are all lossy, with
+round 4 isolating activation quantization as the irreducible error.
+
+The d0 lens found a genuine latent correctness hole in the shipped continuous
+spec path: eligibility is history-only (four equal tokens) and the accept loop
+starts at accepted=1, committing the locked token without checking argmax of
+the slot's decode row. A spurious history lock would emit an id the greedy
+baseline never would; the "bonus correction preserves ids" argument only holds
+when argmax(row0) == locked token. Single-stream speculation has this d0
+pre-check (main.cpp:955-990); the continuous path did not.
+
+Fix: compute argmax of row index once at the top of the active-slot loop (it
+was already computed for non-spec slots), and if it differs from the locked
+token, emit that greedy token through the normal single-token path and skip
+the accept loop. No extra forward pass, no new rows, no budget or state change.
+
+Interleaved A/B against the preserved pre-change binary
+(`reports/baseline-wave19-d0/tge.exe`), SmolLM2-135M Q8_0 --threads 6,
+byte-identical ids and token counts in every pair:
+
+| config | before | after | paired change | wins |
+|---|---|---|---|---|
+| 8 slots, 32 tokens (12 pairs) | 656.51 t/s | 596.94 t/s | -9.07% | 5/12 |
+| same, 16 additional pairs | 660.80 t/s | 697.45 t/s | +5.55% | 8/16 |
+| auto32 | 703.02 t/s | 755.98 t/s | +7.53% | 6/12 |
+| short8 | 332.41 t/s | 343.11 t/s | +3.22% | 6/8 |
+| 48-token prompt | 358.27 t/s | 323.23 t/s | -9.78% | 4/8 |
+
+The headline sign flips across windows (13/28 wins overall), so throughput is
+flat within this box's +-20% noise. No speed improvement is claimed; the change
+is kept because it removes a real correctness hole at no measurable cost.
+`scripts/test.cmd` passes 100% tests. Raw: `reports/ab-wave19-d0-*.txt`.
