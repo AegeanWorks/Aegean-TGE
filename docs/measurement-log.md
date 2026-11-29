@@ -9198,3 +9198,31 @@ was slower (SmolLM2 163.34 vs 197.12 t/s = 0.829x; Qwen 20.18 vs 20.64 =
 0.978x). This is consistent with the recorded rule that prompt-lookup
 speculation pays on repetitive/story prompts and is neutral-to-negative on
 non-repetitive ones; no change is made.
+
+## 2026-11-30 - 24-slot cap re-priced after speculation (REJECTION CONFIRMED)
+
+Wave 27 asked whether the wave-39 cap-24 rejection, measured before continuous
+speculation shipped (commit fd2eda6), transfers to the current speculation-
+shipped tree. Two subagents ran and both measured the same answer: it transfers.
+
+Wave 39 (docs/measurement-log.md:8528-8554) found 24 slots help at 24 requests
+(+25.99%, 7/8) and 48 requests (+27.51%, 5/6) because a whole wave is removed,
+but hurt at 32 requests (-1.98%, 11/16) where the wave count does not change;
+the guard-aware clamp (auto <= 64 - prompt_tokens) was kept. Re-pricing now:
+
+- Re-price lens, 32 requests/32 tokens, 12 interleaved pairs, ids identical:
+  24 slots 4/12 wins, median 576.16 vs auto 576.76 t/s (-0.1%), mean -2.4%.
+  At 24 requests 24 slots won 6/6 (~+25%), so the wave-removal benefit persists
+  but the decisive 32-request config stays failed.
+- Slot lens, two independent 12-pair passes at 32 requests: pass 1 auto 647.27
+  vs 24 slots 637.37 t/s; pass 2 auto 935.76 vs 928.98 (5/12 wins for 24).
+  At 8 requests, 24 slots vs 8 slots gave +2.41%, 8/12 wins - below the ~78%
+  bar. Ids were byte-identical in all 36 pairs.
+
+Neither pass clears >=78% pair wins at the decisive config, so the auto cap
+stays at 16. No other untried mechanism exists: waves 24/25/26 swept all 294
+verdicts, ~213 log sections and ADRs 001-037; the only untried idea (large
+pages) is blocked by the absent SeLockMemoryPrivilege. Verdict: no code change;
+gate remains 100% tests. Raw data: reports/ab-wave39-cap24-*.txt (wave 39),
+reports/ab-wave25-slots20.txt (20-slot probe), and both subagents' read-only
+CLI measurements recorded above.
