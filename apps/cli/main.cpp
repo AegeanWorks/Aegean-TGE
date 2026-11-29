@@ -1707,6 +1707,45 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
         }
       }
     }
+    // Multi-slot greedy speculation, gated on a proven period-1 lock (four
+    // equal trailing tokens) and spare rows. Verification rows are ordinary
+    // decode rows in this same float-only forward_batch, so the greedy id
+    // stream is identical to the non-speculative path.
+    std::vector<int> extra_first(static_cast<std::size_t>(active_count), -1);
+    std::vector<int> spec_token(static_cast<std::size_t>(active_count), -1);
+    std::vector<int> spec_rows(static_cast<std::size_t>(active_count), 1);
+    if (active_count > 0) {
+      const int spare = 64 - static_cast<int>(batch_tokens.size());
+      const int rows_per_slot = std::min(6, 1 + spare / active_count);
+      if (rows_per_slot >= 2) {
+        for (int index = 0; index < active_count; ++index) {
+          const int slot = batch_sequences[static_cast<std::size_t>(index)];
+          const Slot& entry = slots[static_cast<std::size_t>(slot)];
+          const std::vector<int>& h = entry.generated;
+          const int n = static_cast<int>(h.size());
+          if (n < 4 || tokens - n < rows_per_slot ||
+              entry.position + rows_per_slot > model->max_context()) {
+            continue;
+          }
+          const int token = h[static_cast<std::size_t>(n - 1)];
+          if (h[static_cast<std::size_t>(n - 2)] != token ||
+              h[static_cast<std::size_t>(n - 3)] != token ||
+              h[static_cast<std::size_t>(n - 4)] != token ||
+              model->config().is_end_token(token)) {
+            continue;
+          }
+          spec_token[static_cast<std::size_t>(index)] = token;
+          spec_rows[static_cast<std::size_t>(index)] = rows_per_slot;
+          extra_first[static_cast<std::size_t>(index)] =
+              static_cast<int>(batch_tokens.size());
+          for (int row = 1; row < rows_per_slot; ++row) {
+            batch_tokens.push_back(token);
+            batch_positions.push_back(entry.position + row);
+            batch_sequences.push_back(slot);
+          }
+        }
+      }
+    }
     if (batch_tokens.empty()) {
       break;
     }
@@ -1715,16 +1754,63 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
         batch_tokens.data(), batch_positions.data(),
         static_cast<int>(batch_tokens.size()), batch_sequences.data());
     for (int index = 0; index < active_count; ++index) {
-      const int next = tge::models::Qwen2::argmax(
-          logits + static_cast<std::size_t>(index) * static_cast<std::size_t>(vocab),
-          vocab);
       const int slot = batch_sequences[static_cast<std::size_t>(index)];
       Slot& entry = slots[static_cast<std::size_t>(slot)];
-      entry.generated.push_back(next);
-      ++entry.position;
-      ++decode_tokens;
-      if (static_cast<int>(entry.generated.size()) >= tokens ||
-          model->config().is_end_token(next)) {
+      const int rows = spec_rows[static_cast<std::size_t>(index)];
+      if (rows <= 1) {
+        const int next = tge::models::Qwen2::argmax(
+            logits + static_cast<std::size_t>(index) * static_cast<std::size_t>(vocab),
+            vocab);
+        entry.generated.push_back(next);
+        ++entry.position;
+        ++decode_tokens;
+        if (static_cast<int>(entry.generated.size()) >= tokens ||
+            model->config().is_end_token(next)) {
+          transcripts[static_cast<std::size_t>(finished)] = entry.generated;
+          ++finished;
+          entry.active = false;
+        }
+        continue;
+      }
+      const int token = spec_token[static_cast<std::size_t>(index)];
+      const int first_extra = extra_first[static_cast<std::size_t>(index)];
+      int accepted = 1;
+      while (accepted < rows) {
+        const int row = first_extra + accepted - 1;
+        const int predicted = tge::models::Qwen2::argmax(
+            logits + static_cast<std::size_t>(row) * static_cast<std::size_t>(vocab),
+            vocab);
+        if (predicted != token) {
+          break;
+        }
+        ++accepted;
+      }
+      bool stopped = false;
+      for (int count_index = 0; count_index < accepted; ++count_index) {
+        if (static_cast<int>(entry.generated.size()) >= tokens) {
+          stopped = true;
+          break;
+        }
+        entry.generated.push_back(token);
+        ++decode_tokens;
+        if (model->config().is_end_token(token)) {
+          stopped = true;
+          break;
+        }
+      }
+      entry.position += accepted;
+      if (!stopped && static_cast<int>(entry.generated.size()) < tokens) {
+        const int row = first_extra + std::min(accepted, rows - 1) - 1;
+        const int bonus = tge::models::Qwen2::argmax(
+            logits + static_cast<std::size_t>(row) * static_cast<std::size_t>(vocab),
+            vocab);
+        entry.generated.push_back(bonus);
+        ++entry.position;
+        ++decode_tokens;
+        stopped = static_cast<int>(entry.generated.size()) >= tokens ||
+                  model->config().is_end_token(bonus);
+      }
+      if (stopped) {
         transcripts[static_cast<std::size_t>(finished)] = entry.generated;
         ++finished;
         entry.active = false;

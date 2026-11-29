@@ -254,3 +254,10 @@ performance claim in ADR-029 is unchanged: a quiet-box recheck measured
 - **Context**: After the 10-worker pool was limited to <=64 tokens, a reviewer-requested sweep showed 12 workers (not 8 or 10) win for 65-128-token chunks on 576-dim models with identical ids.
 - **Decision**: Add a lazily created 12-worker mid_prefill_pool_ selected only for prefill_run calls with 65<=tokens<=128, embedding_length<=768, explicit --threads and no --prefill-threads override. Keep the existing 10-worker pool for <=64 and the wide pool elsewhere.
 - **Consequences**: Interleaved A/B, identical ids: pp80 +13.42% (11/12), pp96 +13.34% (12/12), pp112 +12.11% (12/12), pp128 +8.43% (12/12). Continuous control flat across 44 pairs; scripts/test.cmd passed.
+
+### ADR-035: Multi-slot greedy speculation in continuous batching
+- **Date**: 2026-11-29
+- **Status**: Accepted
+- **Context**: forward_batch is already a per-sequence, per-position, float_only batched verifier; continuous batching never used it for speculation, and the single-sequence verify_draft path is incompatible with occupancy invariance.
+- **Decision**: For active slots with a proven period-1 lock and enough remaining tokens, append draft rows to the same forward_batch within the 64-row budget and accept with the greedy argmax rule; count emitted ids normally.
+- **Consequences**: Interleaved A/B, byte-identical ids and token counts: 8-slot/32-token +46.02% (12/12), auto/32-request +46.40% (12/12), 8-token +7.33% (7/8), 48-token prompt +1.91% (5/8). scripts/test.cmd passed. A remaining-token gate was added after the first version regressed short runs.

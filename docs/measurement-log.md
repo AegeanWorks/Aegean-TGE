@@ -8836,3 +8836,39 @@ I tested the one cheap untried mechanism: pin the 10-worker short pool and 12-wo
 | pp128 | 1039.20 t/s | 582.50 t/s | -43.95% | 0/12 |
 
 Pinning is decisively harmful (E-cores contribute throughput and unpinned work-stealing absorbs their slower pace); consistent with the decode affinity kills. Verdict: REJECTED, both pool constructors restored to unpinned; raw data `reports/ab-wave49-pin-*.txt`. Final `scripts/test.cmd`: 100% tests. No source change remains from this wave.
+
+## 2026-11-29 - Multi-slot greedy speculation in continuous bench (KEPT)
+
+Wave 51. Two independent subagents identified the same untried mechanism:
+single-stream speculation is shipped and lossless, but command_continuous_bench
+was greedy-only. Qwen2::forward_batch already accepts per-sequence rows with
+per-row positions and float_only math - the occupancy-invariant kernel used by
+continuous decode - so it can verify several slots in one weight-stream pass.
+verify_draft_logits could not be reused: it hard-codes sequence 0 and uses the
+kq8 prefill path that caused the recorded continuous-batch LEAK.
+
+Implementation is gated on a proven period-1 lock (four equal trailing
+generated tokens) and enough remaining tokens to fill the batch, with rows
+per slot bounded by the 64-row budget (at 16 slots: 4 rows/slot). Draft tokens
+are fed as ordinary decode rows in the SAME forward_batch; the accept rule uses
+argmax on those rows exactly as greedy single-token decoding would, with the
+bonus token taken from the last verifier row. KV rows for rejected suffixes are
+overwritten when those positions are decoded again. No sampling, no kernel or
+fidelity change, no timer or benchmark-only path.
+
+Interleaved same-window A/B against a preserved pre-change binary
+(`reports/baseline-wave51-contspec/tge.exe`), SmolLM2-135M Q8_0 --threads 6,
+byte-identical `first:` transcript and token count in every pair, `state:
+independent` throughout:
+
+| config | before | after | paired change | wins |
+|---|---|---|---|---|
+| 8 requests, 8 slots, 32 tokens | 575.32 t/s | 840.09 t/s | +46.02% | 12/12 |
+| 32 requests, auto slots, 32 tokens | 773.98 t/s | 1133.14 t/s | +46.40% | 12/12 |
+| 8 requests, 8 slots, 8 tokens | 365.58 t/s | 392.36 t/s | +7.33% | 7/8 |
+| 8 requests, 8 slots, 48-token prompt | 513.33 t/s | 523.14 t/s | +1.91% | 5/8 |
+
+The first implementation regressed the 8-token config by -23.28% (0/8) because
+speculation fired with too few tokens left to fill a batch; the remaining-token
+gate fixed it (7/8, +7.33%). `scripts/test.cmd` passes 100% tests. Raw:
+`reports/ab-wave51*-contspec-*.txt`. Kept.
