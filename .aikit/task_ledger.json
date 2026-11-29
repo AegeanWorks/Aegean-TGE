@@ -1,60 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795975070.08853,
-    "completed_head": "d0aac3f561dcb9b1d2bd2deaea28ce6283b7e89a",
-    "completed_tree": "f8004608d40954ef6d74ffc4f46f8ec1bc700c99",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1795982264.27406,
-    "owner": "opencode:ses-auto16-wave38",
-    "started_by": "opencode:ses-auto16-wave38",
-    "status": "completed",
-    "task_id": "TGE-AUTO-16",
-    "updated_at": 1795975064.27406
+    "lease_until": 1795985769.92247,
+    "owner": "opencode:ses-priority-wave43",
+    "started_by": "opencode:ses-priority-wave43",
+    "status": "in_progress",
+    "task_id": "TGE-PRIORITY-ALL",
+    "updated_at": 1795978569.92247
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/3] Baseline and accumulator-count sweep (4 -> 2 / 8) in dot_q4k_row_avx2, the dominant decode matvec; [2/3] exact 198/198 and interleaved direct fused-row A/B; [3/3] two-model decode A/B with identical ids, docs/gates/commit",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Possible lossless decode gain from better ILP or lower register pressure in the hot matvec",
-        "mitigation": "Exact 198/198 and bitwise fused-vs-stored check; direct fused-row A/B with frame/spill inspection; two-model decode A/B with identical ids and controls; revert on mismatch or no gain",
-        "risks": "contract: internal dot kernel only, output must stay bit-identical; dependency: none; concurrency: per-row state unchanged; state: none",
-        "why": "Wave 27 identified fused weight matvec as the dominant decode cost; the Q4_K fused dot uses four YMM accumulators and other counts are untried"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "ae52f5d7caad2244cc4e760b7c7c48618db0824ccba840c95ae9fad2ee4e8240",
-      "status": "in_progress",
-      "task_id": "TGE-Q4K-ACC",
-      "timestamp": 1795877962.74176,
-      "timestamp_str": "2026-11-28 17:59:22",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode",
-      "delivery": {
-        "forced": true,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-Q4K-ACC' completed successfully.",
-      "head": "145feebf11ccae37a545941dda37dc8b621cf8f5",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-Q4K-ACC",
-      "timestamp": 1795878171.83312,
-      "timestamp_str": "2026-11-28 18:02:51"
-    },
     {
       "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
       "description": "[1/3] Baseline and five-token speculative verification batch against shipped six; [2/3] exact 198/198 and byte-identical speculative ids on story/repetitive prompts; [3/3] interleaved speculative decode A/B on Qwen and Coder with identical ids, docs/gates/commit",
@@ -405,6 +361,36 @@
       "task_id": "TGE-AUTO-16",
       "timestamp": 1795975070.08853,
       "timestamp_str": "2026-11-29 20:57:50"
+    },
+    {
+      "agent": "opencode:ses-priority-wave43",
+      "description": "[1/2] Move the kept caller/process priority ladder into dispatch_main so continuous and sessions decode get the same OS scheduling as generate",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Higher aggregate tok/s on the batched decode path with identical tokens",
+        "mitigation": "Keep the already-bracketed one-notch values; require identical transcripts, >=78% pair wins across both run orders, and 100% tests",
+        "risks": "contract: no token/API change; dependency: Win32 calls already used; concurrency: process-wide priority already accepted for generate; state: OS attributes reset on exit",
+        "why": "generate kept +3-10% from this ladder but continuous/sessions had only elevated workers and a normal caller/process"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "61e042bfaf8d35e1c7c9bc2b5ac983eea3e4b5be76a5dc70653bd79a7d007236",
+      "status": "in_progress",
+      "task_id": "TGE-PRIORITY-ALL",
+      "timestamp": 1795978558.37355,
+      "timestamp_str": "2026-11-29 21:55:58"
+    },
+    {
+      "agent": "opencode:ses-priority-wave43",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: SmolLM2 Q8_0 +45.16% (9/12) and +51.23% (11/12 reversed) = 20/24 wins; Qwen2-1.5B +3.00% (7/8); transcripts identical; generate text identical; 100% tests; ADR-031",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-PRIORITY-ALL",
+      "timestamp": 1795978569.92247,
+      "timestamp_str": "2026-11-29 21:56:09"
     }
   ],
   "version": 1

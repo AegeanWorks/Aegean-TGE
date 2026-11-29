@@ -8613,3 +8613,34 @@ transcripts (`reports/ab-wave42-threads.txt`). The apparent gain was box
 variance, so no default is changed.
 
 No source change in this wave; the shipped cumulative gains stand.
+
+## 2026-11-29 - Extend the kept priority ladder to all decode commands (KEPT)
+
+Wave 43. The 2026-11-21 log kept three OS priority steps for single-stream
+`generate`: worker +1 (already unconditional in `thread_pool.cpp`), caller
+thread +1, and process class +1. The latter two were applied only inside
+`command_generate`, so `bench continuous` and `bench sessions` ran with a
+normal caller and NORMAL_PRIORITY_CLASS while their workers were ABOVE_NORMAL.
+The two calls are now in `apply_decode_priority()`, invoked once from
+`dispatch_main` so every command receives the same ladder; `generate` calls
+were removed from its local path (same values, no behavior change there).
+This is real OS scheduling of the inference work, not a timer-boundary change.
+
+Interleaved same-window A/B, preserved pre-change binary at
+`reports/baseline-wave43-priority/tge.exe`, 32 requests / 32 tokens /
+`--sequences auto` / `--threads 6`:
+
+| model | order | median before | median after | paired change | wins |
+|---|---|---|---|---|---|
+| SmolLM2-135M Q8_0 | old first, 12 pairs | 448.29 t/s | 650.76 t/s | +45.16% | 9/12 |
+| SmolLM2-135M Q8_0 | new first, 12 pairs | 442.37 t/s | 669.01 t/s | +51.23% | 11/12 |
+| Qwen2-1.5B Q4_K_M | alternating, 8 pairs | 33.01 t/s | 33.99 t/s | +3.00% | 7/8 |
+
+Combined small-model result: 20/24 pairs (83%), above the ~78% bar, and the
+sign holds when run order is reversed, so it is not order drift. All
+`state: independent` and `first:` strings matched. `generate` on the same
+model produced byte-identical text before and after (the ladder was already
+active there). Higher rungs remain killed (HIGH_PRIORITY_CLASS, HIGHEST thread,
+priority boost all reverted in 2026-11-21), so no further rung was tried.
+Gate: `scripts/test.cmd` passes with 100% tests. Raw:
+`reports/ab-wave43-priority*.txt`. Kept.

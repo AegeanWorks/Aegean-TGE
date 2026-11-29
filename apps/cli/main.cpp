@@ -521,15 +521,8 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
     std::fprintf(stderr, "generate: token count must be positive\n");
     return 2;
   }
-#if defined(_WIN32)
-  // The caller is itself a parallel_for participant and runs the sampler;
-  // match the one-notch worker priority so it is not preempted mid-step.
-  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
-  // Lift the whole process one priority class as well, so the decode threads'
-  // ABOVE_NORMAL relative priority is not cancelled by a busy peer process.
-  // Measured in the 2026-11-21 entry of measurement-log.md.
-  SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
-#endif
+  // The one-notch caller/process priority ladder is applied once in main() so
+  // every decode command receives it, not just this one.
   const tge::cpu::CpuInfo cpu = tge::cpu::detect();
   const tge::cli::Preflight preflight{
       sparse.enabled, sparse.window, sparse.stride, kv_half, kv_q8, vnni,
@@ -2728,6 +2721,16 @@ int run_fidelity(int argc, char** argv) {
 
 }  // namespace
 
+// One-notch priority ladder, kept in the 2026-11-21 measurement log for the
+// single-stream decode path. Apply it once at dispatch so every decode command
+// (generate, continuous, sessions) gets the same OS scheduling treatment.
+static void apply_decode_priority() {
+#if defined(_WIN32)
+  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+  SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
+#endif
+}
+
 int dispatch_main(int argc, char** argv) {
 #if defined(_WIN32)
   // The CRT builds narrow argv from the ANSI code page, which mangles any
@@ -2769,6 +2772,7 @@ int dispatch_main(int argc, char** argv) {
     }
   }
 #endif
+  apply_decode_priority();
   if (argc < 2) {
     print_usage(stderr);
     return 2;

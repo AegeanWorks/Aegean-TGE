@@ -226,3 +226,10 @@ performance claim in ADR-029 is unchanged: a quiet-box recheck measured
 - **Context**: After Wave 35 admitted all free slots in one pass, the old 8-slot auto ceiling was the only thing preventing extra decode rows per weight-stream pass. On this host auto computed ~42 slots from 7.5 GiB headroom and 180 MiB KV/session.
 - **Decision**: Clamp auto's computed slot count to 16 instead of 8. Explicit --sequences is unchanged up to 64; lower-memory hosts still choose fewer slots from the headroom quotient.
 - **Consequences**: Interleaved A/B with identical transcripts: 16 requests +62.56% (8/8), 32 requests +98.72% (8/8), 48-token prompt +84.54% (6/6), i8 KV +49.42% (5/6) aggregate tok/s. scripts/test.cmd passed. Memory use 2.9 GiB KV at 16 slots, within measured headroom.
+
+### ADR-031: Apply the kept priority ladder to every decode command
+- **Date**: 2026-11-29
+- **Status**: Accepted
+- **Context**: The caller-thread and process-class priority steps were kept for single-stream generate but missing from continuous and sessions decode, whose workers were already ABOVE_NORMAL.
+- **Decision**: Move both calls into apply_decode_priority() invoked once from dispatch_main, covering all commands; remove the duplicate from command_generate. No higher priority rung is introduced.
+- **Consequences**: Interleaved A/B, identical transcripts: SmolLM2-135M Q8_0 +45.16% (9/12) and +51.23% (11/12 with reversed order), combined 20/24 wins; Qwen2-1.5B Q4_K_M +3.00% (7/8). generate text byte-identical. scripts/test.cmd passed.
