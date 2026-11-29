@@ -1679,14 +1679,16 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
         if (rows > row_budget) {
           break;
         }
-        const int first_row =
-            active_count + static_cast<int>(batch_tokens.size());
+        // batch_tokens already holds the active decode rows, so its size
+        // is the index of the first row this admission will append.
+        const int first_row = static_cast<int>(batch_tokens.size());
         for (int index = prompt_skip; index < prompt_tokens; ++index) {
           batch_tokens.push_back(prompt[static_cast<std::size_t>(index)]);
           batch_positions.push_back(index);
           batch_sequences.push_back(slot);
         }
-        admissions.push_back({slot, first_row + rows - 1});
+        admissions.push_back(
+            {slot, tge::cli::admission_last_row(first_row, rows)});
         row_budget -= rows;
         if (admitted + static_cast<int>(admissions.size()) >= requests) {
           break;

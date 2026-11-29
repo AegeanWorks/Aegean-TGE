@@ -11,6 +11,13 @@
 
 namespace tge::cli {
 
+/// Index of the last batch row written by an admission that appends `rows`
+/// rows after `existing` rows are already in the batch. The existing rows
+/// are counted exactly once; the admission rows start at `existing`.
+inline int admission_last_row(int existing_rows, int rows) {
+  return existing_rows + rows - 1;
+}
+
 /// One `--kv` decision. Every valid value fully determines the triple, so the
 /// last flag on the command line wins. The old parsers only cleared `auto_`
 /// on `f32` in `generate`, which let an earlier `--kv auto` override a later

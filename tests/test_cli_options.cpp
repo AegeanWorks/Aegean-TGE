@@ -8,12 +8,24 @@
 #include "harness.hpp"
 #include "info_json.hpp"
 
+using tge::cli::admission_last_row;
 using tge::cli::apply_kv;
 using tge::cli::command_usage;
 using tge::cli::format_resolved;
 using tge::cli::KvSelection;
 using tge::cli::Preflight;
 using tge::cli::validate_preflight;
+
+TGE_TEST(cli_admission_row_counts_existing_once) {
+  // Regression (wave 35 review): the first multi-admission patch added
+  // active_count to batch_tokens.size(), which already includes those rows.
+  // Any admission after the first pass then read a wrong (often out of range)
+  // logits row. The row index must include the existing rows exactly once.
+  TGE_CHECK(admission_last_row(0, 8) == 7);
+  TGE_CHECK(admission_last_row(3, 8) == 10);
+  TGE_CHECK(admission_last_row(5, 1) == 5);
+  TGE_CHECK(admission_last_row(4, 16) == 19);
+}
 
 TGE_TEST(cli_kv_last_flag_wins) {
   KvSelection selection;

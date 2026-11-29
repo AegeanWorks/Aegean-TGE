@@ -8467,3 +8467,29 @@ first shape back to noise, which is exactly the run-to-run variance the log
 warns about. No spill signal was inspected in the binary, but the measured
 gain does not justify keeping the extra 200-line kernel. Verdict: REJECTED,
 source fully reverted; raw data in `reports/ab-wave36-q6kx4-*.txt`.
+
+## 2026-11-29 - Wave 35 admission row-index correction (KEPT, +14.6% recheck)
+
+An adversarial review of the just-landed multi-admission change found a latent
+correctness defect: `first_row` was computed as
+`active_count + batch_tokens.size()`, but `batch_tokens` already contained
+the `active_count` decode rows, so any admission made in a pass with active
+decodes read the wrong (often out-of-range) logits row. The original A/B could
+not expose it: every request uses the same seed prompt, greedy slots finish in
+lockstep, and admissions only ever happened with `active_count == 0`.
+
+Fix: the row index is now `batch_tokens.size()`, routed through a new
+`tge::cli::admission_last_row(existing, rows)` helper in `cli_options.hpp`,
+with a failing-first unit test `cli_admission_row_counts_existing_once` for
+existing-row counts 0/3/5/4 (the old expression fails the 3/5/4 cases).
+The other edge cases from the review (prompt-tokens 0, tokens 1, requests less
+than slots, sequences 64, exact 64-row budget, same-pass finishes, multi-slot
+prime, transcript ordering, decode_tokens accounting) were checked and are
+correct. `scripts/test.cmd` passes with 100% tests.
+
+Recheck on a quieter box, 8 interleaved pairs, same window, SmolLM2-135M Q8_0,
+8 slots / 8 requests / 32 tokens / 6 threads: **414.07 -> 474.36 t/s,
++14.61%, 8/8 wins**, transcripts and first ids identical in every pair. Raw:
+`reports/ab-wave35-continuous-after-fix.txt`. The earlier 168.98 -> 203.50
+measurement was taken under load; both runs agree on the sign and the fix does
+not disturb the win. ADR-029 carries the correction note.

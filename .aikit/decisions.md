@@ -212,3 +212,10 @@ contract, a dependency, a data format or the architecture; IDs are consecutive a
 - **Context**: The continuous bench admitted one request per step, so an 8-slot run spent seven weight-stream passes carrying only 1..7 rows before steady state. forward_batch is float-only and row-independent, with an exact memcmp differential pinning partial-token groups, so the ramp passes are avoidable work rather than a correctness constraint.
 - **Decision**: Collect every free slot that fits the 64-row prefill budget, apply the existing shared-prefix prime per slot, append all admission rows to one batch, take one argmax per row, and finish each slot independently. Long prompts keep a two-phase ramp when a full prompt would exceed the row budget.
 - **Consequences**: Interleaved same-window A/B on SmolLM2-135M Q8_0 with identical transcripts and first ids: 8 slots 168.98 -> 203.50 t/s aggregate (+20.43%, 7/8 wins); 4 slots 121.09 -> 141.51 (+16.86%, 6/6); 48-token i8 prefix 178.80 -> 206.56 (+15.53%, 3/6, recorded as noisy). scripts/test.cmd passed with 100% tests. Raw data and baseline binary are in reports/ (local-only).
+
+#### ADR-029 addendum (2026-11-29): admission row index
+The first implementation double-counted `active_count` when locating an
+admission's trailing logits row. Corrected to use `batch_tokens.size()` via
+`tge::cli::admission_last_row`, with a unit test pinning the invariant. The
+performance claim in ADR-029 is unchanged: a quiet-box recheck measured
+414.07 -> 474.36 t/s aggregate, +14.61%, 8/8 pairs, identical transcripts.
