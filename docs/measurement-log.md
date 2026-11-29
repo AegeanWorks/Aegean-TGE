@@ -8933,3 +8933,35 @@ non-regressing control; the 8-slot gain clears the ~78% bar and the short run
 stays positive. A single-stream `generate` check produced byte-identical ids
 and text. `scripts/test.cmd` passes 100% tests. Raw:
 `reports/ab-wave53-redist2-*.txt`. Kept.
+
+## 2026-11-30 - Prefill pool width at 256/512 tokens (REJECTED, no code change)
+
+Wave 18 tested an unmeasured region: prefill worker counts for prompts longer
+than the 128-token mid-pool ceiling. Two subagents ran; one swept K in
+{8,10,12,14,16} at n=256/512 with --threads 6 on SmolLM2-135M Q8_0, the other
+swept the whole tree for any other untried mechanism and found none (294
+triaged verdicts and ~213 log sections cover every remaining lever).
+
+Key structural finding: a 256/512-token prompt is split into 128-token chunks
+(qwen2.cpp:2555, kPrefillChunk=128), and the shipped 12-worker mid pool already
+handles matvec for every such chunk (qwen2.cpp:1117-1127). The only width still
+at 16 is attention_batch (qwen2.cpp:1652,1826), so an explicit --prefill-threads
+12 is a faithful proxy for the sole surviving lever: narrowing prefill
+attention to 12. Generated ids were byte-identical for every K.
+
+Interleaved evidence (all from the subagent's raw files under reports/):
+
+| test | result |
+|---|---|
+| initial 5-rep matrix, n256 | default 888.2, K12 1037.2, K14 1066.7 t/s |
+| 12-pair A/B, n256 | K12 10/12, K14 10/12 |
+| rotation, n256/n512 | K12 1033/923 vs default 989/850 |
+| decisive 24-pair, n256 | K12 18/24 wins, +86 t/s median (default 782.6 -> 975.2) |
+| decisive 24-pair, n512 | K12 13/24 wins, +18.9 t/s median (coin flip) |
+
+An independent 12-pair check here gave n256 K10 3/12 (-6.57%) and n512 K14
+9/12 (+6.99%), confirming the sign is unstable across windows and K choices.
+The decisive 256 result is 18/24 = 75%, just below the project's ~78% bar, and
+512 does not replicate. Prior art also reverted narrow output pools
+(measurement-log.md:4840-4853, 6144-6148, 6257-6263). Verdict: REJECTED; no
+source change. Raw: reports/prefill_width_*.txt, reports/ab-wave18-*.txt.
