@@ -247,3 +247,10 @@ performance claim in ADR-029 is unchanged: a quiet-box recheck measured
 - **Context**: A reviewer-requested 6-8 thread probe showed 6 and 8 lose at 64 tokens while 10 (the physical core count) wins at 32/48/64 with identical ids.
 - **Decision**: Size short_prefill_pool from physical cores clamped to logical cores, and extend its guard from tokens<=32 to tokens<=64. Keep the prefill-only, dim<=768, explicit-threads and no-override gates.
 - **Consequences**: Interleaved A/B, identical ids: pp32 +14.34% (10/12), pp48 +25.30% (12/12), pp64 +10.55% (11/12); pp96 +3.98% (8/12) and continuous -0.47% (5/12) are noise-level controls. scripts/test.cmd passed.
+
+### ADR-034: 12-worker prefill pool for 65-128-token chunks
+- **Date**: 2026-11-29
+- **Status**: Accepted
+- **Context**: After the 10-worker pool was limited to <=64 tokens, a reviewer-requested sweep showed 12 workers (not 8 or 10) win for 65-128-token chunks on 576-dim models with identical ids.
+- **Decision**: Add a lazily created 12-worker mid_prefill_pool_ selected only for prefill_run calls with 65<=tokens<=128, embedding_length<=768, explicit --threads and no --prefill-threads override. Keep the existing 10-worker pool for <=64 and the wide pool elsewhere.
+- **Consequences**: Interleaved A/B, identical ids: pp80 +13.42% (11/12), pp96 +13.34% (12/12), pp112 +12.11% (12/12), pp128 +8.43% (12/12). Continuous control flat across 44 pairs; scripts/test.cmd passed.

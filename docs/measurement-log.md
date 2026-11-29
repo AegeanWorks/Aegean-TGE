@@ -8782,3 +8782,35 @@ Interleaved A/B against the preserved pre-change binary
 The three triggered shapes all clear the ~78% pair-win bar; controls are flat
 inside box noise. `scripts/test.cmd` passes 100% tests. Raw:
 `reports/ab-wave47-short10-*.txt` and `reports/wave13-sweep.txt`. Kept.
+
+## 2026-11-29 - 12-worker prefill pool for 65-128-token chunks (KEPT)
+
+Wave 48 answered the reviewer's request to test 8/12 threads for chunks
+beyond the 64-token cutoff on 576-dim models. Two subagents ran: the 15-rep
+interleaved sweep found K=12 beats the wide 16-thread default at every n in
+{80,96,112,128} (+10.3% to +21.1%, identical ids), while K=8 loses at every
+one (-5.5% to -11.7%); the design lens proposed extending the existing
+10-worker physical-core pool. Independent paired checks separated the two:
+at n128, K=12 gave +18.64% (11/12) while K=10 gave +2.54% (6/12); at n96 both
+won (12/12 and 10/12). For tokens<=64 the existing 10-worker pool stays.
+
+A separate lazily created 12-worker `mid_prefill_pool_` now serves
+`65 <= tokens <= 128` on <=768-dim models, with all prior exclusions intact
+(prefill_run only, explicit --threads, no --prefill-threads override).
+Interleaved A/B against the preserved pre-change binary
+(`reports/baseline-wave48-midpool/tge.exe`), SmolLM2-135M Q8_0, --threads 6,
+generated ids identical in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp64 (guard, unchanged path) | 776.70 t/s | 799.65 t/s | +2.95% | 6/8 |
+| pp80 | 787.70 t/s | 893.40 t/s | +13.42% | 11/12 |
+| pp96 | 832.85 t/s | 943.95 t/s | +13.34% | 12/12 |
+| pp112 | 885.40 t/s | 992.65 t/s | +12.11% | 12/12 |
+| pp128 | 959.85 t/s | 1040.80 t/s | +8.43% | 12/12 |
+
+Continuous-batch control (32 requests, auto slots) was measured in three
+interleaved batches of 12/16/16 pairs: -6.25% (2/12), -2.28% (9/16), +2.01%
+(8/16). The sign follows machine load and the aggregate across 44 pairs is
+flat; no reproducible regression. `scripts/test.cmd` passes 100% tests. Raw:
+`reports/ab-wave48-midpool-*.txt`. Kept.

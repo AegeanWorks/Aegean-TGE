@@ -449,6 +449,8 @@ class Qwen2 {
   core::ThreadPool& prefill_pool() const;
   /// Narrow pool for short chunks on small models; see batch_matvec.
   core::ThreadPool& short_prefill_pool() const;
+  /// 12-worker pool for 65-128-token chunks on small-width models.
+  core::ThreadPool& mid_prefill_pool() const;
   /// Worker count for prefill work (batch GEMM, chunk attention).
   int prefill_threads() const;
   /// All query heads for one decode token, spread over the pool.
@@ -502,6 +504,7 @@ class Qwen2 {
   mutable std::unique_ptr<core::ThreadPool> decode_pool_;
   mutable std::unique_ptr<core::ThreadPool> prefill_pool_;
   mutable std::unique_ptr<core::ThreadPool> short_prefill_pool_;
+  mutable std::unique_ptr<core::ThreadPool> mid_prefill_pool_;
   mutable std::uint64_t phase_matvec_ns_ = 0;
   mutable std::uint64_t phase_attn_ns_ = 0;
   mutable std::uint64_t phase_norm_ns_ = 0;

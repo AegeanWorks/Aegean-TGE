@@ -1,61 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795982777.94687,
-    "completed_head": "244665c57d00a64535be720da72d6abe01aa20fc",
-    "completed_tree": "ced72af39be6ba01ba770c817f7b4857579b6917",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1795989941.87358,
-    "owner": "opencode:ses-short10-wave47",
-    "started_by": "opencode:ses-short10-wave47",
-    "status": "completed",
-    "task_id": "TGE-SHORT10",
-    "updated_at": 1795982741.87358
+    "lease_until": 1795991228.89849,
+    "owner": "opencode:ses-midpool-wave48",
+    "started_by": "opencode:ses-midpool-wave48",
+    "status": "in_progress",
+    "task_id": "TGE-MIDPREFILL",
+    "updated_at": 1795984028.89849
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "description": "[1/2] Sixteen-pair interleaved Q8_0 decode A/B of current HEAD vs pre-Wave-15 baseline with identical ids; [2/2] determine whether the cumulative -3.01% control is noise or a real regression, and if real bisect the shipped changes; docs/ledger commit",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Resolves the only unresolved signal in the cumulative verification and protects against a hidden regression",
-        "mitigation": "Use the CPU-delta gate; require identical ids and 16 pairs; only open a fix wave if the regression is reproducible",
-        "risks": "contract: read-only measurement, no source change unless a regression is confirmed; dependency: baseline binary; concurrency: none; state: none",
-        "why": "Wave 32's Q8_0 decode control read -3.01% on only 2/6 pairs; a higher-pair confirmation is needed before treating it as noise or a shipped regression"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "c10e645786d6c05880269c298daf840f951f9e37fdc0a87c8e9b87e2353b7230",
-      "status": "in_progress",
-      "task_id": "TGE-Q8-REGRESSION-CHECK",
-      "timestamp": 1795879516.31955,
-      "timestamp_str": "2026-11-28 18:25:16",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "opencode:ses_df107ab86ffes34EBVrRgCNvuV",
-      "checklists": "passed",
-      "description": "[2/2] Q8_0 decode re-measured over 16 pairs: +0.06% paired (8/16), confirming the earlier -3.01% was noise; no regression, no fix wave; temp disk full during first gate, obsolete disasm artifacts removed and gates re-run 4/4; checklists: passed",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-Q8-REGRESSION-CHECK",
-      "timestamp": 1795879784.77321,
-      "timestamp_str": "2026-11-28 18:29:44",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "opencode",
       "delivery": {
@@ -377,6 +332,36 @@
       "task_id": "TGE-SHORT10",
       "timestamp": 1795982777.94687,
       "timestamp_str": "2026-11-29 23:06:17"
+    },
+    {
+      "agent": "opencode:ses-midpool-wave48",
+      "description": "[1/2] Add a 12-worker pool for 65-128-token prefill chunks on <=768-dim models",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Higher prompt tok/s at medium chunk lengths without touching <=64 chunks or continuous batching",
+        "mitigation": "Keep prefill-only/dim/override gates; require 78% pair wins on 4 shapes plus continuous control",
+        "risks": "contract: no token/output change; dependency: CPU topology already declared; concurrency: third lazy pool reset with threads; state: none",
+        "why": "Sweep and paired A/B showed 12 workers beat both 8/10 and the wide 16-thread pool for 80-128-token chunks with identical ids"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "24cbf8788c264fb20099e08096bab8ae764801cec925a0e993487f20534be0e6",
+      "status": "in_progress",
+      "task_id": "TGE-MIDPREFILL",
+      "timestamp": 1795984026.59207,
+      "timestamp_str": "2026-11-29 23:27:06"
+    },
+    {
+      "agent": "opencode:ses-midpool-wave48",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: pp80 +13.42% (11/12), pp96 +13.34% (12/12), pp112 +12.11% (12/12), pp128 +8.43% (12/12), ids identical; continuous flat across 44 pairs; 100% tests; ADR-034",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-MIDPREFILL",
+      "timestamp": 1795984028.89849,
+      "timestamp_str": "2026-11-29 23:27:08"
     }
   ],
   "version": 1

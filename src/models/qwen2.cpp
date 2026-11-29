@@ -745,6 +745,7 @@ void Qwen2::set_threads(int threads) {
   decode_pool_.reset();
   prefill_pool_.reset();
   short_prefill_pool_.reset();
+  mid_prefill_pool_.reset();
 }
 
 #if defined(_MSC_VER)
@@ -813,6 +814,18 @@ void Qwen2::set_pin_threads(bool pin) {
   }
   pin_threads_ = pin;
   decode_pool_.reset();
+}
+
+core::ThreadPool& Qwen2::mid_prefill_pool() const {
+  if (!mid_prefill_pool_) {
+    int size = 12;
+    const int logical = cpu::resolve_thread_count(0);
+    if (size > logical) {
+      size = logical;
+    }
+    mid_prefill_pool_ = std::make_unique<core::ThreadPool>(size, false);
+  }
+  return *mid_prefill_pool_;
 }
 
 int Qwen2::effective_prefill_threads() const { return prefill_threads(); }
@@ -1102,9 +1115,16 @@ void Qwen2::batch_matvec(const Matrix& weight, const float* input,
   int workers = prefill_threads();
   core::ThreadPool* pool = &prefill_pool();
   if (prefill && prefill_threads_override_ <= 0 && threads_ > 0 &&
-      tokens <= 64 && config_.embedding_length <= 768) {
-    workers = threads_;
-    pool = &short_prefill_pool();
+      config_.embedding_length <= 768) {
+    if (tokens <= 64) {
+      workers = threads_;
+      pool = &short_prefill_pool();
+    } else if (tokens <= 128) {
+      // Measured 65-128-token window: 12 workers beat both 10 and the wide
+      // 16-thread pool with identical ids (pp96 12/12, pp128 11/12 pairs).
+      workers = 12;
+      pool = &mid_prefill_pool();
+    }
   }
   const cpu::GemvConfig config{workers, pool};
 
