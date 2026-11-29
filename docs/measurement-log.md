@@ -8569,3 +8569,22 @@ Both headline configurations are positive on the same quiet machine, so the
 gains are cumulative rather than a single noisy measurement. Raw data:
 `reports/ab-wave40-cumulative-*.txt`. Final gate:
 `scripts/test.cmd` passes with 100% tests. Read-only; no source change.
+
+## 2026-11-29 - Multi-model validation of waves 35-38 (read-only)
+
+The headline A/B used only SmolLM2-135M Q8_0. To check that the result is not a
+quantization- or family-specific artifact, the same pre-wave baseline binary
+(`reports/baseline-wave35/tge.exe`) and delivered tree were compared on three
+more models from `E:\CodingWorkspace\AI-Models\Anvil-Models\`, interleaved
+same-window, 6 pairs each, 32 requests / 32 tokens / `--sequences auto` /
+`--threads 6`:
+
+| model | median before | median after | paired change | wins | transcripts |
+|---|---|---|---|---|---|
+| smol-edit-Q5_K_M.gguf (SmolLM2-135M Q5_K_M) | 224.08 t/s | 330.37 t/s | +47.43% | 6/6 | identical |
+| smol-edit-Q6_K.gguf (SmolLM2-135M Q6_K) | 297.01 t/s | 434.74 t/s | +46.37% | 6/6 | identical |
+| train16b-q4km.gguf (Qwen2-1.5B Q4_K_M) | 11.86 t/s | 32.11 t/s | +170.86% | 6/6 | identical |
+
+All runs selected 8 slots before and 16 after; `state: independent` and the
+`first:` id string matched in every pair. Raw data: `reports/ab-wave41-*.txt`.
+Read-only; no source change. Gate remains 100% tests.
