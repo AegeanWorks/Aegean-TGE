@@ -8644,3 +8644,16 @@ active there). Higher rungs remain killed (HIGH_PRIORITY_CLASS, HIGHEST thread,
 priority boost all reverted in 2026-11-21), so no further rung was tried.
 Gate: `scripts/test.cmd` passes with 100% tests. Raw:
 `reports/ab-wave43-priority*.txt`. Kept.
+
+## 2026-11-29 - Fresh single-stream comparison vs llama.cpp cd8427d (read-only)
+
+The historical headline comparison (section 19) uses qwen2.5-0.5b-instruct-q8_0.gguf, which is not present in the local model store. A fresh same-machine comparison was therefore run on the two models that are present, using the locally built llama.cpp cd8427d (build-release, MinGW toolchain, -t 6 -ngl 0) and the delivered TGE binary. Shape-matched 32-token prompt / 32 generated tokens; TGE supplied 32 identical token ids (--tokens) so it bypasses the tokenizer; 3 TGE runs (median shown) and llama-bench -r 3 (mean +/- sd shown).
+
+| model | test | llama-bench cd8427d | TGE (current tree) | TGE/llama |
+|---|---|---|---|---|
+| SmolLM2-135M Q8_0 | pp32 | 298.76 +/- 24.33 t/s | 224.2 t/s | 75% |
+| SmolLM2-135M Q8_0 | tg32 | 14.57 +/- 1.84 t/s | 162.64 t/s | 11.2x |
+| Qwen2-1.5B Q4_K_M | pp32 | 94.57 +/- 13.72 t/s | 94.2 t/s | ~100% |
+| Qwen2-1.5B Q4_K_M | tg32 | 12.42 +/- 0.99 t/s | 19.72 t/s | 1.59x |
+
+Caveats: shape-matched, not content-matched (llama-bench uses its own prompt ids); TGE reports 31 generated tokens after a 32-token prefill while llama tg32 counts 32; llama-bench defaults to f16 KV while these TGE runs used the f32 default; this box has +-20% run-to-run noise. This is a single-stream comparison only - llama-bench has no equivalent of the continuous-batch aggregate tok/s harness in which waves 35-43 measured their gains. The canonical 0.5B Q8_0 comparison (section 19, llama 11624) remains: tg128 45.04/45.94 vs 45.10 (parity), pp512 261-266 vs 352 (75-85%), pp2048 225-246 vs 288, tg32@2048 38.33 vs 46.92 (82%). This session's changes are in continuous batching and command-wide priority, not single-stream kernels, so those historical single-stream ratios stand.
