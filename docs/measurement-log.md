@@ -9158,3 +9158,30 @@ interleaved pairs, 32 requests/32 tokens/--threads 6: auto 682.60 t/s,
 bar, so the auto cap stays at 16.
 
 Verdict: no code change; gate remains 100% tests.
+
+## 2026-11-30 - Same-machine decode comparison vs llama.cpp cd8427d (read-only)
+
+Wave 26's mechanism subagent repeated the exhaustive sweep and found no
+testable untried lossless mechanism: waves 18/20/21/23/24/25 already covered
+the same ground, the sole untried idea (Windows large pages) is blocked by the
+absent SeLockMemoryPrivilege, and all other levers are shipped, killed or
+analytically closed across 294 triaged verdicts, ~213 log sections and
+ADRs 001-037. No code change.
+
+A direct decode comparison was run on the two available models with the local
+llama.cpp cd8427d build (build-release/bin/llama-bench.exe, -t 6 -ngl 0 -p 32
+-n 32 -r 5) and the delivered TGE binary (generate --tokens <ids 1..32> --n 32
+--threads 6), five interleaved pairs each:
+
+| model | llama decode | TGE decode | TGE/llama | wins |
+|---|---|---|---|---|
+| SmolLM2-135M Q8_0 | 16.94 t/s | 193.26 t/s | 11.41x | 5/5 |
+| Qwen2-1.5B Q4_K_M | 10.41 t/s | 22.74 t/s | 2.18x | 5/5 |
+
+Caveats: shape-matched not content-matched prompts; llama-bench defaults to f16
+KV while these TGE runs used the f32 default; +-20% box noise; the tiny model's
+llama 6-thread kernel is known to be inefficient. The direction is consistent
+with the earlier logged comparisons (TGE decode at parity-to-ahead of MSVC
+build 11624 and well ahead of GCC cd8427d). Raw:
+reports/ab-wave26-llama-decode.txt. No speed claim for a new change is made;
+this is a read-only competitive measurement.
