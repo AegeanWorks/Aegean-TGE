@@ -9628,3 +9628,21 @@ Interleaved A/B, ids byte-identical in every pair:
 All four target configurations clear the ~78% bar; controls are flat inside
 box noise. scripts/test.cmd passes 100% tests (199 cases). Raw:
 reports/ab-wave43-mid13-*.txt.
+
+## 2026-11-30 - Tier boundary re-pricing (REJECTED, no code change)
+
+Wave 44 tested whether the prefill tier boundaries (short<=64 at 12 workers,
+mid 65-128 at 13, long 129+ at 14) were stale now that adjacent counts differ
+by one. Interleaved 10-pair A/Bs with --prefill-threads flags, ids byte-identical
+in every pair:
+
+| probe | arm A | arm B | paired change | B wins |
+|---|---|---|---|---|
+| pp64, 12 vs 13 workers | 1054.80 t/s | 1041.35 t/s | -1.28% | 5/10 |
+| pp128, 13 vs 14 workers | 1285.55 t/s | 1295.30 t/s | +0.76% | 2/10 |
+
+Neither candidate clears the ~78% bar; the 64-token tier prefers 12 and the
+128-token tier shows no benefit from 14. Verdict: REJECTED, boundaries stay.
+These were flag-only probes, which wave 35 showed can mispredict the hint
+path, but the negative/flat results give no reason to spend a source A/B.
+scripts/test.cmd remains 100% tests. Raw: reports/ab-wave44-boundary-*.txt.
