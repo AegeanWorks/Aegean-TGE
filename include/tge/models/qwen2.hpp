@@ -180,6 +180,10 @@ class Qwen2 {
   /// Tokens one speculative verification pass can check. Five are proposed by
   /// the drafter and one pads the batched kernel's six-token group.
   static constexpr int kSpeculativeBatch = 6;
+  /// Upper bound for one verification pass. The draft logits scratch grows
+  /// lazily, so the six-row default keeps the startup footprint and only a
+  /// widened (adaptive) verifier pays for the wider rows.
+  static constexpr int kVerifierMaxRows = 32;
 
   /// The mapped model file, so a caller can build a tokenizer from the same
   /// vocabulary without reopening it.
@@ -340,7 +344,7 @@ class Qwen2 {
   const float* prefill(const int* tokens, int count, int start_position,
                        int sequence = 0);
 
-  /// Runs up to `kSpeculativeBatch` draft tokens at `start_position` in one
+  /// Runs up to `kVerifierMaxRows` draft tokens at `start_position` in one
   /// batched pass and writes the greedy argmax after each position to
   /// `predicted`. The draft tokens' key/value rows are committed to the cache;
   /// a rejected suffix is simply overwritten by later tokens.

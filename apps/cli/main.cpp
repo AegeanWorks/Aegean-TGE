@@ -2045,6 +2045,7 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
 
           int position = 1;
           bool fused = false;
+          int spec_streak = 0;
           int fused_period = 1;
           int fused_pattern[4] = {0, 0, 0, 0};
           while (static_cast<int>(out.size()) < tokens) {
@@ -2073,6 +2074,7 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
               }
               period = tge::cli::detect_period(out.data(), n);
               if (period == 0) {
+                spec_streak = 0;
                 continue;
               }
               for (int i = 0; i < period; ++i) {
@@ -2082,21 +2084,32 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
                   model.config().is_end_token(pattern[period - 1]) ||
                   tge::models::Qwen2::argmax(logits, model.vocab_size()) !=
                       pattern[0]) {
+                spec_streak = 0;
                 continue;
               }
             }
-            int feed[tge::models::Qwen2::kSpeculativeBatch];
-            for (int i = 0; i < tge::models::Qwen2::kSpeculativeBatch; ++i) {
+            const int width = tge::cli::verifier_width(spec_streak);
+            const int remaining = tokens - static_cast<int>(out.size());
+            // A non-fused pass emits accepted drafts plus the bonus, so one
+            // position must stay free; a fused pass starts at row 0 (the
+            // pending bonus) and emits at most one token per row.
+            const int rows =
+                std::min(width, fused ? remaining : remaining - 1);
+            if (rows < 1) {
+              continue;
+            }
+            int feed[tge::models::Qwen2::kVerifierMaxRows];
+            for (int i = 0; i < rows; ++i) {
               feed[i] = pattern[i % period];
             }
-            int predicted[tge::models::Qwen2::kSpeculativeBatch];
-            model.verify_draft(feed, tge::models::Qwen2::kSpeculativeBatch,
-                               start, predicted);
+            int predicted[tge::models::Qwen2::kVerifierMaxRows];
+            model.verify_draft(feed, rows, start, predicted);
             int accepted = 1;
-            while (accepted < tge::models::Qwen2::kSpeculativeBatch &&
+            while (accepted < rows &&
                    predicted[accepted - 1] == pattern[accepted % period]) {
               ++accepted;
             }
+            spec_streak = accepted == rows ? spec_streak + 1 : 0;
             const int emit_from = fused ? 1 : 0;
             for (int i = emit_from;
                  i < accepted && static_cast<int>(out.size()) < tokens; ++i) {
@@ -2107,7 +2120,7 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
               out.push_back(bonus);
             }
             position = start + accepted;
-            if (accepted == tge::models::Qwen2::kSpeculativeBatch &&
+            if (accepted == rows &&
                 bonus == pattern[accepted % period] &&
                 static_cast<int>(out.size()) < tokens) {
               fused = true;

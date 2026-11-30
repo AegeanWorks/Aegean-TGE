@@ -234,6 +234,14 @@ inline std::string command_usage(std::string_view command) {
 /// promise must be real: dispatch routes --help with a subcommand here. Returns
 /// an empty string for an unknown/missing subcommand so the caller falls back
 /// to the generic usage. Pure so the help routing is unit-testable.
+/// Verifier rows for a slot with `full_accept_streak` consecutive full
+/// accepts: six until the lock has proven itself twice, then the whole row
+/// budget (32). A partial accept resets the streak, so a broken lock pays at
+/// most one wide pass.
+inline int verifier_width(int full_accept_streak) {
+  return full_accept_streak >= 2 ? 32 : 6;
+}
+
 /// Smallest period 1-4 confirmed by the last `2 * period` comparisons of
 /// `history` (`count` tokens). Returns 0 when no period is confirmed. The
 /// guard requires `3 * period` tokens, which is the window the shipped loops

@@ -96,6 +96,15 @@ TGE_TEST(bench_help_reaches_each_subcommand) {
   TGE_CHECK(gemm.find("--model PATH") == std::string::npos);
 }
 
+TGE_TEST(verifier_width_widens_only_after_two_full_accepts) {
+  // A false lock must never pay a wide verifier pass, so the width stays at
+  // the conservative six rows until two full accepts confirm the pattern.
+  TGE_CHECK(tge::cli::verifier_width(0) == 6);
+  TGE_CHECK(tge::cli::verifier_width(1) == 6);
+  TGE_CHECK(tge::cli::verifier_width(2) == 32);
+  TGE_CHECK(tge::cli::verifier_width(9) == 32);
+}
+
 TGE_TEST(detect_period_reads_only_confirmed_cycles) {
   // The continuous and session schedulers lock a period from the last two
   // cycles. The old inline loop compared 2 * period tokens inside a

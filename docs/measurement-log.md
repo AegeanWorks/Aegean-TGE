@@ -11006,3 +11006,30 @@ switch measured +1.48% (3/4) end-to-end, under the bar. The final build is
 behaviour-identical to the wave-104 binary (-0.08%, 1/4, transcripts
 identical) apart from the adaptive width. scripts/test.cmd passes 100% tests
 (203 cases).
+
+## 2026-12-01 - Adaptive verifier width for the sessions path (KEPT)
+
+Wave 106. The sessions decoder still verified a fixed six draft rows per pass,
+so each pass paid the weight-stream cost for at most six decoded tokens. It now
+shares the continuous rule through `verifier_width` / `spec_streak`: six rows
+until two consecutive full accepts, then up to 32 rows, reset on any partial
+accept. `verify_draft` accepts up to `kVerifierMaxRows` (32) and grows its
+draft-logits scratch lazily, so the six-row default startup footprint is
+unchanged (a wide session model pays about 19 MB at 151,936 vocab).
+
+Qwen2-1.5B Q4_K_M, seed 11 (period 2), interleaved A/B, same compile-time
+seed in both binaries, transcripts byte-identical to plain `generate`:
+
+| shape | before | after | change | wins |
+|---|---|---|---|---|
+| 1 session x 32 | 45.06 t/s | 50.81 t/s | +12.75% | 3/3 |
+| 2 sessions x 32 | 57.72 t/s | 68.41 t/s | +18.53% | 3/3 |
+| 4 sessions x 32 | 66.64 t/s | 80.76 t/s | +21.19% | 3/3 |
+| 2 sessions x 64 | 71.63 t/s | 89.37 t/s | +24.77% | 3/3 |
+
+A 5-pair confirmation of 2 x 32 measured +17.51% (5/5). Pairing matters on this
+box: one earlier 3-pair sample taken under background load showed +7.48%
+(2/3), so only interleaved runs are reported. Seed 25 (period 3), 2 x 32:
+50.74 -> 54.20 t/s (+6.81%, 4/4); its transcript also matches `generate`.
+The session transcripts stayed identical to each other in every run. Raw:
+reports/ab-wave106-*.txt. scripts/test.cmd passes 100% tests (204 cases).

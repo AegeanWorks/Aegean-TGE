@@ -3166,14 +3166,14 @@ int Qwen2::verify_draft(const int* tokens, int count, int start_position,
 
 const float* Qwen2::verify_draft_logits(const int* tokens, int count,
                                         int start_position) {
-  if (tokens == nullptr || count <= 0 || count > kSpeculativeBatch) {
+  if (tokens == nullptr || count <= 0 || count > kVerifierMaxRows) {
     throw std::runtime_error("verify_draft_logits: invalid draft");
   }
   const std::size_t required =
       static_cast<std::size_t>(count) *
       static_cast<std::size_t>(config_.vocab_size);
   if (verify_logits_.size() < required) {
-    throw std::runtime_error("verify_draft_logits: logits scratch is too small");
+    verify_logits_.resize(required);
   }
 
   prefill_run(tokens, count, start_position, verify_logits_.data(), 0, true);

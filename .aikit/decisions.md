@@ -537,3 +537,10 @@ scripts/test.cmd passed.
 - **Context**: The continuous verifier used at most six rows per slot, leaving most of the 64-row budget idle and paying the fixed per-pass weight-stream cost on narrow passes; a fixed wide verifier was rejected earlier because a broken lock would pay a wide pass.
 - **Decision**: Keep six rows until a slot has two consecutive full accepts, then widen it to the remaining row budget (cap 32); any partial accept resets the width to six. Share the period detector in `detect_period`, which reads only confirmed cycles.
 - **Consequences**: Seed-25 p3: +9.79% (2 slots) / +3.70% (4 slots), 4/4; seed-11 p2 +3.40% (4/4); 8 slots +0.85% (3/3); transcripts identical. The fixed 32-row variant measured +13.73%/+4.40%/-0.31% but is unsafe on a broken lock. The detector fix removes an out-of-bounds read; two-cycle evidence measured -2.4%, so three cycles stay. scripts/test.cmd passes 203 cases.
+
+### ADR-070: Adaptive verifier width for the sessions path
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: The sessions decoder verified a fixed six rows per pass; widening is safe because every draft row is checked, and the continuous path already proved the two-full-accept gate.
+- **Decision**: Share `verifier_width` / `spec_streak` with the sessions loop; `verify_draft` accepts up to `kVerifierMaxRows` (32) and grows its logits scratch lazily.
+- **Consequences**: Seed-11 p2: +12.75% (1 session) / +18.53% (2) / +21.19% (4) / +24.77% (2 sessions x 64), 3/3 each, transcripts identical to plain generate; 5-pair confirmation +17.51%. Seed-25 p3 +6.81% (4/4). Startup memory is unchanged until a wide pass runs (~19 MB per model at 151,936 vocab). scripts/test.cmd passes 204 cases.
