@@ -304,3 +304,8 @@ The 14-worker prefill tier now applies to 129-2048-token prompts on <=768-dim
 models, including the 64-row chunk regime. Interleaved A/B with identical ids:
 pp1536 +26.94% (24/24), pp2048 +28.03% (24/24); pp1024 and continuous controls
 flat within noise across 40 pairs; scripts/test.cmd passed.
+
+#### ADR-038 addendum (2026-11-30): extend to 3072 tokens
+The 14-worker prefill tier now applies to 129-3072-token prompts on <=768-dim
+models. Interleaved A/B with identical ids: pp3072 +27.13% (24/24); pp2048 and
+continuous controls flat; scripts/test.cmd passed.

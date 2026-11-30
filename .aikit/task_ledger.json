@@ -1,54 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796025145.23358,
-    "completed_head": "07604e5b5806972c0f79fdc996f4842b8b5f1c31",
-    "completed_tree": "ce741c5477cb633392258bec60466acf9476ae4a",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796032340.6024,
-    "owner": "opencode:ses-hint2048-wave32",
-    "started_by": "opencode:ses-hint2048-wave32",
-    "status": "completed",
-    "task_id": "TGE-HINT2048",
-    "updated_at": 1796025140.6024
+    "lease_until": 1796033092.1023,
+    "owner": "opencode:ses-hint3072-wave33",
+    "started_by": "opencode:ses-hint3072-wave33",
+    "status": "in_progress",
+    "task_id": "TGE-HINT3072",
+    "updated_at": 1796025892.1023
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-redist2-wave53",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: 8-slot +15.74% (11/12), short +7.41% (6/8), auto flat 13/28, ids identical; 100% tests; ADR-036",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-REDIST2",
-      "timestamp": 1795986499.61995,
-      "timestamp_str": "2026-11-30 00:08:19"
-    },
-    {
-      "agent": "opencode:ses-redist2-wave53",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports/ is local-only A/B data and baseline binary; reforge state is foreign",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/",
-          "reports/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-REDIST2' completed successfully.",
-      "head": "6c8a4ed63c3c72a08f0f5232939b27da9d2da6fd",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-REDIST2",
-      "timestamp": 1795986501.53705,
-      "timestamp_str": "2026-11-30 00:08:21"
-    },
     {
       "agent": "opencode:ses-d0-wave19",
       "description": "[1/2] Add an in-pass d0 pre-check to continuous multi-slot speculation",
@@ -361,6 +323,36 @@
       "task_id": "TGE-HINT2048",
       "timestamp": 1796025145.23358,
       "timestamp_str": "2026-11-30 10:52:25"
+    },
+    {
+      "agent": "opencode:ses-hint3072-wave33",
+      "description": "[1/2] Extend the 14-worker prefill tier to 129-3072-token prompts",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Higher prompt tok/s for long prompts up to the CLI addressable limit",
+        "mitigation": "Require id parity, 78% wins, flat controls and 100% tests",
+        "risks": "contract: no token/output change; dependency: none; concurrency: same lazy pool; state: none",
+        "why": "Decisive 24-pair A/B showed 14 workers beat the default at pp3072 with identical ids"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "290054da323550e4811dd734b16435d868999e7cf4fc88f8fb41ff7a969c2a49",
+      "status": "in_progress",
+      "task_id": "TGE-HINT3072",
+      "timestamp": 1796025890.17381,
+      "timestamp_str": "2026-11-30 11:04:50"
+    },
+    {
+      "agent": "opencode:ses-hint3072-wave33",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: pp3072 +27.13% (24/24), ids identical; controls flat; 100% tests",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-HINT3072",
+      "timestamp": 1796025892.1023,
+      "timestamp_str": "2026-11-30 11:04:52"
     }
   ],
   "version": 1

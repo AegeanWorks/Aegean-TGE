@@ -9356,3 +9356,24 @@ not reachable by continuous prompts (their prompt rows are <=64 and
 prefill_run is not on the forward_batch path). Both new shapes clear the ~78%
 bar decisively. scripts/test.cmd passes 100% tests (199 cases). Raw:
 reports/ab-wave32-hint2048-*.txt.
+
+## 2026-11-30 - 14-worker prefill tier extended to 3072 tokens (KEPT)
+
+Wave 33 extended the 14-worker tier from 129-2048 to 129-3072 tokens on
+<=768-dim models. A flag-only probe at n3072 gave 424.10 -> 530.85 t/s
+(+25.17%, 8/8, ids identical); n4096 could not be probed because a 4096-id
+command line exceeds the host limit, so 3072 is the practical upper boundary.
+
+Interleaved A/B against a preserved pre-change binary
+(reports/baseline-wave33-hint3072/tge.exe), SmolLM2-135M Q8_0, ids identical
+in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp3072 | 461.35 t/s | 586.50 t/s | +27.13% | 24/24 |
+| pp2048 (control, already on tier) | 733.15 | 719.85 | -1.81% | 1/6 |
+| continuous auto32 (control) | 940.83 | 963.19 | +2.38% | 4/8 |
+
+The target shape clears the ~78% bar decisively; controls are flat inside box
+noise. scripts/test.cmd passes 100% tests (199 cases). Raw:
+reports/ab-wave33-hint3072-*.txt.
