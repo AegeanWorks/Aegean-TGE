@@ -1,34 +1,19 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1796023393.167,
+    "completed_head": "cad49ec4c0bc5ef4e752d19e3833e24f20388a6e",
+    "completed_tree": "6c1aacdb26e3510738f9ba92644bd7c7ec206c08",
     "continuations": [],
     "last_phase": "in_progress",
     "lease_until": 1796030557.25496,
     "owner": "opencode:ses-hint512-wave30",
     "started_by": "opencode:ses-hint512-wave30",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-HINT512",
     "updated_at": 1796023357.25496
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-midpool-wave48",
-      "description": "[1/2] Add a 12-worker pool for 65-128-token prefill chunks on <=768-dim models",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Higher prompt tok/s at medium chunk lengths without touching <=64 chunks or continuous batching",
-        "mitigation": "Keep prefill-only/dim/override gates; require 78% pair wins on 4 shapes plus continuous control",
-        "risks": "contract: no token/output change; dependency: CPU topology already declared; concurrency: third lazy pool reset with threads; state: none",
-        "why": "Sweep and paired A/B showed 12 workers beat both 8/10 and the wide 16-thread pool for 80-128-token chunks with identical ids"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "24cbf8788c264fb20099e08096bab8ae764801cec925a0e993487f20534be0e6",
-      "status": "in_progress",
-      "task_id": "TGE-MIDPREFILL",
-      "timestamp": 1795984026.59207,
-      "timestamp_str": "2026-11-29 23:27:06"
-    },
     {
       "agent": "opencode:ses-midpool-wave48",
       "checklists": "passed",
@@ -356,6 +341,28 @@
       "task_id": "TGE-HINT512",
       "timestamp": 1796023357.25496,
       "timestamp_str": "2026-11-30 10:22:37"
+    },
+    {
+      "agent": "opencode:ses-hint512-wave30",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "reports/ is local-only A/B data; reforge state is foreign",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-HINT512' completed successfully.",
+      "head": "cad49ec4c0bc5ef4e752d19e3833e24f20388a6e",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-HINT512",
+      "timestamp": 1796023393.167,
+      "timestamp_str": "2026-11-30 10:23:13"
     }
   ],
   "version": 1
