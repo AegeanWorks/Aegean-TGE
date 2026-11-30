@@ -1,38 +1,19 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1796078317.66455,
+    "completed_head": "90bd61539922b825562b1cc9b715fac4bf8b179b",
+    "completed_tree": "ae85eae21a1054d7d0941aca7af12d76ce0ab98b",
     "continuations": [],
     "last_phase": "in_progress",
     "lease_until": 1796085492.64544,
     "owner": "opencode:ses-contperiodn-wave103",
     "started_by": "opencode:ses-contperiodn-wave103",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-CONTPERIODN",
     "updated_at": 1796078292.64544
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-sessionsfuse-wave93",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports and reforge state are local-only",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-SESSIONSFUSE' completed successfully.",
-      "head": "00e71b01c21651c82b7a130350b6f2c9cae695f6",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-SESSIONSFUSE",
-      "timestamp": 1796075133.97562,
-      "timestamp_str": "2026-12-01 00:45:33"
-    },
     {
       "agent": "opencode:ses-fusepartial-wave94",
       "chore": true,
@@ -325,6 +306,28 @@
       "task_id": "TGE-CONTPERIODN",
       "timestamp": 1796078292.64544,
       "timestamp_str": "2026-12-01 01:38:12"
+    },
+    {
+      "agent": "opencode:ses-contperiodn-wave103",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "reports and reforge state are local-only",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-CONTPERIODN' completed successfully.",
+      "head": "90bd61539922b825562b1cc9b715fac4bf8b179b",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-CONTPERIODN",
+      "timestamp": 1796078317.66455,
+      "timestamp_str": "2026-12-01 01:38:37"
     }
   ],
   "version": 1
