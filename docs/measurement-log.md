@@ -10079,3 +10079,8 @@ which the default 4-gram gate already keeps on the plain path. scripts/test.cmd
 passes 100% tests (200 cases). Raw: reports/ab-wave65-head-vs-gqa.txt,
 reports/ab-wave65-head-vs-gqa-b.txt, reports/ab-wave65-head-vs-gqa-qwen15b.txt,
 reports/ab-wave65-gqa-verifier-arch.txt.
+
+Cross-model check at long context (wave 66): Qwen2-1.5B Q4_K_M on the same
+3093-token prompt, 32 greedy tokens, 2/2 interleaved pairs +9.33% (31.84 ->
+34.82 t/s) over the head-pinned binary with byte-identical ids. Raw:
+reports/ab-wave66-head-vs-gqa-qwen15b-3k.txt.
