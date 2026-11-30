@@ -10484,6 +10484,25 @@ reports/ab-wave83-chunk160-1024-b.txt, reports/ab-wave83-chunk160-768.txt,
 reports/ab-wave83-chunk160-512.txt, reports/ab-wave83-tiered512.txt,
 reports/ab-wave83-tiered1024.txt. scripts/test.cmd passes 100%.
 
+## 2026-12-01 - Single-stream GQA chunk count 6 vs 8 (REJECTED, reverted)
+
+Wave 84 forced six history chunks for long-span decode (the shipped formula
+picks eight at 12 workers and three KV heads) and matched the verifier to the
+same value. Arithmetic stayed self-consistent; ids were identical.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), greedy speculative
+decode tokens/s:
+
+| sample | before (8) | after (6) | change | wins |
+|---|---|---|---|---|
+| batch 1 | 153.36 t/s | 155.25 t/s | +1.23% | 5/6 |
+| batch 2 | 152.69 | 152.31 | -0.25% | 3/6 |
+
+Combined 8/12, flat: six chunks neither reliably help nor hurt, and eight
+keeps more history parallelism. Verdict: REJECTED, source reverted; no code
+ships. Raw: reports/ab-wave84-decode-chunks6.txt,
+reports/ab-wave84-decode-chunks6-b.txt. scripts/test.cmd passes 100%.
+
 ## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
 
 Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,
