@@ -9824,3 +9824,20 @@ Both batches agree that 7 workers regress the target shape (3/16 wins
 overall). The improvement trend from 12 down to 8 therefore has a minimum at
 8 for this tier. Verdict: REJECTED, source reverted; scripts/test.cmd passes
 100% tests. Raw: reports/ab-wave52-tiny7-n32-*.txt.
+
+## 2026-11-30 - Continuous-bench default thread count (CLOSED AT MEASUREMENT)
+
+Wave 53's subagent audit found the auto/model-aware decode thread count (~12)
+vs explicit --threads 6 is not a new mechanism: decode thread counts are
+bracketed on this engine (4/6/10/12/14/15/16 all measured; model-size-aware
+default kept at docs/measurement-log.md:7672-7696), and bench continuous is
+just the same setter (apps/cli/main.cpp:2986,3050-3052,1601). Still, the pair
+had never been run on the continuous path, so I measured it: 12 interleaved
+pairs, 32 requests/32 tokens/auto slots, byte-identical ids every pair.
+
+- default (auto ~12 decode threads): 1243.70 t/s median, 2/12 wins
+- --threads 6: 1302.16 t/s median
+
+The default loses -4.49%, confirming 6 remains the right benchmark setting.
+No source change. Raw: reports/ab-wave53-threaddefault.txt. Gate remains
+100% tests.
