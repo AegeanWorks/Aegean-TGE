@@ -488,3 +488,10 @@ scripts/test.cmd passed.
 - **Context**: ADR-061 emitted the bonus after a full sessions accept but then paid one correction forward to get its successor logits.
 - **Decision**: Keep a fused state: after a full accept whose bonus continues the period-1 token, leave the bonus KV row unwritten and write it as feed[0] in the next verify. Partial accepts keep the correction forward.
 - **Consequences**: Interleaved 2-session A/B aggregate t/s: +32.03% (6/6), +35.73% (6/6), +37.85% (6/6), combined 18/18; transcripts byte-identical; scripts/test.cmd passes 200/200.
+
+### ADR-063: Period-2 sessions speculation
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: The sessions speculator only recognized period-1 locks; Qwen2-1.5B with seed 11 produces a clean period-2 stream (`16 11 16 11 ...`).
+- **Decision**: Detect an alternating four-token history, draft the other token, verify six pattern rows, accept the matching prefix, emit the bonus, and take one correction forward (no fused state for period-2). The default period-1 path is unchanged.
+- **Consequences**: Seed-11 construction A/B: 24.59 -> 43.21 t/s aggregate (+75.74%, 4/4); transcript byte-identical to plain generate; scripts/test.cmd passes 200/200.

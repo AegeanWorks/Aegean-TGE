@@ -10763,6 +10763,27 @@ vectorization to matter. Verdict: REJECTED, source reverted; the scalar merge
 stays. Raw: reports/ab-wave97-merge-avx2.txt,
 reports/ab-wave97-merge-avx2-b.txt. scripts/test.cmd passes 100%.
 
+## 2026-12-01 - Period-2 sessions speculation (KEPT)
+
+Wave 98 constructed the alternating workload that the earlier seed scan could
+not find on SmolLM2: Qwen2-1.5B Q4_K_M with seed token 11 decodes
+`16 11 16 11 ...` (also seeds 16, 59, 60). The sessions worker now detects an
+alternating four-token history and drafts the other token next, verifying six
+pattern rows, accepting the matching prefix, emitting the bonus, and taking the
+one correction forward (no fused state for period-2). The default seed 128
+period-1 path is unchanged.
+
+Interleaved A/B, both binaries built with the seed-11 test prompt to isolate the
+period-2 code, 2 sessions x 32 tokens, aggregate decode tokens/s:
+
+| sample | before (period-1 only) | after (period-2) | change | wins |
+|---|---|---|---|---|
+| batch 1 | 24.59 t/s | 43.21 t/s | +75.74% | 4/4 |
+
+The session transcript matches plain `generate --tokens 11` byte for byte
+(`16 11 16 11 ...`). scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave98-sessions-period2.txt.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened

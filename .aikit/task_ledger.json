@@ -1,49 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796075133.97562,
-    "completed_head": "00e71b01c21651c82b7a130350b6f2c9cae695f6",
-    "completed_tree": "68834647acedbb05a4a6c7c29cdc4365ff1f0968",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796082326.95318,
-    "owner": "opencode:ses-sessionsfuse-wave93",
-    "started_by": "opencode:ses-sessionsfuse-wave93",
-    "status": "completed",
-    "task_id": "TGE-SESSIONSFUSE",
-    "updated_at": 1796075126.95318
+    "lease_until": 1796083599.02576,
+    "owner": "opencode:ses-period2-wave98",
+    "started_by": "opencode:ses-period2-wave98",
+    "status": "in_progress",
+    "task_id": "TGE-PERIOD2",
+    "updated_at": 1796076399.02576
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-nozero-wave87",
-      "description": "[1/2] Remove the always-false zero-weight branch in the block value pass",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Attention -0.3% to -1.2% with bit-identical ids",
-        "mitigation": "Exact no-op removal, three A/B samples with id parity",
-        "risks": "contract: ids unchanged; dependency: none; concurrency: read-only per tile; state: none",
-        "why": "The branch fires only on exp underflow and adding zero is exact"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "a975f74442bbeb64f24c825d1f5989500231e2425a9a11a414f096f07a3a01a4",
-      "status": "in_progress",
-      "task_id": "TGE-NOZEROBRANCH",
-      "timestamp": 1796073451.64046,
-      "timestamp_str": "2026-12-01 00:17:31"
-    },
-    {
-      "agent": "opencode:ses-nozero-wave87",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: zero-weight branch removal -0.32%/-1.13%/-1.18% attention time (17/18), ids identical; 4/4 gates",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-NOZEROBRANCH",
-      "timestamp": 1796073465.26839,
-      "timestamp_str": "2026-12-01 00:17:45"
-    },
     {
       "agent": "opencode:ses-nozero-wave87",
       "delivery": {
@@ -304,6 +271,36 @@
       "task_id": "chore-1796075832",
       "timestamp": 1796075832.72422,
       "timestamp_str": "2026-12-01 00:57:12"
+    },
+    {
+      "agent": "opencode:ses-period2-wave98",
+      "description": "[1/2] Add period-2 speculation to bench sessions",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Aggregate sessions decode +75.7% on the alternating workload",
+        "mitigation": "Pattern detection with d0 check, seed-11 A/B, transcript compared to plain generate",
+        "risks": "contract: transcript identical; dependency: none; concurrency: per-session; state: correction forward for period-2",
+        "why": "Sessions only recognized period-1 locks; a period-2 workload exists at Qwen seed 11"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "d25f97e6b56aa1f3073683b31ce6c26bbb30e2d70d358c52ddada058ac822daf",
+      "status": "in_progress",
+      "task_id": "TGE-PERIOD2",
+      "timestamp": 1796076358.58423,
+      "timestamp_str": "2026-12-01 01:05:58"
+    },
+    {
+      "agent": "opencode:ses-period2-wave98",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: period-2 sessions speculation +75.74% aggregate (4/4), transcript identical; 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-PERIOD2",
+      "timestamp": 1796076399.02576,
+      "timestamp_str": "2026-12-01 01:06:39"
     }
   ],
   "version": 1

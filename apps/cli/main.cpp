@@ -2019,6 +2019,59 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
               logits = model.forward(token, position);
               ++position;
               start = position;
+              // Period-2 speculation: an alternating history (a,b,a,b) drafts
+              // the other token next. No fused state; a correction forward
+              // materializes the bonus successor.
+              if (out.size() >= 4 &&
+                  position + tge::models::Qwen2::kSpeculativeBatch <=
+                      model.max_context() &&
+                  static_cast<int>(out.size()) +
+                          tge::models::Qwen2::kSpeculativeBatch <=
+                      tokens) {
+                const int n = static_cast<int>(out.size());
+                const int other = out[static_cast<std::size_t>(n - 2)];
+                if (other != token &&
+                    out[static_cast<std::size_t>(n - 3)] == token &&
+                    out[static_cast<std::size_t>(n - 4)] == other &&
+                    !model.config().is_end_token(token) &&
+                    !model.config().is_end_token(other) &&
+                    tge::models::Qwen2::argmax(logits, model.vocab_size()) ==
+                        other) {
+                  const int pattern[2] = {other, token};
+                  int feed[tge::models::Qwen2::kSpeculativeBatch];
+                  for (int i = 0; i < tge::models::Qwen2::kSpeculativeBatch;
+                       ++i) {
+                    feed[i] = pattern[i % 2];
+                  }
+                  int predicted[tge::models::Qwen2::kSpeculativeBatch];
+                  model.verify_draft(feed,
+                                     tge::models::Qwen2::kSpeculativeBatch,
+                                     position, predicted);
+                  int accepted = 1;
+                  while (accepted < tge::models::Qwen2::kSpeculativeBatch &&
+                         predicted[accepted - 1] == pattern[accepted % 2]) {
+                    ++accepted;
+                  }
+                  for (int i = 0;
+                       i < accepted && static_cast<int>(out.size()) < tokens;
+                       ++i) {
+                    out.push_back(pattern[i % 2]);
+                  }
+                  const int bonus = predicted[accepted - 1];
+                  if (static_cast<int>(out.size()) < tokens) {
+                    out.push_back(bonus);
+                    if (static_cast<int>(out.size()) < tokens) {
+                      logits = model.forward(bonus, position + accepted);
+                      position += accepted + 1;
+                    } else {
+                      position += accepted;
+                    }
+                  } else {
+                    position += accepted;
+                  }
+                  continue;
+                }
+              }
               if (out.size() < 4 ||
                   position + tge::models::Qwen2::kSpeculativeBatch >
                       model.max_context() ||
