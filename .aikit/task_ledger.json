@@ -1,34 +1,19 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1796035357.71644,
+    "completed_head": "78c3a404352860c5154f36995303b266275f03c0",
+    "completed_tree": "c26d6e81ef0a86a73641a59b7e05b3fc694d4e04",
     "continuations": [],
     "last_phase": "in_progress",
     "lease_until": 1796042554.56507,
     "owner": "opencode:ses-middefault-wave41",
     "started_by": "opencode:ses-middefault-wave41",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-MIDDEFAULT",
     "updated_at": 1796035354.56507
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-hint1024-wave31",
-      "description": "[1/2] Extend the 14-worker prefill tier to 129-1024-token prompts",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Higher prompt tok/s through the full 128-row chunk regime",
-        "mitigation": "Keep all other tiers; require id parity, 78% wins, flat controls and 100% tests",
-        "risks": "contract: no token/output change; dependency: none; concurrency: same lazy pool; state: none",
-        "why": "Decisive 24-pair A/B showed 14 workers beat the default at pp768 and pp1024 with identical ids"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "12a7baa18636d1bede0c79f2554ade78bf08bee40a655a52389464900cc1fa47",
-      "status": "in_progress",
-      "task_id": "TGE-HINT1024",
-      "timestamp": 1796024160.00777,
-      "timestamp_str": "2026-11-30 10:36:00"
-    },
     {
       "agent": "opencode:ses-hint1024-wave31",
       "checklists": "passed",
@@ -352,6 +337,28 @@
       "task_id": "TGE-MIDDEFAULT",
       "timestamp": 1796035354.56507,
       "timestamp_str": "2026-11-30 13:42:34"
+    },
+    {
+      "agent": "opencode:ses-middefault-wave41",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "reports/ is local-only A/B data; reforge state is foreign",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-MIDDEFAULT' completed successfully.",
+      "head": "78c3a404352860c5154f36995303b266275f03c0",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-MIDDEFAULT",
+      "timestamp": 1796035357.71644,
+      "timestamp_str": "2026-11-30 13:42:37"
     }
   ],
   "version": 1
