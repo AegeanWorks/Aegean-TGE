@@ -10745,6 +10745,24 @@ work without saving a full correction step. Four stays the measured threshold,
 matching the continuous scheduler. Verdict: REJECTED, source reverted; no code
 ships. Raw: reports/ab-wave96-sessions-lock3.txt. scripts/test.cmd passes 100%.
 
+## 2026-12-01 - AVX2 merge of GQA chunk states (REJECTED, reverted)
+
+Wave 97 vectorized `merge_gqa_chunks` (the per-head combine of decode GQA
+chunk states) with AVX2 accumulate and normalize loops. Per-element arithmetic
+and order were unchanged; ids identical.
+
+Interleaved A/B on docs/architecture.md, greedy speculative decode:
+
+| sample | before | after | change | wins |
+|---|---|---|---|---|
+| batch 1 | 150.34 t/s | 152.18 t/s | +1.22% | 5/6 |
+| batch 2 | 151.82 | 151.82 | 0.00% | 3/6 |
+
+Combined 8/12, ~+0.6%: the merge is too small a share of decode for the
+vectorization to matter. Verdict: REJECTED, source reverted; the scalar merge
+stays. Raw: reports/ab-wave97-merge-avx2.txt,
+reports/ab-wave97-merge-avx2-b.txt. scripts/test.cmd passes 100%.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened

@@ -15,17 +15,6 @@
   },
   "checkpoints": [
     {
-      "agent": "opencode:ses-q8fold-wave86",
-      "chore": true,
-      "description": "record Q8 scale-fold rejection",
-      "phase": "chore",
-      "phase_num": 1,
-      "status": "completed",
-      "task_id": "chore-1796073115",
-      "timestamp": 1796073115.89533,
-      "timestamp_str": "2026-12-01 00:11:55"
-    },
-    {
       "agent": "opencode:ses-nozero-wave87",
       "description": "[1/2] Remove the always-false zero-weight branch in the block value pass",
       "files_affected": [],
@@ -304,6 +293,17 @@
       "task_id": "chore-1796075593",
       "timestamp": 1796075593.64855,
       "timestamp_str": "2026-12-01 00:53:13"
+    },
+    {
+      "agent": "opencode:ses-mergeavx-wave97",
+      "chore": true,
+      "description": "record GQA merge vectorization rejection",
+      "phase": "chore",
+      "phase_num": 1,
+      "status": "completed",
+      "task_id": "chore-1796075832",
+      "timestamp": 1796075832.72422,
+      "timestamp_str": "2026-12-01 00:57:12"
     }
   ],
   "version": 1
