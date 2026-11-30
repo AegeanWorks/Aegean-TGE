@@ -10563,6 +10563,29 @@ end-to-end prefill. scripts/test.cmd passes 100% tests (200 cases). Raw:
 reports/ab-wave88-keyreg-attn.txt, reports/ab-wave88-keyreg-attn-b.txt,
 reports/ab-wave88-main-keyreg-attn.txt.
 
+## 2026-12-01 - Decode regression check after the prefill waves (no regression)
+
+The primary metric is token-generation speed, so the prefill wave series was
+checked against the pre-prefill binary `84f1475` (GQA verifier, before value
+tiles, QK key split, softmax vectorization and grouped i8 prefill). Current
+tree is `73b11cd`.
+
+Interleaved A/B, SmolLM2-135M Q8_0, generated ids identical in every pair:
+
+| context | mode | before | after | change | wins |
+|---|---|---|---|---|---|
+| architecture.md | --no-speculative | 120.76 t/s | 123.48 t/s | +2.25% | 6/6 |
+| architecture.md | --speculative | 139.96 | 152.43 | +8.90% | 6/6 |
+| prompt2k (2160) | --no-speculative | 144.17 | 145.59 | +0.98% | 2/4 |
+| prompt2k (2160) | --speculative | 197.58 | 220.82 | +11.76% | 4/4 |
+
+The prefill work did not slow decode: plain decode is flat-to-slightly-faster
+and the speculative path improved further from the batched verifier rows. Raw:
+reports/ab-decode-regression-nospec-arch.txt,
+reports/ab-decode-regression-spec-arch.txt,
+reports/ab-decode-regression-nospec-2k.txt,
+reports/ab-decode-regression-spec-2k.txt.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened
