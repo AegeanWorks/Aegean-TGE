@@ -129,6 +129,7 @@ aegean-tge/
 | Q4_K_M recipe, same window | prefill 88% and decode 80% of Q8_0; first 15 ids identical across models |
 | Concurrent sessions, 0.5B Q8_0 | 2 × 6: 47.4 t/s aggregate; 4 × 6: 53.2 this run, tail forward removed; >1 thread/session safe |
 | Speculative decode, story prompt | 49.9-56.4 t/s vs 28.1-30.1 normal (1.66-2.00x); ids identical |
+| Register-resident 64-wide QK key | architecture.md 3093 tokens: attention -12.61% (6/6), -14.81% (6/6), -15.81% (6/6); ids identical |
 | Zero-weight branch removal in value pass | architecture.md 3093 tokens: attention -0.32% (5/6), -1.13% (6/6), -1.18% (6/6); ids identical |
 | Vectorized block-softmax max/normalize | architecture.md 3093 tokens: attention -7.03% (5/6), -6.86% (6/6), -4.61% (6/6); ids identical |
 | Grouped i8 prefill attention | --kv i8, architecture.md 3093 tokens: attention -17.93% (5/6), -13.52% (6/6), -13.63% (6/6); ids identical on two models |

@@ -1027,6 +1027,40 @@ void attention_block_head_qk_avx2(const AttentionBlockArgs& args, int head,
       key_f32 = args.keys + row + args.kv_head_offset;
     }
     const int first_query = std::max(0, key_index - start);
+    if (!args.half && head_dim == 64) {
+      // Hold the 64-wide key in eight YMM registers across the query loop.
+      // The four accumulator chains reproduce dot_avx2's exact order
+      // (vectors 0-3 then 4-7), so scores stay bit-identical while the key
+      // loads disappear from every query.
+      const __m256 k0 = _mm256_loadu_ps(key_f32 + 0);
+      const __m256 k1 = _mm256_loadu_ps(key_f32 + 8);
+      const __m256 k2 = _mm256_loadu_ps(key_f32 + 16);
+      const __m256 k3 = _mm256_loadu_ps(key_f32 + 24);
+      const __m256 k4 = _mm256_loadu_ps(key_f32 + 32);
+      const __m256 k5 = _mm256_loadu_ps(key_f32 + 40);
+      const __m256 k6 = _mm256_loadu_ps(key_f32 + 48);
+      const __m256 k7 = _mm256_loadu_ps(key_f32 + 56);
+      for (int token = first_query; token < tokens; ++token) {
+        const float* query =
+            args.queries +
+            static_cast<std::size_t>(token) * args.query_stride + head_offset;
+        __m256 a0 = _mm256_mul_ps(k0, _mm256_loadu_ps(query + 0));
+        __m256 a1 = _mm256_mul_ps(k1, _mm256_loadu_ps(query + 8));
+        __m256 a2 = _mm256_mul_ps(k2, _mm256_loadu_ps(query + 16));
+        __m256 a3 = _mm256_mul_ps(k3, _mm256_loadu_ps(query + 24));
+        a0 = _mm256_fmadd_ps(k4, _mm256_loadu_ps(query + 32), a0);
+        a1 = _mm256_fmadd_ps(k5, _mm256_loadu_ps(query + 40), a1);
+        a2 = _mm256_fmadd_ps(k6, _mm256_loadu_ps(query + 48), a2);
+        a3 = _mm256_fmadd_ps(k7, _mm256_loadu_ps(query + 56), a3);
+        const __m256 sum01 = _mm256_add_ps(a0, a1);
+        const __m256 sum23 = _mm256_add_ps(a2, a3);
+        const float score =
+            horizontal_sum(_mm256_add_ps(sum01, sum23)) * args.scale;
+        args.scores[static_cast<std::size_t>(token) * args.score_stride +
+                    key_index] = score;
+      }
+      continue;
+    }
     for (int token = first_query; token < tokens; ++token) {
       const float* query =
           args.queries +

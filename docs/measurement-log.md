@@ -10541,6 +10541,28 @@ reports/ab-wave87-nozero-attn.txt,
 reports/ab-wave87-nozero-attn-b.txt,
 reports/ab-wave87-main-nozero-attn.txt.
 
+## 2026-12-01 - Keep the 64-wide QK key in registers across queries (KEPT)
+
+Wave 88. The block QK pass is key-major: for each key it loops every query
+and calls `dot_avx2`, which reloads the same 64-wide key row for every query.
+For f32 with `head_dim == 64` the key is now loaded into eight YMM registers
+once per key; each query uses four accumulator chains in exactly
+`dot_avx2`'s order (vectors 0-3, then 4-7) and the same final reduction, so
+scores are bit-identical.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), prefill attention time:
+
+| sample | before | after | attention change | wins |
+|---|---|---|---|---|
+| worktree batch 1 | 2294.0 ms | 2004.6 ms | -12.61% | 6/6 |
+| worktree batch 2 | 2299.9 | 1959.2 | -14.81% | 6/6 |
+| main-tree batch | 2310.2 | 1944.9 | -15.81% | 6/6 |
+
+Combined 18/18 pairs (100%), attention phase -12.6% to -15.8%, about 7-9% of
+end-to-end prefill. scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave88-keyreg-attn.txt, reports/ab-wave88-keyreg-attn-b.txt,
+reports/ab-wave88-main-keyreg-attn.txt.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened

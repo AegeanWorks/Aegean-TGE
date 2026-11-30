@@ -467,3 +467,10 @@ scripts/test.cmd passed.
 - **Context**: The value pass branched on every softmax weight equal to zero; exp yields zero only on underflow and adding a zero product is exact.
 - **Decision**: Drop the zero-weight continue in attention_block_head_values_avx2.
 - **Consequences**: Interleaved A/B on docs/architecture.md with identical ids: attention -0.32% (5/6), -1.13% (6/6), -1.18% (6/6), combined 17/18; scripts/test.cmd passes 200/200.
+
+### ADR-060: Keep the 64-wide QK key in registers across queries
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: The key-major block QK pass reloaded the same 64-wide key row for every query through `dot_avx2`.
+- **Decision**: For f32 `head_dim == 64`, load the key into eight YMM registers once per key and use four accumulator chains in `dot_avx2`'s exact order per query.
+- **Consequences**: Interleaved A/B on docs/architecture.md with identical ids: attention -12.61% (6/6), -14.81% (6/6), -15.81% (6/6), combined 18/18; scripts/test.cmd passes 200/200.
