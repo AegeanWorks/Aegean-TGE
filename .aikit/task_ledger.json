@@ -1,54 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796016412.84835,
-    "completed_head": "6cda9f5b7e16a498d0848baa113b150ddd9c2d0a",
-    "completed_tree": "e957414e4140fea058cc2b93a7c500fd6566f779",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796023605.32389,
-    "owner": "opencode:ses-hint14default-wave29",
-    "started_by": "opencode:ses-hint14default-wave29",
-    "status": "completed",
-    "task_id": "TGE-HINT14-DEFAULT",
-    "updated_at": 1796016405.32389
+    "lease_until": 1796030557.25496,
+    "owner": "opencode:ses-hint512-wave30",
+    "started_by": "opencode:ses-hint512-wave30",
+    "status": "in_progress",
+    "task_id": "TGE-HINT512",
+    "updated_at": 1796023357.25496
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-short10-wave47",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: pp32 +14.34% (10/12), pp48 +25.30% (12/12), pp64 +10.55% (11/12), ids identical; controls flat; 100% tests; ADR-033",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-SHORT10",
-      "timestamp": 1795982741.87358,
-      "timestamp_str": "2026-11-29 23:05:41"
-    },
-    {
-      "agent": "opencode:ses-short10-wave47",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports/ is local-only A/B data and baseline binaries; reforge state is foreign",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/",
-          "reports/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-SHORT10' completed successfully.",
-      "head": "244665c57d00a64535be720da72d6abe01aa20fc",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-SHORT10",
-      "timestamp": 1795982777.94687,
-      "timestamp_str": "2026-11-29 23:06:17"
-    },
     {
       "agent": "opencode:ses-midpool-wave48",
       "description": "[1/2] Add a 12-worker pool for 65-128-token prefill chunks on <=768-dim models",
@@ -364,6 +326,36 @@
       "task_id": "TGE-HINT14-DEFAULT",
       "timestamp": 1796016412.84835,
       "timestamp_str": "2026-11-30 08:26:52"
+    },
+    {
+      "agent": "opencode:ses-hint512-wave30",
+      "description": "[1/2] Extend the 14-worker prefill tier to 129-512-token prompts",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Higher prompt tok/s for medium-long prompts",
+        "mitigation": "Keep all other tiers unchanged; require id parity, 78% wins, flat controls and 100% tests",
+        "risks": "contract: no token/output change; dependency: none; concurrency: same lazy pool; state: none",
+        "why": "Flag-only A/B showed 14 workers beat the default at n384/n512 with identical ids"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "0fc515e2c451266806ab3ffca91bccfbc911481fa63731f862682d1f76193de0",
+      "status": "in_progress",
+      "task_id": "TGE-HINT512",
+      "timestamp": 1796023354.42463,
+      "timestamp_str": "2026-11-30 10:22:34"
+    },
+    {
+      "agent": "opencode:ses-hint512-wave30",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: pp384 +15.90% (10/10), pp512 +26.42% (10/10), ids identical, controls flat; 100% tests",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-HINT512",
+      "timestamp": 1796023357.25496,
+      "timestamp_str": "2026-11-30 10:22:37"
     }
   ],
   "version": 1

@@ -9280,3 +9280,26 @@ thread flags, byte-identical ids in every pair:
 
 All controls are flat inside box noise; the target shape clears the bar.
 scripts/test.cmd passes 100% tests. Raw: reports/ab-wave29-hint14default-*.txt.
+
+## 2026-11-30 - 14-worker prefill tier extended to 257-512 tokens (KEPT)
+
+Wave 30 extended the ADR-038/039 14-worker tier from 129-256 to 129-512 tokens
+on <=768-dim models. A flag-only probe under default invocations showed
++7.16% at n384 (11/12) and +12.80% at n512 (11/12) with identical ids.
+(The simultaneous n320 probe had two host-overload timeouts whose empty ids
+were a parsing artifact, not a token divergence.)
+
+Interleaved A/B against the preserved pre-change binary
+(reports/baseline-wave30-hint512/tge.exe), SmolLM2-135M Q8_0, ids identical in
+every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp384 | 1151.10 t/s | 1334.15 t/s | +15.90% | 10/10 |
+| pp512 | 872.15 t/s | 1102.60 t/s | +26.42% | 10/10 |
+| pp256 (control, already on tier) | 1162.20 | 1160.45 | -0.15% | 3/6 |
+| continuous auto32 (control) | 554.84 | 549.17 | -1.02% | 3/8 |
+
+Both new shapes clear the ~78% bar; controls are flat inside box noise.
+scripts/test.cmd passes 100% tests (199 cases). Raw:
+reports/ab-wave30-hint512-*.txt.

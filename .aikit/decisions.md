@@ -287,3 +287,8 @@ performance claim in ADR-029 is unchanged: a quiet-box recheck measured
 The 129-256-token 14-worker tier no longer requires an explicit --threads flag.
 A no-flag A/B gave pp256 890.80 -> 1118.95 t/s (+25.61%, 12/12) with identical
 ids; pp128/pp512 and continuous auto32 controls were flat. scripts/test.cmd passed.
+
+#### ADR-038 addendum (2026-11-30): extend to 512 tokens
+The 14-worker prefill tier now applies to 129-512-token prompts on <=768-dim
+models. Interleaved A/B with identical ids: pp384 +15.90% (10/10), pp512
++26.42% (10/10); pp256 and continuous controls flat; scripts/test.cmd passed.
