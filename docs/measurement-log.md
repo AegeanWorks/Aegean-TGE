@@ -9478,3 +9478,23 @@ Every shape regressed, decisively at long prompts: attention benefits from
 the same 14-worker pool as matvec, and widening it alone loses. Verdict:
 REJECTED, source reverted; scripts/test.cmd passes 100% tests. Raw:
 reports/ab-wave37-splitpool-*.txt. The 14-worker unified tier stands.
+
+## 2026-11-30 - 15-worker long-prefill pool (REJECTED, fully reverted)
+
+Wave 38 tested the last unmeasured worker count in the long prefill tier. A
+prior subagent audit had flagged 15 as a genuine gap (13 killed in wave 35,
+14 shipped, 16 rejected at wave 18), and its flag-only proxy was negative.
+Because wave 35 proved proxies can mispredict the hint path, the real source
+values were changed (long_prefill_pool size and prefill_hint_ from 14 to 15)
+and A/B'd against a preserved pre-change binary, ids byte-identical in every
+pair:
+
+| test | before (14) | after (15) | paired change | wins |
+|---|---|---|---|---|
+| pp1024 | 892.25 t/s | 864.75 t/s | -3.08% | 2/10 |
+| pp4096 | 509.30 | 486.30 | -4.52% | 2/8 |
+| pp8190 | 314.50 | 313.00 | -0.48% | 2/6 |
+
+Every shape regressed, confirming 14 as the measured optimum for this tier.
+Verdict: REJECTED, source reverted; scripts/test.cmd passes 100% tests. Raw:
+reports/ab-wave38-hint15-*.txt.
