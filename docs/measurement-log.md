@@ -10416,6 +10416,28 @@ reports/ab-wave80-verifier-chunks4.txt,
 reports/ab-wave80-verifier-chunks10.txt,
 reports/ab-wave80-verifier-chunks10-b.txt. scripts/test.cmd passes 100%.
 
+## 2026-11-30 - Vectorized softmax max and normalize in block attention (KEPT)
+
+Wave 81. The block-attention softmax still scanned the prefix maximum and
+normalized the weights with scalar loops while the exp loop was already AVX2.
+Both are exact pointwise operations: the max uses `_mm256_max_ps` with a
+horizontal reduction, and normalization multiplies eight weights at a time by
+the same scalar. No summation order changes, so ids stay identical.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), prefill attention time:
+
+| sample | before | after | attention change | wins |
+|---|---|---|---|---|
+| worktree batch 1 | 3939.8 ms | 3662.7 ms | -7.03% | 5/6 |
+| worktree batch 2 | 2922.5 | 2722.1 | -6.86% | 6/6 |
+| main-tree batch | 2349.4 | 2241.0 | -4.61% | 6/6 |
+
+Combined 17/18 pairs (94%), attention phase -4.6% to -7.0%, about 2-4% of
+end-to-end prefill. scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave81-softmax-vec-attn.txt,
+reports/ab-wave81-softmax-vec-attn-b.txt,
+reports/ab-wave81-main-softmax-vec-attn.txt.
+
 ## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
 
 Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,

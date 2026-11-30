@@ -453,3 +453,10 @@ scripts/test.cmd passed.
 - **Context**: i8 KV used one full online-softmax pass per (token, head); at long context the grouped decode kernel already splits keys into chunks.
 - **Decision**: For i8 chunks of at least 32 tokens where the grouped schedule applies, call `attention_gqa_rows` over the whole chunk (row x kv_head x key chunk, then merge) and grow the state scratch to `prefill_rows`.
 - **Consequences**: Interleaved A/B with `--kv i8` on docs/architecture.md: attention -17.93% (5/6), -13.52% (6/6), -13.63% (6/6), combined 17/18; ids identical on SmolLM2-135M and Qwen2-1.5B; scripts/test.cmd passes 200/200.
+
+### ADR-058: Vectorized softmax max and normalize in block attention
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: The block softmax used scalar loops for the prefix maximum and final normalization while the exp loop was already AVX2.
+- **Decision**: Use `_mm256_max_ps` plus a horizontal reduction for the max, and `_mm256_mul_ps` by the same scalar for normalization.
+- **Consequences**: Interleaved A/B on docs/architecture.md with identical ids: attention -7.03% (5/6), -6.86% (6/6), -4.61% (6/6), combined 17/18; scripts/test.cmd passes 200/200.

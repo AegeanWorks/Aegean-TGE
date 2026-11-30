@@ -1085,14 +1085,27 @@ void attention_block_head_softmax_avx2(const AttentionBlockArgs& args,
     float* scores = args.scores +
                     static_cast<std::size_t>(token) * args.score_stride;
     const int span = start + token + 1;
+    int index = 0;
+    const int blocked = span & ~7;
     float maximum = -INFINITY;
-    for (int index = 0; index < span; ++index) {
+    if (blocked > 0) {
+      __m256 vmax = _mm256_set1_ps(-INFINITY);
+      for (; index < blocked; index += 8) {
+        vmax = _mm256_max_ps(vmax, _mm256_loadu_ps(scores + index));
+      }
+      const __m128 lo = _mm256_castps256_ps128(vmax);
+      const __m128 hi = _mm256_extractf128_ps(vmax, 1);
+      __m128 m = _mm_max_ps(lo, hi);
+      m = _mm_max_ps(m, _mm_movehl_ps(m, m));
+      m = _mm_max_ps(m, _mm_shuffle_ps(m, m, 1));
+      maximum = _mm_cvtss_f32(m);
+    }
+    for (; index < span; ++index) {
       maximum = std::max(maximum, scores[index]);
     }
     const __m256 vmax = _mm256_set1_ps(maximum);
     __m256 vsum = _mm256_setzero_ps();
-    int index = 0;
-    const int blocked = span & ~7;
+    index = 0;
     for (; index < blocked; index += 8) {
       const __m256 shifted = _mm256_sub_ps(_mm256_loadu_ps(scores + index), vmax);
       const __m256 e = exp_avx2(shifted);
@@ -1106,7 +1119,14 @@ void attention_block_head_softmax_avx2(const AttentionBlockArgs& args,
       total += e;
     }
     const float inverse = 1.0F / total;
-    for (index = 0; index < span; ++index) {
+    const __m256 vinv = _mm256_set1_ps(inverse);
+    index = 0;
+    for (; index < blocked; index += 8) {
+      _mm256_storeu_ps(
+          scores + index,
+          _mm256_mul_ps(_mm256_loadu_ps(scores + index), vinv));
+    }
+    for (; index < span; ++index) {
       scores[index] *= inverse;
     }
   }
