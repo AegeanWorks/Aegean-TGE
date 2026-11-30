@@ -1,34 +1,19 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1796025145.23358,
+    "completed_head": "07604e5b5806972c0f79fdc996f4842b8b5f1c31",
+    "completed_tree": "ce741c5477cb633392258bec60466acf9476ae4a",
     "continuations": [],
     "last_phase": "in_progress",
     "lease_until": 1796032340.6024,
     "owner": "opencode:ses-hint2048-wave32",
     "started_by": "opencode:ses-hint2048-wave32",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-HINT2048",
     "updated_at": 1796025140.6024
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-redist2-wave53",
-      "description": "[1/2] Redistribute spare spec rows to locked slots with a bonus-token-aware cap",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "More accepted tokens per weight pass on mixed-progress batches",
-        "mitigation": "Cap at tokens-n-1; require id parity every pair, 78% wins, flat auto control and 100% tests",
-        "risks": "contract: byte-identical ids and token counts; dependency: none; concurrency: same 64-row budget; state: KV overwrite semantics unchanged",
-        "why": "Wave 52's off-by-one emitted an extra token; wave 51's uniform division wasted ineligible slots' rows"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "4194354ca515da010a358ed5d55c257050457e51ebe11d340e9e617787bb5e31",
-      "status": "in_progress",
-      "task_id": "TGE-REDIST2",
-      "timestamp": 1795986499.204,
-      "timestamp_str": "2026-11-30 00:08:19"
-    },
     {
       "agent": "opencode:ses-redist2-wave53",
       "checklists": "passed",
@@ -354,6 +339,28 @@
       "task_id": "TGE-HINT2048",
       "timestamp": 1796025140.6024,
       "timestamp_str": "2026-11-30 10:52:20"
+    },
+    {
+      "agent": "opencode:ses-hint2048-wave32",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "reports/ is local-only A/B data; reforge state is foreign",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-HINT2048' completed successfully.",
+      "head": "07604e5b5806972c0f79fdc996f4842b8b5f1c31",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-HINT2048",
+      "timestamp": 1796025145.23358,
+      "timestamp_str": "2026-11-30 10:52:25"
     }
   ],
   "version": 1
