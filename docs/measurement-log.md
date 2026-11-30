@@ -10218,3 +10218,28 @@ value splits, softmax is too small a share for the extra dispatch to pay.
 Verdict: REJECTED, source reverted; no code ships. Raw:
 reports/ab-wave71-softmax-split-attn.txt,
 reports/ab-wave71-softmax-split-attn-b.txt. scripts/test.cmd passes 100%.
+
+## 2026-11-30 - Wider QK key-range fan-out (KEPT)
+
+Wave 72. Wave 70 chose `key_chunks = ceil(workers/heads)` for the block QK
+split. At 9 heads and 14 workers that is only two ranges (18 tasks), so four
+workers take a second task and set a long tail. Doubling the fan-out to
+`ceil(2 * workers / heads)`, capped at 4 and floored at 2, gives four ranges
+(36 tasks) and a better-balanced claim pool. Keys are still disjoint and every
+query keeps its key order, so ids are unchanged.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), prefill attention time:
+
+| sample | before | after | attention change | wins |
+|---|---|---|---|---|
+| batch 1 | 2736.5 ms | 2627.7 ms | -3.97% | 5/6 |
+| batch 2 | 2754.6 | 2676.8 | -2.82% | 4/6 |
+| batch 3 (8 pairs) | 3063.0 | 2857.2 | -6.72% | 7/8 |
+| main-tree batch | 2404.7 | 2266.7 | -5.74% | 5/6 |
+
+Combined 21/26 pairs (81%), attention phase -2.8% to -6.7%, about 2-4% of
+end-to-end prefill. scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave72-keychunks4-attn.txt,
+reports/ab-wave72-keychunks4-attn-b.txt,
+reports/ab-wave72-keychunks4-attn-c.txt,
+reports/ab-wave72-main-keychunks4-attn.txt.

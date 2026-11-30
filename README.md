@@ -129,6 +129,7 @@ aegean-tge/
 | Q4_K_M recipe, same window | prefill 88% and decode 80% of Q8_0; first 15 ids identical across models |
 | Concurrent sessions, 0.5B Q8_0 | 2 × 6: 47.4 t/s aggregate; 4 × 6: 53.2 this run, tail forward removed; >1 thread/session safe |
 | Speculative decode, story prompt | 49.9-56.4 t/s vs 28.1-30.1 normal (1.66-2.00x); ids identical |
+| Wider QK key-range fan-out | architecture.md 3093 tokens: attention -3.97% (5/6), -2.82% (4/6), -6.72% (7/8), -5.74% (5/6); ids identical |
 | Block-attention QK key-range split | architecture.md 3093 tokens: attention -4.45% (5/6), -8.10% (5/6), -3.78% (4/6); ids identical |
 | Parallel block-attention value tiles | architecture.md 3093 tokens: attention phase -7.37% (6/6), -7.70% (6/6), -5.24% (5/6); ids identical |
 | GQA-native speculative verifier | architecture.md 3093 tokens + 64: 103.18 -> 157.77 t/s (+52.91%, 6/6) and 103.37 -> 155.87 (+50.78%, 6/6) over the head-pinned binary; batched verifier rows +13.40%/+7.90%/+10.31%/+16.25% over per-row (19/24, ids identical); Qwen-1.5B same prompt +9.33% (2/2) |

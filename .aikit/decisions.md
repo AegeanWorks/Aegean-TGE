@@ -425,3 +425,10 @@ scripts/test.cmd passed.
 - **Context**: After ADR-052 parallelized the value pass, QK+softmax still ran one task per head; 9-head models left 5 of 14 prefill workers idle.
 - **Decision**: Split QK and softmax into separate kernels; `attention_batch` dispatches `heads x key_chunks` QK tasks at equal causal-work boundaries, then `heads` softmax, then value tiles. `key_chunks = ceil(workers/heads)` capped at 4 for chunks >=32 tokens.
 - **Consequences**: Interleaved A/B on docs/architecture.md with identical ids: attention -4.45% (5/6), -8.10% (5/6), -3.78% (4/6), combined 14/18; scripts/test.cmd passes 200/200.
+
+### ADR-054: Wider QK key-range fan-out
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: ADR-053 used ceil(workers/heads) key ranges (2 at 9 heads/14 workers), leaving a long second-task tail.
+- **Decision**: Use ceil(2 * workers / heads), capped at 4 and floored at 2, when heads < workers and the chunk has at least 32 tokens.
+- **Consequences**: Interleaved A/B on docs/architecture.md with identical ids: attention -3.97% (5/6), -2.82% (4/6), -6.72% (7/8), -5.74% (5/6), combined 21/26 (81%); scripts/test.cmd passes 200/200.

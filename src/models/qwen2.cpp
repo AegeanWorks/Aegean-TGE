@@ -1844,9 +1844,12 @@ void Qwen2::attention_batch(int sequence, int layer, int start_position,
     // the split is bit-identical.
     int key_chunks = 1;
     if (tokens >= 32 && heads < workers) {
-      key_chunks = (workers + heads - 1) / heads;
+      key_chunks = (2 * workers + heads - 1) / heads;
       if (key_chunks > 4) {
         key_chunks = 4;
+      }
+      if (key_chunks < 2) {
+        key_chunks = 2;
       }
     }
     int key_bounds[5] = {0, 0, 0, 0, 0};

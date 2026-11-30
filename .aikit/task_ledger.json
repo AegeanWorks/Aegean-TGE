@@ -1,49 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796067185.11914,
-    "completed_head": "a8ae4cbe1fc37dbae777ddb225f231d55c09d500",
-    "completed_tree": "086be6d5097b57d6ca4051a1bb27d07569a6a4cc",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796074341.35469,
-    "owner": "opencode:ses-keysplit-wave70",
-    "started_by": "opencode:ses-keysplit-wave70",
-    "status": "completed",
-    "task_id": "TGE-KEYSPLIT",
-    "updated_at": 1796067141.35469
+    "lease_until": 1796075215.07929,
+    "owner": "opencode:ses-keychunks-wave72",
+    "started_by": "opencode:ses-keychunks-wave72",
+    "status": "in_progress",
+    "task_id": "TGE-KEYCHUNKS",
+    "updated_at": 1796068015.07929
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-autospec-wave63",
-      "description": "[1/2] Auto-enable prompt-lookup speculation for greedy prompts with repeated 4-grams",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Decode throughput on repetitive prompts without changing a single generated id; explicit --no-speculative escape",
-        "mitigation": "Unit-test the n-gram gate; two interleaved A/B batches with ids identical; verify a non-repetitive prompt keeps speculation off",
-        "risks": "contract: greedy ids must stay byte-identical; dependency: none; concurrency: prompt scan is read-only before load; state: none",
-        "why": "Greedy prompts with repeated n-grams waste the existing lossless prompt-lookup verifier because speculation was opt-in"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "a80762f6131286dc86abab896da777fc21feb6d5121b5f6e4a835b013715c7b0",
-      "status": "in_progress",
-      "task_id": "TGE-AUTOSPEC",
-      "timestamp": 1796060406.03423,
-      "timestamp_str": "2026-11-30 20:40:06"
-    },
-    {
-      "agent": "opencode:ses-autospec-wave63",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: auto prompt-lookup on repetitive greedy prompts +56.07%/+61.81% (6/6 each), ids identical; unique prompt stays off; 4/4 gates",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-AUTOSPEC",
-      "timestamp": 1796060570.28062,
-      "timestamp_str": "2026-11-30 20:42:50"
-    },
     {
       "agent": "opencode:ses-autospec-wave63",
       "delivery": {
@@ -328,6 +295,36 @@
       "task_id": "chore-1796067441",
       "timestamp": 1796067441.76254,
       "timestamp_str": "2026-11-30 22:37:21"
+    },
+    {
+      "agent": "opencode:ses-keychunks-wave72",
+      "description": "[1/2] Widen the block-attention QK key-range fan-out to 2x workers/heads",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Attention -2.8% to -6.7% with bit-identical ids",
+        "mitigation": "Cap 4, floor 2, only chunks >=32 tokens; four A/B samples with id parity",
+        "risks": "contract: ids unchanged; dependency: none; concurrency: disjoint key ranges; state: none",
+        "why": "Two key ranges at 9 heads/14 workers left a long second-task tail"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "7629121bed880a45ea5aa1fc61777d3222d043886f6530192929e4bfa1e5066b",
+      "status": "in_progress",
+      "task_id": "TGE-KEYCHUNKS",
+      "timestamp": 1796067918.00086,
+      "timestamp_str": "2026-11-30 22:45:18"
+    },
+    {
+      "agent": "opencode:ses-keychunks-wave72",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: wider QK fan-out -3.97%/-2.82%/-6.72%/-5.74% attention time (21/26), ids identical; 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-KEYCHUNKS",
+      "timestamp": 1796068015.07929,
+      "timestamp_str": "2026-11-30 22:46:55"
     }
   ],
   "version": 1
