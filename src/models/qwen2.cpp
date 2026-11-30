@@ -745,6 +745,7 @@ void Qwen2::set_threads(int threads) {
   decode_pool_.reset();
   prefill_pool_.reset();
   short_prefill_pool_.reset();
+  tiny_prefill_pool_.reset();
   mid_prefill_pool_.reset();
   long_prefill_pool_.reset();
 }
@@ -766,6 +767,18 @@ core::ThreadPool& Qwen2::prefill_pool() const {
         std::make_unique<core::ThreadPool>(prefill_threads(), false);
   }
   return *prefill_pool_;
+}
+
+core::ThreadPool& Qwen2::tiny_prefill_pool() const {
+  if (!tiny_prefill_pool_) {
+    int size = 11;
+    const int logical = cpu::resolve_thread_count(0);
+    if (size > logical) {
+      size = logical;
+    }
+    tiny_prefill_pool_ = std::make_unique<core::ThreadPool>(size, false);
+  }
+  return *tiny_prefill_pool_;
 }
 
 core::ThreadPool& Qwen2::short_prefill_pool() const {
@@ -1126,7 +1139,10 @@ void Qwen2::batch_matvec(const Matrix& weight, const float* input,
   // no --threads and explicit --prefill-threads keep the existing policy.
   int workers = prefill_threads();
   core::ThreadPool* pool = &prefill_pool();
-  if (prefill && short_hint_ > 0) {
+  if (prefill && tiny_hint_ > 0) {
+    workers = tiny_hint_;
+    pool = &tiny_prefill_pool();
+  } else if (prefill && short_hint_ > 0) {
     workers = short_hint_;
     pool = &short_prefill_pool();
   } else if (prefill && mid_hint_ > 0) {
@@ -1670,18 +1686,22 @@ void Qwen2::attention_batch(int sequence, int layer, int start_position,
   const int head_dim = config_.head_dim;
   const int dim = config_.embedding_length;
 
-  core::ThreadPool& pool = short_hint_ > 0
-                               ? short_prefill_pool()
-                               : (mid_hint_ > 0 ? mid_prefill_pool()
-                                                : (prefill_hint_ > 0
-                                                       ? long_prefill_pool()
-                                                       : prefill_pool()));
-  const int workers = short_hint_ > 0
-                          ? short_hint_
-                          : (mid_hint_ > 0
-                                 ? mid_hint_
-                                 : (prefill_hint_ > 0 ? prefill_hint_
-                                                      : prefill_threads()));
+  core::ThreadPool* selected_pool = &prefill_pool();
+  int workers = prefill_threads();
+  if (tiny_hint_ > 0) {
+    selected_pool = &tiny_prefill_pool();
+    workers = tiny_hint_;
+  } else if (short_hint_ > 0) {
+    selected_pool = &short_prefill_pool();
+    workers = short_hint_;
+  } else if (mid_hint_ > 0) {
+    selected_pool = &mid_prefill_pool();
+    workers = mid_hint_;
+  } else if (prefill_hint_ > 0) {
+    selected_pool = &long_prefill_pool();
+    workers = prefill_hint_;
+  }
+  core::ThreadPool& pool = *selected_pool;
   // Query-block attention for the f32/f16 KV tiers: one K/V row feeds the
   // whole prompt chunk instead of one query. i8 stays on the per-token path
   // (its 8k working set is cache-resident, measured neutral).
@@ -2442,10 +2462,12 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
   } else if (count <= 64 && threads_ == 0 &&
              config_.embedding_length <= 768 &&
              prefill_threads_override_ <= 0) {
-    // Default invocations previously missed the short pool entirely because
-    // its guard required an explicit --threads (wave 47). Measured at pp32
-    // +42.73% (12/12) and pp64 +17.98% (10/12) with identical ids.
-    int workers = 12;
+    // Wave 48: 11 workers win at pp32 (+8.84%, 12/12) while pp64 is flat,
+    // so the <=32 band gets its own 11-worker pool; 33-64 keeps 12.
+    int workers = count <= 32 ? 11 : 12;
+    if (count <= 32) {
+      tiny_hint_ = 11;
+    }
     const int logical = cpu::resolve_thread_count(0);
     if (workers > logical) {
       workers = logical;

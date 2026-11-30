@@ -9716,3 +9716,26 @@ with 7/16 wins the target is flat inside box noise. Verdict: REJECTED, source
 reverted; scripts/test.cmd passes 100% tests. Raw:
 reports/ab-wave47-split12-*.txt, reports/ab-wave47b-split12-*.txt.
 A single 14-worker long tier remains the shipped policy.
+
+## 2026-11-30 - Split short prefill tier: 11 workers <=32, 12 for 33-64 (KEPT)
+
+Wave 48 tested an actual-source 11-worker short pool (flag proxies had been
+non-decisive per wave 35). An 11-everywhere change won at pp32 (+8.84%, 12/12)
+but was flat at pp64 (-0.41%, 6/12), so the tier was split: a new 11-worker
+tiny_prefill_pool for <=32-token prompts on <=768-dim models with no explicit
+threads, while 33-64 keeps the 12-worker short pool. matvec and attention use
+the same selection; explicit thread flags are unchanged.
+
+Interleaved A/B against a preserved 12-worker binary
+(reports/baseline-wave48-short11/tge.exe), ids byte-identical in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp32 | 635.05 t/s | 673.20 t/s | +6.01% | 15/16 |
+| pp64 control | 1069.10 | 1080.80 | +1.09% | 5/12 |
+| pp96 control | 1225.55 | 1215.40 | -0.83% | 4/8 |
+| continuous auto32 control | 1153.08 | 1227.90 | +6.49% | 6/12 |
+
+The target clears the ~78% bar decisively; controls are flat inside box noise.
+scripts/test.cmd passes 100% tests (199 cases). Raw:
+reports/ab-wave48-short11-*.txt, reports/ab-wave48b-split-*.txt.

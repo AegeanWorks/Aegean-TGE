@@ -348,3 +348,10 @@ scripts/test.cmd passed.
 - **Context**: The mid pool used 12 workers from wave 48; 13 was never measured and a proxy ranked it best at 65-128 tokens.
 - **Decision**: Size mid_prefill_pool and mid_hint_ to 13 (default invocations); keep explicit --threads worker count at 12.
 - **Consequences**: Interleaved A/B with identical ids: default pp96 +4.80% (10/12), pp128 +6.64% (12/12), explicit-thread +6.05%/+5.29%, controls flat. scripts/test.cmd passed.
+
+### ADR-043: Split short prefill tier at 32 tokens
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: An actual-source 11-worker short pool won at pp32 but was flat at pp64, so one worker count cannot serve <=64.
+- **Decision**: Add an 11-worker tiny_prefill_pool for <=32-token prompts on <=768-dim models without thread overrides; keep the 12-worker short pool for 33-64, with identical selection in matvec and attention.
+- **Consequences**: Interleaved A/B with identical ids: pp32 +6.01% (15/16); pp64/pp96 and continuous controls flat; scripts/test.cmd passed.
