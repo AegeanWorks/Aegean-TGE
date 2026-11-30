@@ -10084,3 +10084,34 @@ Cross-model check at long context (wave 66): Qwen2-1.5B Q4_K_M on the same
 3093-token prompt, 32 greedy tokens, 2/2 interleaved pairs +9.33% (31.84 ->
 34.82 t/s) over the head-pinned binary with byte-identical ids. Raw:
 reports/ab-wave66-head-vs-gqa-qwen15b-3k.txt.
+
+## 2026-11-30 - Batched GQA attention for the speculative verifier (KEPT)
+
+Wave 67. The GQA-native verifier paid one pool dispatch per verifier row:
+six dispatches of kv_heads x chunks tasks, each waiting for its own tail, and
+the decode phase showed 56% attention (207 ms vs 159 ms matvec). The six rows
+now share one dispatch: every row keeps exactly the chunk count, chunk size and
+merge states its standalone `attention_gqa` call would choose, so the result
+stays bit-identical, but the pool balances across all rows.
+
+Implementation: `attention_gqa_rows` flattens rows x kv_heads x kMaxGqaChunks
+with a row-indexed state stride; `prefill_run` uses it when every verifier row
+takes the grouped schedule, and falls back to per-row `attention()` for
+head/scalar/sparse. The verifier scratch grows to kSpeculativeBatch rows.
+
+Interleaved A/B against the preserved per-row binary, docs/architecture.md at
+3093 tokens and 64 greedy tokens, ids byte-identical in every pair:
+
+| sample | before | after | paired change | wins |
+|---|---|---|---|---|
+| worktree batch 1 | 133.68 t/s | 151.59 t/s | +13.40% | 5/6 |
+| worktree batch 2 | 150.82 | 162.74 | +7.90% | 5/6 |
+| main-tree batch 1 | 146.63 | 161.75 | +10.31% | 4/6 |
+| main-tree batch 2 | 95.26 | 110.74 | +16.25% | 5/6 |
+
+Combined 19/24 pairs (79%) with positive medians in every sample; the decode
+attention phase share fell from 56% to 34% on a single run. scripts/test.cmd
+passes 100% tests. Raw: reports/ab-wave67-perrow-vs-rows.txt,
+reports/ab-wave67-perrow-vs-rows-b.txt,
+reports/ab-wave67-main-perrow-vs-rows.txt,
+reports/ab-wave67-main-perrow-vs-rows-b.txt.

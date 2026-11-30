@@ -1,49 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796063632.90369,
-    "completed_head": "84f147500fb421459180b209c86d54c44c90c14c",
-    "completed_tree": "9e09cc3aa7a80c8f76ee130bb939aa728577293b",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796070822.74568,
-    "owner": "opencode:ses-gqaverify-wave65",
-    "started_by": "opencode:ses-gqaverify-wave65",
-    "status": "completed",
-    "task_id": "TGE-GQAVERIFY",
-    "updated_at": 1796063622.74568
+    "lease_until": 1796072061.79668,
+    "owner": "opencode:ses-gqarows-wave67",
+    "started_by": "opencode:ses-gqarows-wave67",
+    "status": "in_progress",
+    "task_id": "TGE-GQAROWS",
+    "updated_at": 1796064861.79668
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-tiny9-wave50",
-      "description": "[1/2] Size the tiny prefill pool to 9 workers",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Higher very-short-prompt tok/s",
-        "mitigation": "Verify with source A/B, id parity, 78% wins and controls",
-        "risks": "contract: no token/output change; dependency: none; concurrency: same lazy pool; state: none",
-        "why": "Actual-source tests repeatedly overturned proxy rankings; 9 untried in <=32 tier"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "d2f6a88821b3be73a933f81450edcd32ac926c875a6372f880294b8e330e628c",
-      "status": "in_progress",
-      "task_id": "TGE-TINY9",
-      "timestamp": 1796042747.53289,
-      "timestamp_str": "2026-11-30 15:45:47"
-    },
-    {
-      "agent": "opencode:ses-tiny9-wave50",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: pp32 +4.41% (16/16), ids identical; controls flat; 100% tests",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-TINY9",
-      "timestamp": 1796042748.80736,
-      "timestamp_str": "2026-11-30 15:45:48"
-    },
     {
       "agent": "opencode:ses-tiny9-wave50",
       "delivery": {
@@ -347,6 +314,36 @@
       "task_id": "chore-1796063866",
       "timestamp": 1796063866.00633,
       "timestamp_str": "2026-11-30 21:37:46"
+    },
+    {
+      "agent": "opencode:ses-gqarows-wave67",
+      "description": "[1/2] Batch the speculative verifier's six GQA rows into one pool dispatch",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Same arithmetic and ids with better pool balance; attention share 56% -> 34% on one run",
+        "mitigation": "Each row keeps its standalone chunk split; fall back per-row for head/scalar/sparse; four interleaved A/B samples with id parity",
+        "risks": "contract: generated ids must stay identical; dependency: none; concurrency: per-row scratch stride, one dispatch; state: verifier scratch grows to kSpeculativeBatch rows",
+        "why": "Per-row dispatches repeated the task tail six times; decode attention was 56% of the speculative phase"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "91cdb9469da85c400e8c06d9fdf5b1f6afa98deb5f890146ac332a3a65e13858",
+      "status": "in_progress",
+      "task_id": "TGE-GQAROWS",
+      "timestamp": 1796064810.4959,
+      "timestamp_str": "2026-11-30 21:53:30"
+    },
+    {
+      "agent": "opencode:ses-gqarows-wave67",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: batched verifier rows +13.40%/+7.90%/+10.31%/+16.25% (19/24), ids identical; attention share 56% -> 34%; 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-GQAROWS",
+      "timestamp": 1796064861.79668,
+      "timestamp_str": "2026-11-30 21:54:21"
     }
   ],
   "version": 1

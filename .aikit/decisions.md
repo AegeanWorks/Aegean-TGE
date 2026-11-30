@@ -404,3 +404,10 @@ scripts/test.cmd passed.
 - **Context**: ADR-049's automatic speculation inherited a per-head pin because the six-row verifier used block-prefill attention; on a quiet 3k-token run that pin made spec slower than no-spec.
 - **Decision**: `verify_draft_logits` now calls `prefill_run(..., decode_attention=true)`, keeping the projections batched but running each verifier row through the same `attention()` path as a sequential decode. The CLI head pin is removed.
 - **Consequences**: Two interleaved batches on docs/architecture.md with byte-identical ids: +52.91% (6/6) and +50.78% (6/6) over the old head-pinned binary; plain auto +9.46% (6/6); Qwen1.5B short-context control -0.51% (1/2); scripts/test.cmd passes 200/200.
+
+### ADR-051: Batch the speculative verifier's GQA rows into one dispatch
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: The GQA-native verifier (ADR-050) dispatched each of its six rows separately, repeating the per-row task tail six times; decode attention was 56% of the speculative phase.
+- **Decision**: `attention_gqa_rows` flattens rows x kv_heads x kMaxGqaChunks into one pool dispatch with a row-indexed state stride. Each row keeps its standalone chunk split, so output is bit-identical. Head/scalar/sparse still fall back to per-row `attention()`.
+- **Consequences**: 19/24 interleaved pairs over four samples (79%) with ids identical: +13.40%, +7.90%, +10.31%, +16.25%; decode attention share 56% -> 34% on one run; scripts/test.cmd passes 200/200.

@@ -464,6 +464,11 @@ class Qwen2 {
   /// Grouped-query attention over position chunks, for long decode histories.
   void attention_gqa(int sequence, int layer, int position,
                      const float* queries, float* out);
+  /// Batched twin for the speculative verifier: every row keeps its standalone
+  /// chunk split, and all rows share one pool dispatch so the tail of each
+  /// row's twelve tasks is not paid six times.
+  void attention_gqa_rows(int sequence, int layer, int start_position,
+                          int rows, const float* queries, float* out);
   /// Attention for every token in a prefill chunk, spread over the pool. Every
   /// key and value in the chunk is cached before this runs.
   void attention_batch(int sequence, int layer, int start_position, int tokens);

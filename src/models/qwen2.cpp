@@ -614,9 +614,10 @@ std::unique_ptr<Qwen2> Qwen2::load(const std::string& path, std::string& error,
     model->scores_.resize(score_rows * static_cast<std::size_t>(model->context_));
     const int kv_heads = config.head_count_kv;
     const int group = config.head_count / kv_heads;
-    const std::size_t gqa_states = static_cast<std::size_t>(kv_heads) *
-                                   kMaxGqaChunks *
-                                   static_cast<std::size_t>(group);
+    const std::size_t gqa_states =
+        static_cast<std::size_t>(kSpeculativeBatch) *
+        static_cast<std::size_t>(kv_heads) * kMaxGqaChunks *
+        static_cast<std::size_t>(group);
     model->group_maxima_.assign(gqa_states, 0.0F);
     model->group_sums_.assign(gqa_states, 0.0F);
     model->group_acc_.assign(
@@ -1623,6 +1624,110 @@ void Qwen2::attention_gqa(int sequence, int layer, int position,
     merge_gqa_chunks(group_maxima_.data(), group_sums_.data(),
                      group_acc_.data(), base, actual_chunks, group, group_head,
                      head_dim, out + static_cast<std::size_t>(head) * head_dim);
+  });
+}
+
+
+
+void Qwen2::attention_gqa_rows(int sequence, int layer, int start_position,
+                               int rows, const float* queries, float* out) {
+  const int heads = config_.head_count;
+  const int kv_heads = config_.head_count_kv;
+  const int head_dim = config_.head_dim;
+  const int kv_dim = config_.kv_dim();
+  const int dim = config_.embedding_length;
+  const int group = heads / kv_heads;
+  const int threads = decode_threads();
+  const int base_chunks =
+      std::min(kMaxGqaChunks,
+               std::max(1, (threads * 2 + kv_heads - 1) / kv_heads));
+  const std::size_t layer_base =
+      (static_cast<std::size_t>(sequence) * config_.block_count +
+       static_cast<std::size_t>(layer)) *
+      context_ * kv_dim;
+
+  core::ThreadPool& pool = decode_pool();
+  // Every row keeps the exact chunk count and size its standalone
+  // attention_gqa call would choose; the fixed state stride only changes
+  // where the per-row scratch lands.
+  pool.parallel_for(rows * kv_heads * kMaxGqaChunks, 1, [&](int task) {
+    const int row = task / (kv_heads * kMaxGqaChunks);
+    const int rest = task % (kv_heads * kMaxGqaChunks);
+    const int kv_head = rest / kMaxGqaChunks;
+    const int chunk = rest % kMaxGqaChunks;
+    const int position = start_position + row;
+    const int span = position + 1;
+    const int chunks =
+        span >= 1024 ? std::min(kMaxGqaChunks, std::max(4, base_chunks))
+                     : base_chunks;
+    const int chunk_size = (span + chunks - 1) / chunks;
+    const int actual_chunks = (span + chunk_size - 1) / chunk_size;
+    if (chunk >= actual_chunks) {
+      return;
+    }
+    const int chunk_start = chunk * chunk_size;
+    const int count = std::min(chunk_size, span - chunk_start);
+    const std::size_t state =
+        ((static_cast<std::size_t>(row) * kv_heads + kv_head) *
+             kMaxGqaChunks +
+         chunk) *
+        group;
+    const std::size_t head_offset =
+        static_cast<std::size_t>(kv_head) * head_dim;
+    const std::size_t row_offset = static_cast<std::size_t>(chunk_start) * kv_dim;
+
+    cpu::AttentionGroupArgs args;
+    args.queries = queries + static_cast<std::size_t>(row) * dim +
+                   static_cast<std::size_t>(kv_head) * group * head_dim;
+    if (kv_half_) {
+      args.half = true;
+      args.keys_half =
+          k_cache_half_.data() + layer_base + head_offset + row_offset;
+      args.values_half =
+          v_cache_half_.data() + layer_base + head_offset + row_offset;
+    } else if (kv_q8_) {
+      args.q8 = true;
+      args.keys_q8 =
+          k_cache_q8_.data() + layer_base + head_offset + row_offset;
+      args.values_q8 =
+          v_cache_q8_.data() + layer_base + head_offset + row_offset;
+      args.keys_q8_scales = k_cache_q8_scales_.data() +
+                            (layer_base + head_offset + row_offset) / 32;
+      args.values_q8_scales = v_cache_q8_scales_.data() +
+                              (layer_base + head_offset + row_offset) / 32;
+    } else {
+      args.keys = k_cache_.data() + layer_base + head_offset + row_offset;
+      args.values = v_cache_.data() + layer_base + head_offset + row_offset;
+    }
+    args.kv_stride = kv_dim;
+    args.count = count;
+    args.head_dim = head_dim;
+    args.group_heads = group;
+    args.scale = 1.0F / std::sqrt(static_cast<float>(head_dim));
+    args.maxima = group_maxima_.data() + state;
+    args.sums = group_sums_.data() + state;
+    args.accumulators = group_acc_.data() + state * head_dim;
+    kernels().attention_group(args);
+  });
+
+  pool.parallel_for(rows * heads, 1, [&](int task) {
+    const int row = task / heads;
+    const int head = task % heads;
+    const int span = start_position + row + 1;
+    const int chunks =
+        span >= 1024 ? std::min(kMaxGqaChunks, std::max(4, base_chunks))
+                     : base_chunks;
+    const int chunk_size = (span + chunks - 1) / chunks;
+    const int actual_chunks = (span + chunk_size - 1) / chunk_size;
+    const int kv_head = head / group;
+    const std::size_t base =
+        (static_cast<std::size_t>(row) * kv_heads + kv_head) * kMaxGqaChunks *
+        group;
+    merge_gqa_chunks(group_maxima_.data(), group_sums_.data(),
+                     group_acc_.data(), base, actual_chunks, group,
+                     head % group, head_dim,
+                     out + static_cast<std::size_t>(row) * dim +
+                         static_cast<std::size_t>(head) * head_dim);
   });
 }
 
@@ -2707,13 +2812,20 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
       if (decode_attention) {
         // Verifier rows must take the same attention path as a sequential
         // decode so an accepted draft can never flip a near tie. The
-        // projections are still batched; only attention is per row.
-        for (int token = 0; token < chunk; ++token) {
-          attention(sequence, index, chunk_start + token,
-                    batch_q_.data() +
-                        static_cast<std::size_t>(token) * dim,
-                    batch_attn_.data() +
-                        static_cast<std::size_t>(token) * dim);
+        // projections are still batched; the grouped schedule runs every row
+        // in one dispatch, while short/head/sparse rows stay per row.
+        if (uses_gqa(chunk_start) &&
+            !uses_sparse(chunk_start + chunk - 1)) {
+          attention_gqa_rows(sequence, index, chunk_start, chunk,
+                             batch_q_.data(), batch_attn_.data());
+        } else {
+          for (int token = 0; token < chunk; ++token) {
+            attention(sequence, index, chunk_start + token,
+                      batch_q_.data() +
+                          static_cast<std::size_t>(token) * dim,
+                      batch_attn_.data() +
+                          static_cast<std::size_t>(token) * dim);
+          }
         }
       } else {
         attention_batch(sequence, index, chunk_start, chunk);
