@@ -10626,6 +10626,25 @@ without enough accepted tokens. Verdict: REJECTED, source reverted; the
 four-token lock stays. Raw: reports/ab-wave90-cont-lock3.txt,
 reports/ab-wave90-cont-lock3-b.txt. scripts/test.cmd passes 100%.
 
+## 2026-12-01 - Decode GQA four chunks vs eight (REJECTED, reverted)
+
+Wave 91 completed the decode chunk bracket: long-span decode attention was
+forced to four history chunks (the shipped formula picks eight at 12 workers
+and three KV heads). Arithmetic stayed self-consistent; ids identical.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), greedy speculative
+decode tokens/s:
+
+| sample | before (8) | after (4) | change | wins |
+|---|---|---|---|---|
+| batch 1 | 155.26 t/s | 146.75 t/s | -5.48% | 0/6 |
+
+Four chunks leave too little history parallelism for the 12-worker decode
+pool. With wave 84's six-chunk result flat and wave 80's ten-chunk result flat,
+eight is the measured optimum. Verdict: REJECTED, source reverted; no code
+ships. Raw: reports/ab-wave91-decode-chunks4.txt. scripts/test.cmd passes
+100%.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened
