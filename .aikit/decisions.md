@@ -275,3 +275,10 @@ performance claim in ADR-029 is unchanged: a quiet-box recheck measured
 - **Context**: Continuous speculation committed a history-locked token without checking the decode row's argmax, unlike the shipped single-stream path; a spurious lock could emit a non-greedy id.
 - **Decision**: Compute argmax of the slot's decode row once and fall back to plain decode when it differs from the locked token. No extra forward pass or rows.
 - **Consequences**: Byte-identical ids and token counts in every A/B pair; aggregate throughput flat across 28 headline pairs (sign flips between windows). scripts/test.cmd passed. Integer-dot alternatives were all killed by prior art.
+
+### ADR-038: 14-worker prefill pool for 129-256-token prompts
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: A 24-pair interleaved test showed 14 workers beat the default at 256-token prefill on 576-dim models (24/24, +4.64%) while earlier 12-pair data was considered too noisy to ship.
+- **Decision**: Add a lazy 14-worker pool selected by prefill_run for 129-256-token prompts on <=768-dim models with explicit --threads and no prefill override; use it for matvec bands and attention_batch. Keep all existing width tiers.
+- **Consequences**: pp256 +4.50% (11/12), ids identical; pp64/128/512 and continuous controls flat; scripts/test.cmd passed.

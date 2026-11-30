@@ -9226,3 +9226,34 @@ pages) is blocked by the absent SeLockMemoryPrivilege. Verdict: no code change;
 gate remains 100% tests. Raw data: reports/ab-wave39-cap24-*.txt (wave 39),
 reports/ab-wave25-slots20.txt (20-slot probe), and both subagents' read-only
 CLI measurements recorded above.
+
+## 2026-11-30 - 14-worker prefill path for 129-256-token prompts (KEPT)
+
+Wave 28 found the first new speed win in several waves. A subagent audited
+the earlier width data and showed that K=14 at n=256 had only a 12-pair test
+(10/12) plus rotation data, never the decisive 24-pair protocol that rejected
+K=12 at 18/24. I ran that decisive test: default vs --prefill-threads 14,
+24 interleaved alternating pairs, byte-identical ids in every pair:
+default 1050.10 t/s, K14 1098.80 t/s, +4.64%, **24/24 wins**.
+
+Implementation: a lazily created 14-worker long_prefill_pool_ in Qwen2, used
+for both matvec bands and attention_batch when prefill_run sees a 129-256-token
+prompt on a <=768-dim model with explicit --threads and no --prefill-threads
+override. Existing <=64 (10 workers) and 65-128 (12 workers) paths and all
+wider/longer paths are unchanged.
+
+Interleaved A/B against the preserved pre-change binary
+(reports/baseline-wave28-hint14/tge.exe), SmolLM2-135M Q8_0 --threads 6,
+byte-identical ids in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp256 | 1011.50 t/s | 1057.00 t/s | +4.50% | 11/12 |
+| pp128 (control) | 1011.85 | 1014.65 | +0.28% | 5/8 |
+| pp64 (control) | 779.35 | 779.35 | 0.00% | 5/8 |
+| pp512 (control) | 947.85 | 946.75 | -0.12% | 4/8 |
+| continuous 8 slots | 299.51 | 298.66 | -0.28% | 5/12 |
+| continuous auto32 | 525.92 | 533.45 | +1.43% | 6/12 |
+
+The target shape clears the ~78% bar; all controls are flat inside box noise.
+scripts/test.cmd passes 100% tests. Raw: reports/ab-wave28-hint14-*.txt.

@@ -1,54 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1795988258.69199,
-    "completed_head": "746cd233e5e82bc60e8a074816ca031e2eaa18f5",
-    "completed_tree": "8e4d4027b6d20697ea1255f0d6e0b47539e2d0c9",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1795995454.44418,
-    "owner": "opencode:ses-d0-wave19",
-    "started_by": "opencode:ses-d0-wave19",
-    "status": "completed",
-    "task_id": "TGE-D0CHECK",
-    "updated_at": 1795988254.44418
+    "lease_until": 1796023179.17496,
+    "owner": "opencode:ses-hint14-wave28",
+    "started_by": "opencode:ses-hint14-wave28",
+    "status": "in_progress",
+    "task_id": "TGE-HINT14",
+    "updated_at": 1796015979.17496
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-priority-wave43",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: SmolLM2 Q8_0 +45.16% (9/12) and +51.23% (11/12 reversed) = 20/24 wins; Qwen2-1.5B +3.00% (7/8); transcripts identical; generate text identical; 100% tests; ADR-031",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-PRIORITY-ALL",
-      "timestamp": 1795978569.92247,
-      "timestamp_str": "2026-11-29 21:56:09"
-    },
-    {
-      "agent": "opencode:ses-priority-wave43",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports/ is local-only A/B data and baseline binary; reforge state is foreign",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/",
-          "reports/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-PRIORITY-ALL' completed successfully.",
-      "head": "b253b6012ffe39c317b45bcf8b72430f5f049963",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-PRIORITY-ALL",
-      "timestamp": 1795978584.34305,
-      "timestamp_str": "2026-11-29 21:56:24"
-    },
     {
       "agent": "opencode:ses-short-prefill",
       "description": "[1/2] Use an explicit-thread-sized prefill pool only for <=32-token chunks on <=768-dim models",
@@ -366,6 +328,36 @@
       "task_id": "TGE-D0CHECK",
       "timestamp": 1795988258.69199,
       "timestamp_str": "2026-11-30 00:37:38"
+    },
+    {
+      "agent": "opencode:ses-hint14-wave28",
+      "description": "[1/2] Add a 14-worker prefill tier for 129-256-token prompts on small models",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Higher prompt tok/s at medium prompt lengths",
+        "mitigation": "Keep all other width tiers unchanged; require id parity, 78% wins, flat controls and 100% tests",
+        "risks": "contract: no token/output change; dependency: none; concurrency: new lazy pool, reset on set_threads; state: none",
+        "why": "24-pair decisive A/B showed 14 workers beat the default at pp256 with identical ids"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "b83a0a806e855517d0da9da23dd9d865ca7751eb58da19969f1020742230e99f",
+      "status": "in_progress",
+      "task_id": "TGE-HINT14",
+      "timestamp": 1796015975.1215,
+      "timestamp_str": "2026-11-30 08:19:35"
+    },
+    {
+      "agent": "opencode:ses-hint14-wave28",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: pp256 +4.50% (11/12), controls flat, ids identical; 100% tests; ADR-038",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-HINT14",
+      "timestamp": 1796015979.17496,
+      "timestamp_str": "2026-11-30 08:19:39"
     }
   ],
   "version": 1
