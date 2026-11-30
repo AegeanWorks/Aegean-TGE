@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -1727,8 +1728,8 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
     // stream is identical to the non-speculative path.
     std::vector<int> extra_first(static_cast<std::size_t>(active_count), -1);
     std::vector<int> spec_token(static_cast<std::size_t>(active_count), -1);
-    std::vector<int> spec_pattern0(static_cast<std::size_t>(active_count), -1);
-    std::vector<int> spec_pattern1(static_cast<std::size_t>(active_count), -1);
+    std::vector<std::array<int, 4>> spec_pattern(
+        static_cast<std::size_t>(active_count), {0, 0, 0, 0});
     std::vector<int> spec_period(static_cast<std::size_t>(active_count), 1);
     std::vector<int> spec_rows(static_cast<std::size_t>(active_count), 1);
     if (active_count > 0) {
@@ -1745,25 +1746,34 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
           continue;
         }
         const int token = h[static_cast<std::size_t>(n - 1)];
-        const int previous = h[static_cast<std::size_t>(n - 2)];
         int period = 0;
-        int pattern0 = 0;
-        int pattern1 = 0;
-        if (h[static_cast<std::size_t>(n - 2)] == token &&
-            h[static_cast<std::size_t>(n - 3)] == token &&
-            h[static_cast<std::size_t>(n - 4)] == token) {
-          period = 1;
-          pattern0 = token;
-          pattern1 = token;
-        } else if (previous != token &&
-                   h[static_cast<std::size_t>(n - 3)] == token &&
-                   h[static_cast<std::size_t>(n - 4)] == previous) {
-          period = 2;
-          pattern0 = previous;
-          pattern1 = token;
+        for (int candidate = 1; candidate <= 4; ++candidate) {
+          if (n < 2 * candidate) {
+            continue;
+          }
+          bool ok = true;
+          for (int i = 0; i < 2 * candidate; ++i) {
+            if (h[static_cast<std::size_t>(n - 1 - i)] !=
+                h[static_cast<std::size_t>(n - 1 - i - candidate)]) {
+              ok = false;
+              break;
+            }
+          }
+          if (ok) {
+            period = candidate;
+            break;
+          }
         }
-        if (period == 0 || model->config().is_end_token(token) ||
-            model->config().is_end_token(pattern0)) {
+        if (period == 0) {
+          continue;
+        }
+        std::array<int, 4> pattern = {0, 0, 0, 0};
+        for (int i = 0; i < period; ++i) {
+          pattern[static_cast<std::size_t>(i)] =
+              h[static_cast<std::size_t>(n - period + i)];
+        }
+        if (model->config().is_end_token(token) ||
+            model->config().is_end_token(pattern[0])) {
           continue;
         }
         // A verified slot emits accepted drafts plus one bonus token, so its
@@ -1776,9 +1786,8 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
         }
         eligible.push_back(index);
         caps[static_cast<std::size_t>(index)] = cap;
-        locked_token[static_cast<std::size_t>(index)] = pattern0;
-        spec_pattern0[static_cast<std::size_t>(index)] = pattern0;
-        spec_pattern1[static_cast<std::size_t>(index)] = pattern1;
+        locked_token[static_cast<std::size_t>(index)] = pattern[0];
+        spec_pattern[static_cast<std::size_t>(index)] = pattern;
         spec_period[static_cast<std::size_t>(index)] = period;
       }
       std::vector<int> extra(static_cast<std::size_t>(active_count), 0);
@@ -1817,9 +1826,8 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
             static_cast<int>(batch_tokens.size());
         for (int row = 1; row < rows; ++row) {
           const int draft =
-              ((row - 1) % period == 0)
-                  ? spec_pattern0[static_cast<std::size_t>(index)]
-                  : spec_pattern1[static_cast<std::size_t>(index)];
+              spec_pattern[static_cast<std::size_t>(index)]
+                          [static_cast<std::size_t>((row - 1) % period)];
           batch_tokens.push_back(draft);
           batch_positions.push_back(slots[static_cast<std::size_t>(slot)].position + row);
           batch_sequences.push_back(slot);
@@ -1872,8 +1880,8 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
       }
       const int first_extra = extra_first[static_cast<std::size_t>(index)];
       const int period = spec_period[static_cast<std::size_t>(index)];
-      const int pattern0 = spec_pattern0[static_cast<std::size_t>(index)];
-      const int pattern1 = spec_pattern1[static_cast<std::size_t>(index)];
+      const std::array<int, 4>& pattern =
+          spec_pattern[static_cast<std::size_t>(index)];
       int accepted = 1;
       while (accepted < rows - 1) {
         const int row = first_extra + accepted - 1;
@@ -1881,7 +1889,7 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
             logits + static_cast<std::size_t>(row) * static_cast<std::size_t>(vocab),
             vocab);
         const int expected =
-            (accepted % period == 0) ? pattern0 : pattern1;
+            pattern[static_cast<std::size_t>(accepted % period)];
         if (predicted != expected) {
           break;
         }
@@ -1894,7 +1902,7 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
           break;
         }
         const int next_token =
-            (count_index % period == 0) ? pattern0 : pattern1;
+            pattern[static_cast<std::size_t>(count_index % period)];
         entry.generated.push_back(next_token);
         ++decode_tokens;
         if (model->config().is_end_token(next_token)) {

@@ -1,49 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796078089.45377,
-    "completed_head": "9b09d9f680ba550aeec1321a8e0c50386abd399d",
-    "completed_tree": "eed4e85473fa7bda87d81dcee6a81c1bfc67dd19",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796085274.68674,
-    "owner": "opencode:ses-periodn-wave102",
-    "started_by": "opencode:ses-periodn-wave102",
-    "status": "completed",
-    "task_id": "TGE-PERIODN",
-    "updated_at": 1796078074.68674
+    "lease_until": 1796085492.64544,
+    "owner": "opencode:ses-contperiodn-wave103",
+    "started_by": "opencode:ses-contperiodn-wave103",
+    "status": "in_progress",
+    "task_id": "TGE-CONTPERIODN",
+    "updated_at": 1796078292.64544
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-sessionsfuse-wave93",
-      "description": "[1/2] Fuse the sessions speculative steady state",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Aggregate sessions decode +32% to +38% over wave 92",
-        "mitigation": "Fuse only when the bonus continues the period; three A/B samples, transcript compared to plain generate",
-        "risks": "contract: transcripts identical; dependency: none; concurrency: per-session state; state: bonus KV row deferred",
-        "why": "Full accepts still paid a correction forward for the bonus successor logits"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "0d2dea0db8b4b6deca33dbc974dfb24241632c835ab79f9adfa4d350da4b40ff",
-      "status": "in_progress",
-      "task_id": "TGE-SESSIONSFUSE",
-      "timestamp": 1796075110.82151,
-      "timestamp_str": "2026-12-01 00:45:10"
-    },
-    {
-      "agent": "opencode:ses-sessionsfuse-wave93",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: fused sessions speculation +32.03%/+35.73%/+37.85% aggregate (18/18), transcripts identical; 4/4 gates",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-SESSIONSFUSE",
-      "timestamp": 1796075126.95318,
-      "timestamp_str": "2026-12-01 00:45:26"
-    },
     {
       "agent": "opencode:ses-sessionsfuse-wave93",
       "delivery": {
@@ -328,6 +295,36 @@
       "task_id": "TGE-PERIODN",
       "timestamp": 1796078089.45377,
       "timestamp_str": "2026-12-01 01:34:49"
+    },
+    {
+      "agent": "opencode:ses-contperiodn-wave103",
+      "description": "[1/2] Generalize continuous-batching speculation to periods 1-4",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Period-3 aggregate +70.86% with identical transcript",
+        "mitigation": "Two-cycle detection, wave-100 bonus bound, A/B and baseline transcript compare",
+        "risks": "contract: transcript parity; dependency: none; concurrency: per-slot patterns; state: four-entry pattern",
+        "why": "Continuous locks recognized only periods 1/2; period-3/4 workloads exist"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "9d4ea0236e700b2200f7b264d3b7bed646c64695139c13ef2a3023fcfcce9637",
+      "status": "in_progress",
+      "task_id": "TGE-CONTPERIODN",
+      "timestamp": 1796078279.27374,
+      "timestamp_str": "2026-12-01 01:37:59"
+    },
+    {
+      "agent": "opencode:ses-contperiodn-wave103",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: general-period continuous +70.86% period-3 (4/4), transcript identical; 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-CONTPERIODN",
+      "timestamp": 1796078292.64544,
+      "timestamp_str": "2026-12-01 01:38:12"
     }
   ],
   "version": 1

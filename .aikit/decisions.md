@@ -516,3 +516,10 @@ scripts/test.cmd passed.
 - **Context**: ADR-063/065 handled period-2 only; Qwen2-1.5B seeds produce clean period-3 and period-4 streams.
 - **Decision**: Detect the smallest period 1-4 supported by two cycles, draft that pattern, verify six rows, accept the prefix, emit the bonus, and keep a fused state with the pattern rotated by the accepted count.
 - **Consequences**: Seed-25 period-3 A/B: 15.66 -> 34.40 t/s aggregate (+119.67%, 4/4); transcripts match plain generate for period-3 and period-4 seed 10; scripts/test.cmd passes 200/200.
+
+### ADR-067: General-period continuous-batching speculation
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: Continuous speculation recognized period-1/2 only; Qwen seeds produce clean period-3/4 streams.
+- **Decision**: Detect the smallest period 1-4 supported by two cycles and index draft rows, acceptance and emission through a per-slot four-entry pattern array.
+- **Consequences**: Seed-25 period-3 A/B: 23.66 -> 40.42 t/s aggregate (+70.86%, 4/4), transcript identical to plain continuous; scripts/test.cmd passes 200/200.

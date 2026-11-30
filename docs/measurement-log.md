@@ -10911,3 +10911,23 @@ aggregate decode tokens/s:
 Transcripts match plain `generate` byte for byte for both seed 25 (period 3)
 and seed 10 (period 4). scripts/test.cmd passes 100% tests (200 cases). Raw:
 reports/ab-wave102-sessions-general.txt.
+
+## 2026-12-01 - General-period continuous-batching speculation (KEPT)
+
+Wave 103 extended the continuous scheduler from period-1/2 locks to the
+smallest period 1-4 supported by two cycles, using the constructed Qwen2-1.5B
+seed-25 (`16 16 25 ...`, period 3) and seed-10 (`16 11 308 10 ...`,
+period 4) workloads. Draft rows, acceptance and emission now index a
+per-slot four-entry pattern array; the bonus double-count fix from wave 100 is
+unchanged.
+
+Interleaved A/B, seed-25 period-3 workload, 4 requests / 2 slots / 32 tokens /
+2 threads, aggregate decode tokens/s:
+
+| sample | before (period 1/2 only) | after (general 1-4) | change | wins |
+|---|---|---|---|---|
+| batch 1 | 23.66 t/s | 40.42 t/s | +70.86% | 4/4 |
+
+The transcript matches the plain continuous baseline byte for byte. scripts/
+test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave103-cont-general.txt.
