@@ -10693,6 +10693,23 @@ reports/ab-wave93-sessions-fused.txt,
 reports/ab-wave93-sessions-fused-b.txt,
 reports/ab-wave93-main-sessions-fused.txt.
 
+## 2026-12-01 - Fuse after any period-continuing bonus (REJECTED, reverted)
+
+Wave 94 tested extending the sessions fused state from full accepts to any
+accept whose bonus still equals the period-1 token (i.e., also after partial
+accepts). Tokens remain verified, so transcripts stayed identical.
+
+Interleaved A/B, 2 sessions x 32 tokens, aggregate decode tokens/s:
+
+| sample | before (full accept only) | after (any continuing bonus) | change | wins |
+|---|---|---|---|---|
+| batch 1 | 456.42 t/s | 447.91 t/s | -1.86% | 1/6 |
+
+A partial accept usually means the chain is already breaking; a six-row verify
+on the bonus costs more than the one-row correction forward it replaces.
+Verdict: REJECTED, source reverted; fusion stays gated on a full accept. Raw:
+reports/ab-wave94-sessions-fuse-partial.txt. scripts/test.cmd passes 100%.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened
