@@ -10784,6 +10784,20 @@ The session transcript matches plain `generate --tokens 11` byte for byte
 (`16 11 16 11 ...`). scripts/test.cmd passes 100% tests (200 cases). Raw:
 reports/ab-wave98-sessions-period2.txt.
 
+## 2026-12-01 - Continuous-batching period-2 speculation (REJECTED, transcript mismatch)
+
+Wave 99 extended the continuous scheduler's speculation from a period-1 lock to
+an alternating period-2 pattern, using the Qwen2-1.5B seed-11 workload
+(`16 11 16 11 ...`). The baseline continuous run with the same seed alternates
+cleanly, but the period-2 scheduler emitted duplicated tokens
+(`... 11 11 ...` at positions 10-11, 20-21, 30-31).
+
+The draft/accept/position bookkeeping in the multi-slot path is not correct for
+period-2; the transcript diverges from the baseline, so the change was rejected
+before any speed A/B. Source reverted, no code ships. The sessions period-2 path
+(wave 98) remains valid because its transcript matches plain greedy exactly.
+scripts/test.cmd passes 100% on the reverted tree.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened
