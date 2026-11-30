@@ -9952,3 +9952,21 @@ Controls: pp32 --threads 6 -0.31% (2/8), pp96 --threads 6 +0.83% (5/8),
 continuous auto32 -0.42% (5/12) â€” all flat inside box noise. Both targets
 clear the ~78% bar in both batches. scripts/test.cmd passes 100% tests.
 Raw: reports/ab-wave58-shortexplicit-*.txt.
+
+## 2026-11-30 - 13-worker short tier (REJECTED, reverted)
+
+Wave 59 raised the 33-64 short tier from 12 to 13 workers in both
+`short_prefill_pool()` and `short_hint_`, leaving every other tier, gate and
+selection unchanged. The archived batch files (reports/ab-wave59-short13-*.txt)
+reported +4.46%/+4.43% at pp48 and +4.55%/+3.32% at pp64 default, but they were
+written within two minutes across five configurations.
+
+A serial interleaved recheck against the preserved pre-change binary
+(reports/baseline-wave59-short13/tge.exe) did not reproduce that gain:
+def48 6-pair batch -5.81% (1/6), then a 12-pair batch +0.86% (6/12); combined
+18 pairs -1.5% (7/18), ids identical. Thirteen workers is inside or below the
+box noise for this pool, consistent with its 10-physical-core topology, so the
+change is rejected and the source is back at 12 workers.
+
+Raw: reports/ab-wave59-recheck-def48.txt,
+reports/ab-wave59-recheck2-def48.txt. scripts/test.cmd passes 100% tests.
