@@ -9399,3 +9399,31 @@ in every pair:
 The target shape clears the ~78% bar decisively; controls are flat inside box
 noise. scripts/test.cmd passes 100% tests (199 cases). Raw:
 reports/ab-wave34-hint4096-*.txt.
+
+## 2026-11-30 - 13-worker long-prefill pool (REJECTED, fully reverted)
+
+Wave 35 tested whether 13 workers beat the shipped 14-worker long-prefill pool.
+A flag-only proxy suggested yes: at pp4096, --prefill-threads 13 gave 475.95
+vs --prefill-threads 14 459.95 t/s (+3.48%, 11/12 pairs, ids identical),
+and at n256/n512/n1024 the proxy also favoured 13 (+1.8% to +2.1%).
+
+Changing the actual pool size and prefill_hint_ from 14 to 13 produced the
+OPPOSITE result against the preserved shipped binary
+(reports/baseline-wave35-hint13/tge.exe), ids identical in every pair:
+
+| test | before (14) | after (13) | paired change | wins |
+|---|---|---|---|---|
+| pp256 | 1115.60 t/s | 1057.40 t/s | -5.22% | 2/10 |
+| pp512 | 1043.75 | 978.60 | -6.24% | 1/10 |
+| pp1024 | 903.20 | 857.20 | -5.09% | 0/10 |
+| pp4096 | 487.65 | 470.90 | -3.43% | 0/8 |
+
+Every shape regressed, decisively. The proxy is not equivalent to the hint
+path: --prefill-threads sets prefill_threads_override_, which resizes the
+whole prefill pool, whereas the hint selects a separate lazy pool and a
+per-call worker count; their interaction with attention_batch and band
+partitioning differs. Lesson recorded: flag-only proxies for worker-count
+changes must be confirmed with an actual source A/B before shipping.
+
+Verdict: REJECTED, 14 restored, scripts/test.cmd passes 100% tests. Raw:
+reports/ab-wave35-hint13-*.txt, reports/wave35-width4096*.txt.
