@@ -6,7 +6,12 @@
 // is unit-testable without a model (see review-uninitialized-draft-slot).
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace tge::cli {
@@ -240,6 +245,59 @@ inline bool prompt_lookup_draft(const std::vector<int>& history, int* draft,
     }
   }
   return false;
+}
+
+/// True when any `span`-length window of `values` occurs at least
+/// `min_repeats` times. Used to opt greedy generation into prompt-lookup
+/// speculation only when the prompt actually offers repetitive anchors; a
+/// hash collision can only add a harmless (lossless) draft attempt.
+template <typename T>
+inline bool repeated_ngrams(const std::vector<T>& values, int span,
+                            int min_repeats) {
+  if (span < 1 || min_repeats < 2 ||
+      static_cast<int>(values.size()) < span) {
+    return false;
+  }
+  std::unordered_map<std::uint64_t, int> counts;
+  counts.reserve(values.size());
+  const std::hash<T> hasher;
+  for (std::size_t start = 0; start + static_cast<std::size_t>(span) <=
+                               values.size();
+       ++start) {
+    std::uint64_t key = 1469598103934665603ull;
+    for (int offset = 0; offset < span; ++offset) {
+      key ^= static_cast<std::uint64_t>(hasher(values[start + offset]));
+      key *= 1099511628211ull;
+    }
+    if (++counts[key] >= min_repeats) {
+      return true;
+    }
+  }
+  return false;
+}
+
+inline bool repeated_token_ngrams(const std::vector<int>& tokens, int span,
+                                  int min_repeats) {
+  return repeated_ngrams(tokens, span, min_repeats);
+}
+
+/// Word-level twin for text prompts, lowercased and split on non-alphanumerics.
+inline bool repeated_word_ngrams(const std::string& text, int span,
+                                 int min_repeats) {
+  std::vector<std::string> words;
+  std::string current;
+  for (const unsigned char character : text) {
+    if (std::isalnum(character) != 0) {
+      current.push_back(static_cast<char>(std::tolower(character)));
+    } else if (!current.empty()) {
+      words.push_back(current);
+      current.clear();
+    }
+  }
+  if (!current.empty()) {
+    words.push_back(current);
+  }
+  return repeated_ngrams(words, span, min_repeats);
 }
 
 }  // namespace tge::cli

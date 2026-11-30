@@ -10013,3 +10013,33 @@ reports/ab-wave62-headmajor-pp2160.txt,
 reports/ab-wave62-headmajor-pp2160-b.txt, ids identical.
 
 scripts/test.cmd passes 100% tests after each revert.
+
+## 2026-11-30 - Automatic prompt-lookup speculation on repetitive greedy prompts (KEPT)
+
+Wave 63. `--speculative` was opt-in even though prompt-lookup is lossless for
+greedy generation. It was kept opt-in because on a non-repetitive prompt it pins
+the per-head attention schedule (the verifier and a sequential decode must take
+the same path) and forfeits the grouped schedule's long-context advantage. But
+the prompt itself says whether there is an anchor: a greedy prompt with a
+repeated 4-gram gives the lookup a real continuation.
+
+Default greedy generation now scans the prompt (token ids for `--tokens`,
+lowercased words for text) for any 4-gram occurring at least twice and enables
+speculation only then. `--no-speculative` disables the automatic path,
+`--speculative` still forces it, and sampled generation, a chosen attention
+schedule, sparse attention or GPU offload never auto-enable it. The resolved
+line and a one-line stderr note make the decision visible.
+
+Interleaved A/B on docs/architecture.md (3093 tokens, 64 greedy tokens),
+default auto vs `--no-speculative`, generated ids byte-identical in every pair:
+
+| test | batch 1 | batch 2 |
+|---|---|---|
+| decode tok/s | +56.07% (6/6) | +61.81% (6/6) |
+| before -> after | 11.77 -> 18.37 | 11.24 -> 18.20 |
+
+The gate is also its own negative control: a 6567-token prompt of random words
+has zero repeated 4-grams, so the default stays `speculation=off` at 10.44
+tok/s while forced `--speculative` is slower (9.11 t/s). scripts/test.cmd
+passes 100% tests (200 cases). Raw: reports/ab-wave63-autospec-arch.txt,
+reports/ab-wave63-autospec-arch-b.txt.

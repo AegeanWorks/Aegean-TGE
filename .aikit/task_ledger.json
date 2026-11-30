@@ -1,53 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796049710.02247,
-    "completed_head": "4f3101a09303c5262ea5d9e29fc6a28a305f1572",
-    "completed_tree": "706acbffbd7785d825e09826b27b8287e9e28aea",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796056906.16335,
-    "owner": "opencode:ses-shortexplicit-wave58",
-    "started_by": "opencode:ses-shortexplicit-wave58",
-    "status": "completed",
-    "task_id": "TGE-SHORTEXPLICIT",
-    "updated_at": 1796049706.16335
+    "lease_until": 1796067770.28062,
+    "owner": "opencode:ses-autospec-wave63",
+    "started_by": "opencode:ses-autospec-wave63",
+    "status": "in_progress",
+    "task_id": "TGE-AUTOSPEC",
+    "updated_at": 1796060570.28062
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-mid13-wave43",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: default pp96 +4.80% (10/12), pp128 +6.64% (12/12), explicit-thread variants win, ids identical, controls flat, 100% tests",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-MID13",
-      "timestamp": 1796036011.99685,
-      "timestamp_str": "2026-11-30 13:53:31"
-    },
-    {
-      "agent": "opencode:ses-mid13-wave43",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports/ is local-only A/B data; reforge state is foreign",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-MID13' completed successfully.",
-      "head": "9598714cdc476273d584a556b5b45178ce417051",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-MID13",
-      "timestamp": 1796036015.17345,
-      "timestamp_str": "2026-11-30 13:53:35"
-    },
     {
       "agent": "opencode:ses-shortsplit-wave48",
       "description": "[1/2] Split the short prefill tier: 11 workers <=32 tokens, 12 for 33-64",
@@ -359,6 +322,36 @@
       "task_id": "TGE-SHORTEXPLICIT",
       "timestamp": 1796049710.02247,
       "timestamp_str": "2026-11-30 17:41:50"
+    },
+    {
+      "agent": "opencode:ses-autospec-wave63",
+      "description": "[1/2] Auto-enable prompt-lookup speculation for greedy prompts with repeated 4-grams",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Decode throughput on repetitive prompts without changing a single generated id; explicit --no-speculative escape",
+        "mitigation": "Unit-test the n-gram gate; two interleaved A/B batches with ids identical; verify a non-repetitive prompt keeps speculation off",
+        "risks": "contract: greedy ids must stay byte-identical; dependency: none; concurrency: prompt scan is read-only before load; state: none",
+        "why": "Greedy prompts with repeated n-grams waste the existing lossless prompt-lookup verifier because speculation was opt-in"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "a80762f6131286dc86abab896da777fc21feb6d5121b5f6e4a835b013715c7b0",
+      "status": "in_progress",
+      "task_id": "TGE-AUTOSPEC",
+      "timestamp": 1796060406.03423,
+      "timestamp_str": "2026-11-30 20:40:06"
+    },
+    {
+      "agent": "opencode:ses-autospec-wave63",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: auto prompt-lookup on repetitive greedy prompts +56.07%/+61.81% (6/6 each), ids identical; unique prompt stays off; 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-AUTOSPEC",
+      "timestamp": 1796060570.28062,
+      "timestamp_str": "2026-11-30 20:42:50"
     }
   ],
   "version": 1

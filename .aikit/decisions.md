@@ -390,3 +390,10 @@ scripts/test.cmd passed.
 - **Context**: The 33-64 short tier was default-only; explicit --threads runs used the same 12-worker pool but only 6 workers.
 - **Decision**: Apply short_hint_=12 to explicit-thread runs too, with identical matvec and attention selection; mid and tiny tiers unchanged.
 - **Consequences**: Two replicated interleaved A/B batches with identical ids: pp48 +8.10%/+7.27% (10/12 each), pp64 +11.13%/+9.35% (12/12 each); pp32/pp96/continuous controls flat; scripts/test.cmd passed.
+
+### ADR-049: Automatic prompt-lookup speculation for repetitive greedy prompts
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: Prompt-lookup speculation is lossless for greedy ids but was opt-in, so repetitive prompts paid full decode cost even though the lookup had an anchor.
+- **Decision**: For greedy generation with default Auto attention (no sparse, GPU off), enable speculation automatically when the prompt contains a 4-gram that occurs at least twice; `--no-speculative` disables it and `--speculative` still forces it. Sampled generation stays opt-in.
+- **Consequences**: Two interleaved batches on docs/architecture.md with byte-identical ids: +56.07% (6/6) and +61.81% (6/6); a 6567-token random-word prompt has no repeated 4-gram and stays on the plain path; scripts/test.cmd passes 200/200.

@@ -14,6 +14,8 @@ using tge::cli::command_usage;
 using tge::cli::format_resolved;
 using tge::cli::KvSelection;
 using tge::cli::Preflight;
+using tge::cli::repeated_token_ngrams;
+using tge::cli::repeated_word_ngrams;
 using tge::cli::validate_preflight;
 
 TGE_TEST(cli_admission_row_counts_existing_once) {
@@ -25,6 +27,20 @@ TGE_TEST(cli_admission_row_counts_existing_once) {
   TGE_CHECK(admission_last_row(3, 8) == 10);
   TGE_CHECK(admission_last_row(5, 1) == 5);
   TGE_CHECK(admission_last_row(4, 16) == 19);
+}
+
+TGE_TEST(cli_repeated_ngrams_gate_auto_speculation) {
+  // The automatic speculative path is enabled only when the prompt offers a
+  // repeated 4-gram anchor; unique prompts must stay on the plain path.
+  TGE_CHECK(!repeated_token_ngrams({1, 2, 3, 4, 5, 6, 7, 8}, 4, 2));
+  TGE_CHECK(repeated_token_ngrams({1, 2, 3, 4, 9, 1, 2, 3, 4}, 4, 2));
+  TGE_CHECK(repeated_token_ngrams({7, 7, 7, 7, 7}, 4, 2));
+  TGE_CHECK(!repeated_word_ngrams(
+      "alpha beta gamma delta epsilon zeta eta theta", 4, 2));
+  TGE_CHECK(repeated_word_ngrams(
+      "alpha beta gamma delta, alpha beta gamma delta", 4, 2));
+  TGE_CHECK(repeated_word_ngrams(
+      "Code: alpha beta gamma; code: alpha beta gamma", 4, 2));
 }
 
 TGE_TEST(cli_kv_last_flag_wins) {

@@ -116,8 +116,10 @@ void print_usage(std::FILE* stream = stdout) {
       "        --sparse         static sparse subset: sink(4)+stride+window\n"
       "        --sparse-window N  most-recent kept positions (default 512)\n"
       "        --sparse-stride N  every N-th middle position kept (default 4)\n"
-      "        --speculative    prompt-lookup speculation: greedy +-penalty,\n"
-      "                         temperature-only sampling (other cuts fall back)\n"
+      "        --speculative    force prompt-lookup speculation: greedy +-penalty,\n"
+      "                         temperature-only sampling (other cuts fall back);\n"
+      "                         greedy prompts with repeated 4-grams are automatic\n"
+      "        --no-speculative disable the automatic repetitive-prompt path\n"
       "        --no-fuse        A/B gate: disable fused steady state (baseline\n"
       "                         correction-forward path, same binary)\n"
       "        --no-skip        A/B gate: disable SKIP-locked fast path\n"
@@ -509,7 +511,8 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
                      int context_limit, bool print_text,
                      VocabularyMode vocabulary,
                      tge::models::AttentionMode attention_mode,
-                     bool speculative, bool vnni, bool kq8, bool kq8d_head,
+                     bool speculative, bool no_speculative, bool vnni,
+                     bool kq8, bool kq8d_head,
                      bool kq8d_down, bool kq8d_attn, bool kv_half, bool kv_q8,
                      bool kv_auto, bool prefetch, int prefill_threads,
                      bool pin_threads,
@@ -543,6 +546,24 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
     std::fprintf(stderr, "generate: --gpu on needs a ready GPU backend (%s)\n",
                  tge::gpu::info().name);
     return 2;
+  }
+
+  // Greedy prompts with repeated 4-grams give prompt-lookup a real anchor, so
+  // enable the lossless speculative path automatically for them. Explicit
+  // --speculative still forces it; --no-speculative, a chosen attention
+  // schedule, sparse attention and GPU offload opt out.
+  const bool auto_speculative =
+      !speculative && !no_speculative && sampling.temperature <= 0.0F &&
+      attention_mode == tge::models::AttentionMode::Auto && !sparse.enabled &&
+      gpu_mode == "off" &&
+      (prompt_ids.empty()
+           ? tge::cli::repeated_word_ngrams(prompt_text, 4, 2)
+           : tge::cli::repeated_token_ngrams(prompt_ids, 4, 2));
+  if (auto_speculative) {
+    speculative = true;
+    std::fprintf(stderr,
+                 "generate: repeated prompt n-grams enable speculative decoding "
+                 "(--no-speculative disables)\n");
   }
 
   std::string error;
@@ -2153,6 +2174,7 @@ int run_generate(int argc, char** argv) {
   VocabularyMode vocabulary = VocabularyMode::Auto;
   tge::models::AttentionMode attention_mode = tge::models::AttentionMode::Auto;
   bool speculative = false;
+  bool no_speculative = false;
   bool disable_fuse = false;
   bool disable_skip = false;
   bool vnni = false;
@@ -2186,6 +2208,12 @@ int run_generate(int argc, char** argv) {
     }
     if (std::strcmp(argv[index], "--speculative") == 0) {
       speculative = true;
+      no_speculative = false;
+      continue;
+    }
+    if (std::strcmp(argv[index], "--no-speculative") == 0) {
+      speculative = false;
+      no_speculative = true;
       continue;
     }
     if (std::strcmp(argv[index], "--no-fuse") == 0) {
@@ -2401,8 +2429,9 @@ int run_generate(int argc, char** argv) {
   }
   return command_generate(model_path, prompt, prompt_text, count, threads,
                           print_ids, sampling, context_limit, print_text,
-                          vocabulary, attention_mode, speculative, vnni, kq8,
-                          kq8d_head, kq8d_down, kq8d_attn, kv_half, kv_q8,
+                          vocabulary, attention_mode, speculative,
+                          no_speculative, vnni, kq8, kq8d_head, kq8d_down,
+                          kq8d_attn, kv_half, kv_q8,
                           kv_auto, prefetch, prefill_threads, pin_threads != 0,
                           sparse, gpu_mode, disable_fuse, disable_skip,
                           resolved_tokenizer_cache);
