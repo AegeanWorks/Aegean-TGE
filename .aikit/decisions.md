@@ -460,3 +460,10 @@ scripts/test.cmd passed.
 - **Context**: The block softmax used scalar loops for the prefix maximum and final normalization while the exp loop was already AVX2.
 - **Decision**: Use `_mm256_max_ps` plus a horizontal reduction for the max, and `_mm256_mul_ps` by the same scalar for normalization.
 - **Consequences**: Interleaved A/B on docs/architecture.md with identical ids: attention -7.03% (5/6), -6.86% (6/6), -4.61% (6/6), combined 17/18; scripts/test.cmd passes 200/200.
+
+### ADR-059: Remove the zero-weight branch in the block value pass
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: The value pass branched on every softmax weight equal to zero; exp yields zero only on underflow and adding a zero product is exact.
+- **Decision**: Drop the zero-weight continue in attention_block_head_values_avx2.
+- **Consequences**: Interleaved A/B on docs/architecture.md with identical ids: attention -0.32% (5/6), -1.13% (6/6), -1.18% (6/6), combined 17/18; scripts/test.cmd passes 200/200.

@@ -10519,6 +10519,28 @@ Sixteen logical workers oversubscribe the 6P+4E topology (SMT contention); 14
 remains the measured optimum. Verdict: REJECTED, source reverted; no code
 ships. Raw: reports/ab-wave85-long16.txt. scripts/test.cmd passes 100%.
 
+## 2026-12-01 - Remove the zero-weight branch in the value pass (KEPT)
+
+Wave 87. The block value pass skipped every query/key whose softmax weight was
+exactly zero. Softmax weights are zero only on exp underflow, and adding a
+zero product leaves the accumulator unchanged (KV values are finite), so the
+branch is unnecessary. Removing it saves one compare and branch per update
+without changing arithmetic; ids stay identical.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), prefill attention time:
+
+| sample | before | after | attention change | wins |
+|---|---|---|---|---|
+| worktree batch 1 | 2292.0 ms | 2284.8 ms | -0.32% | 5/6 |
+| worktree batch 2 | 2334.7 | 2308.4 | -1.13% | 6/6 |
+| main-tree batch | 2328.7 | 2301.2 | -1.18% | 6/6 |
+
+Combined 17/18 pairs (94%); small but consistent, worth about 0.3-0.5% of
+end-to-end prefill. scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave87-nozero-attn.txt,
+reports/ab-wave87-nozero-attn-b.txt,
+reports/ab-wave87-main-nozero-attn.txt.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened

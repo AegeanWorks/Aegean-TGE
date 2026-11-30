@@ -1225,9 +1225,6 @@ void attention_block_head_values_avx2(const AttentionBlockArgs& args, int head,
         const float weight =
             args.scores[static_cast<std::size_t>(token) * args.score_stride +
                         key_index];
-        if (weight == 0.0F) {
-          continue;
-        }
         float* accumulator = tile_acc +
                              static_cast<std::size_t>(token - tile_start) *
                                  head_dim;
