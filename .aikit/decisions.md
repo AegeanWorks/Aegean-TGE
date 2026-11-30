@@ -418,3 +418,10 @@ scripts/test.cmd passed.
 - **Context**: The block kernel ran QK, softmax and the value pass serially per head; 9-head models used 9 of 14 prefill workers for the whole phase, and the value pass is roughly half the attention work.
 - **Decision**: Split the block kernel into a scores+softmax phase and a value-tile phase; `attention_batch` dispatches `heads` then `heads x ceil(tokens/8)`. The combined entry point stays for tests.
 - **Consequences**: Interleaved A/B on docs/architecture.md with identical ids: attention time -7.37% (6/6), -7.70% (6/6), -5.24% (5/6), combined 17/18; scripts/test.cmd passes 200/200.
+
+### ADR-053: Key-range split for the block-attention QK pass
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: After ADR-052 parallelized the value pass, QK+softmax still ran one task per head; 9-head models left 5 of 14 prefill workers idle.
+- **Decision**: Split QK and softmax into separate kernels; `attention_batch` dispatches `heads x key_chunks` QK tasks at equal causal-work boundaries, then `heads` softmax, then value tiles. `key_chunks = ceil(workers/heads)` capped at 4 for chunks >=32 tokens.
+- **Consequences**: Interleaved A/B on docs/architecture.md with identical ids: attention -4.45% (5/6), -8.10% (5/6), -3.78% (4/6), combined 14/18; scripts/test.cmd passes 200/200.

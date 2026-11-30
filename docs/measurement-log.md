@@ -10170,3 +10170,30 @@ and the 135M model's llama 6-thread kernel is known to be inefficient. The
 0.5B Q8_0 comparison against MSVC build 11624 remains the fairer headline:
 decode parity (45.04/45.94 vs 45.10) and prefill 75-85% of llama. Raw:
 reports/llama-current-compare.txt.
+
+## 2026-11-30 - Key-range split for block-attention QK pass (KEPT)
+
+Wave 70. Wave 69 parallelized the value pass, but pass 1 (QK scores + softmax)
+still ran one task per head, so 9-head models used 9 of 14 prefill workers.
+The kernel is now split into `attention_block_head_qk_avx2` (one key range)
+and `attention_block_head_softmax_avx2`; `attention_batch` dispatches
+`heads x key_chunks` QK tasks at equal causal-work boundaries, then `heads`
+softmax tasks, then the value tiles. Each key's scores are written by one task
+and each query keeps its key order, so output is bit-identical. `key_chunks`
+is `ceil(workers/heads)` capped at 4 and only applies for chunks of at least
+32 tokens; the old combined entry point stays for tests.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), prefill attention time,
+generated ids identical in every pair:
+
+| sample | before | after | attention change | wins |
+|---|---|---|---|---|
+| worktree batch 1 | 2583.5 ms | 2468.5 ms | -4.45% | 5/6 |
+| worktree batch 2 | 2648.2 | 2433.7 | -8.10% | 5/6 |
+| main-tree batch | 3252.6 | 3129.6 | -3.78% | 4/6 |
+
+Combined 14/18 pairs (78%), attention phase -3.8% to -8.1%, about 2-4% of
+end-to-end prefill. scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave70-key-split-attn.txt,
+reports/ab-wave70-key-split-attn-b.txt,
+reports/ab-wave70-main-key-split-attn.txt.

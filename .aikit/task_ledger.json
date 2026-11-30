@@ -1,59 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796065899.12763,
-    "completed_head": "96620f58de9613b6dd75d90be9c4c8e1ce9719ad",
-    "completed_tree": "a636af7d0477cc9dfd25f7ab78728f54da569f3d",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796073085.06363,
-    "owner": "opencode:ses-valuetiles-wave69",
-    "started_by": "opencode:ses-valuetiles-wave69",
-    "status": "completed",
-    "task_id": "TGE-VALUETILES",
-    "updated_at": 1796065885.06363
+    "lease_until": 1796074341.35469,
+    "owner": "opencode:ses-keysplit-wave70",
+    "started_by": "opencode:ses-keysplit-wave70",
+    "status": "in_progress",
+    "task_id": "TGE-KEYSPLIT",
+    "updated_at": 1796067141.35469
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-tinyexplicit-wave54",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports/ is local-only A/B data; reforge state is foreign",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-TINYEXPLICIT' completed successfully.",
-      "head": "98c03bb79c61617642a8cc7201234e9b319b5026",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-TINYEXPLICIT",
-      "timestamp": 1796046098.55329,
-      "timestamp_str": "2026-11-30 16:41:38"
-    },
-    {
-      "agent": "opencode:ses-shortexplicit-wave58",
-      "description": "[1/2] Apply the 12-worker short tier to explicit --threads invocations",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Higher 33-64-token prompt throughput for explicit-thread runs",
-        "mitigation": "Replicate two 12-pair batches, id parity, flat controls, 100% tests",
-        "risks": "contract: no token/output change; dependency: none; concurrency: same lazy pool; state: none",
-        "why": "Subagent audit confirmed this hint/invocation pair was never source-tested"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "43c253daec2a90d7da94641b1da429e3e358be1aaf1cd857de4b243140da35ff",
-      "status": "in_progress",
-      "task_id": "TGE-SHORTEXPLICIT",
-      "timestamp": 1796049705.02049,
-      "timestamp_str": "2026-11-30 17:41:45"
-    },
     {
       "agent": "opencode:ses-shortexplicit-wave58",
       "checklists": "passed",
@@ -339,6 +296,36 @@
       "task_id": "chore-1796066666",
       "timestamp": 1796066666.87756,
       "timestamp_str": "2026-11-30 22:24:26"
+    },
+    {
+      "agent": "opencode:ses-keysplit-wave70",
+      "description": "[1/2] Split the block-attention QK pass across key ranges",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Attention phase -3.8% to -8.1% with bit-identical ids",
+        "mitigation": "Equal causal-work boundaries, per-query key order unchanged, three A/B samples with id parity",
+        "risks": "contract: ids unchanged; dependency: none; concurrency: key ranges are disjoint, barrier before softmax; state: none",
+        "why": "After value tiles, QK+softmax still ran one task per head; 9-head models used 9 of 14 prefill workers"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "1ef6415fa537bd2261779e2b8bd75d0fe4035c6318471f23368c126f4c9962b9",
+      "status": "in_progress",
+      "task_id": "TGE-KEYSPLIT",
+      "timestamp": 1796067101.65232,
+      "timestamp_str": "2026-11-30 22:31:41"
+    },
+    {
+      "agent": "opencode:ses-keysplit-wave70",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: QK key-range split -4.45%/-8.10%/-3.78% attention time (14/18), ids identical; 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-KEYSPLIT",
+      "timestamp": 1796067141.35469,
+      "timestamp_str": "2026-11-30 22:32:21"
     }
   ],
   "version": 1

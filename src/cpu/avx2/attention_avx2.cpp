@@ -968,7 +968,8 @@ void attention_group_avx2(const AttentionGroupArgs& args) {
   }
 }
 
-void attention_block_head_scores_avx2(const AttentionBlockArgs& args, int head) {
+void attention_block_head_qk_avx2(const AttentionBlockArgs& args, int head,
+                               int key_begin, int key_end) {
   if (args.queries == nullptr || args.scores == nullptr || args.out == nullptr ||
       args.tokens <= 0 || args.head_dim <= 0 || args.head_dim % 8 != 0 ||
       args.context <= 0 || head < 0) {
@@ -1014,7 +1015,7 @@ void attention_block_head_scores_avx2(const AttentionBlockArgs& args, int head) 
 
   // Pass 1: QK scores. One key row feeds every query in the block that can
   // attend to it, so the row is loaded once instead of once per query.
-  for (int key_index = 0; key_index <= last_key; ++key_index) {
+  for (int key_index = key_begin; key_index < key_end; ++key_index) {
     const std::size_t row =
         static_cast<std::size_t>(key_index) * args.kv_stride;
     const float* key_f32 = nullptr;
@@ -1068,7 +1069,16 @@ void attention_block_head_scores_avx2(const AttentionBlockArgs& args, int head) 
                   key_index] = score;
     }
   }
+}
 
+void attention_block_head_softmax_avx2(const AttentionBlockArgs& args,
+                                     int head) {
+  if (args.scores == nullptr || args.tokens <= 0 || args.context <= 0 ||
+      head < 0) {
+    return;
+  }
+  const int tokens = args.tokens;
+  const int start = args.start_position;
   // Softmax per query over its causal prefix; the max/exp form mirrors
   // attention_head so the two paths agree to summation-order noise.
   for (int token = 0; token < tokens; ++token) {
@@ -1100,6 +1110,11 @@ void attention_block_head_scores_avx2(const AttentionBlockArgs& args, int head) 
       scores[index] *= inverse;
     }
   }
+}
+
+void attention_block_head_scores_avx2(const AttentionBlockArgs& args, int head) {
+  attention_block_head_qk_avx2(args, head, 0, args.start_position + args.tokens);
+  attention_block_head_softmax_avx2(args, head);
 }
 
 void attention_block_head_values_avx2(const AttentionBlockArgs& args, int head,

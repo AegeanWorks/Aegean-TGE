@@ -1838,16 +1838,56 @@ void Qwen2::attention_batch(int sequence, int layer, int start_position,
     block.scale = 1.0F / std::sqrt(static_cast<float>(head_dim));
     block.scores = scores_.data();
     block.out = batch_attn_.data();
-    // Pass 1 + softmax per head, then the value pass over heads x tiles. The
-    // value pass used to run serially inside one head task, leaving most of a
-    // 14-worker pool idle on 9-head models; tiles are independent and keep
-    // their key order, so the split is bit-identical.
+    // Split QK by key ranges, then softmax per head, then the value pass over
+    // heads x tiles. Few-head models leave workers idle when one head is one
+    // task; key ranges have no overlap and each query keeps its key order, so
+    // the split is bit-identical.
+    int key_chunks = 1;
+    if (tokens >= 32 && heads < workers) {
+      key_chunks = (workers + heads - 1) / heads;
+      if (key_chunks > 4) {
+        key_chunks = 4;
+      }
+    }
+    int key_bounds[5] = {0, 0, 0, 0, 0};
+    const int key_count = start_position + tokens;
+    if (key_chunks > 1) {
+      const long long total_work =
+          static_cast<long long>(start_position) * tokens +
+          static_cast<long long>(tokens) * (tokens + 1) / 2;
+      long long seen = 0;
+      int next = 1;
+      for (int key = 0; key < key_count && next < key_chunks; ++key) {
+        seen += (key < start_position) ? tokens
+                                       : (start_position + tokens - key);
+        const long long target = total_work * next / key_chunks;
+        if (seen >= target) {
+          key_bounds[next++] = key + 1;
+        }
+      }
+      while (next < key_chunks) {
+        key_bounds[next++] = key_count;
+      }
+      key_bounds[key_chunks] = key_count;
+    } else {
+      key_bounds[1] = key_count;
+    }
+    pool.parallel_for(heads * key_chunks, 1, [&](int task) {
+      const int head = task / key_chunks;
+      const int part = task % key_chunks;
+      cpu::AttentionBlockArgs per_head = block;
+      per_head.kv_head_offset = (head / group) * head_dim;
+      per_head.scores =
+          block.scores + static_cast<std::size_t>(head) * context_;
+      cpu::attention_block_head_qk_avx2(per_head, head, key_bounds[part],
+                                        key_bounds[part + 1]);
+    });
     pool.parallel_for(heads, 1, [&](int head) {
       cpu::AttentionBlockArgs per_head = block;
       per_head.kv_head_offset = (head / group) * head_dim;
       per_head.scores =
           block.scores + static_cast<std::size_t>(head) * context_;
-      cpu::attention_block_head_scores_avx2(per_head, head);
+      cpu::attention_block_head_softmax_avx2(per_head, head);
     });
     constexpr int kValueTile = 8;
     const int tiles = (tokens + kValueTile - 1) / kValueTile;

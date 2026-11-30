@@ -370,6 +370,9 @@ void attention_block_head_avx2(const AttentionBlockArgs& args, int head);
 /// Split phases of the block kernel so the value pass can run one tile per
 /// pool task (heads x tiles) instead of serially inside each head.
 void attention_block_head_scores_avx2(const AttentionBlockArgs& args, int head);
+void attention_block_head_qk_avx2(const AttentionBlockArgs& args, int head,
+                                  int key_begin, int key_end);
+void attention_block_head_softmax_avx2(const AttentionBlockArgs& args, int head);
 void attention_block_head_values_avx2(const AttentionBlockArgs& args, int head,
                                       int query_begin, int query_end);
 
