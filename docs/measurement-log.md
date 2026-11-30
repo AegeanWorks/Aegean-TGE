@@ -10355,6 +10355,26 @@ the fixed dispatch stays. Raw: reports/ab-wave77-i8-prefillpool-attn.txt,
 reports/ab-wave77-i8-maxchunks-attn.txt,
 reports/ab-wave77-i8-prefillpoolonly-attn.txt. scripts/test.cmd passes 100%.
 
+## 2026-11-30 - Prefill pool for grouped i8 with decode chunk count (REJECTED, reverted)
+
+Wave 78 isolated the two changes from wave 77: `attention_gqa_rows` used the
+prefill pool (14 workers) while holding the key-chunk split at the decode value
+(eight chunks at 12 workers), so the extra workers added only parallelism and
+no merge states. Arithmetic and ids were unchanged.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), `--kv i8`, prefill
+attention time:
+
+| sample | before (decode pool) | after (prefill pool) | change | wins |
+|---|---|---|---|---|
+| batch 1 | 2174.0 ms | 2243.0 ms | +3.17% slower | 0/6 |
+
+The decode pool still wins: its 12 workers suit this kernel better than 14,
+even without the extra chunks. Verdict: REJECTED, source reverted; the decode
+pool and fixed dispatch stay. Raw:
+reports/ab-wave78-i8-prefillpool-chunks8-attn.txt. scripts/test.cmd passes
+100%.
+
 ## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
 
 Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,
