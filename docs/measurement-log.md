@@ -9522,3 +9522,31 @@ every pair:
 No shape clears the ~78% pair-win bar (best was 7/10 at pp128), and most
 medians are slightly negative. Verdict: REJECTED, source reverted;
 scripts/test.cmd passes 100% tests. Raw: reports/ab-wave39-mid11-*.txt.
+
+## 2026-11-30 - Short prefill tier applies to default invocations (KEPT)
+
+Wave 40 found an asymmetry: the long tier (129-8190 tokens) had been extended
+to default invocations in wave 29, but the short tier (<=64 tokens) still
+required an explicit --threads, so default 'tge generate' used the 16-thread
+wide pool. A flag-only probe with --prefill-threads 10 gave +42.73% at pp32
+(12/12) and +17.98% at pp64 (10/12), ids identical.
+
+Implementation: prefill_run now sets short_hint_ to the physical-core count for
+count<=64 on <=768-dim models with no explicit --threads and no prefill
+override; batch_matvec and attention_batch select the existing 10-worker short
+pool in that case. Explicit --threads and --prefill-threads paths are unchanged.
+
+Interleaved A/B against a preserved pre-change binary
+(reports/baseline-wave40-shortdefault/tge.exe), ids identical in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp32 | 445.75 t/s | 663.40 t/s | +48.83% | 12/12 |
+| pp64 | 835.40 t/s | 1026.95 t/s | +22.93% | 12/12 |
+| pp128 control (6 + 12 pairs) | ~1160 | ~1160 | +0.41% (larger sample) | 7/12 |
+| pp256 control | 1281.50 | 1316.75 | +2.75% | 6/6 |
+| continuous auto32 control | 1027.25 | 1096.50 | +6.74% | 10/12 |
+
+Both targets clear the ~78% bar decisively; controls show no regression.
+scripts/test.cmd passes 100% tests (199 cases). Raw:
+reports/ab-wave40-shortdefault-*.txt.

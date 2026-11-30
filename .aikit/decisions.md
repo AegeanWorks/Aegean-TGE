@@ -320,3 +320,10 @@ The 14-worker prefill tier now applies to 129-8190-token prompts on <=768-dim
 models, the full usable 8192 context. Interleaved A/B with identical ids:
 pp8190 +22.51% (8/8); pp4096 and continuous controls flat within noise;
 scripts/test.cmd passed.
+
+### ADR-039: Short prefill tier for default invocations
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: The <=64-token pool required an explicit --threads even though the long tier did not; default invocations paid the wide 16-worker overhead.
+- **Decision**: Set short_hint_ to physical-core count for <=64-token prompts on <=768-dim models when no thread override is present, and route matvec and attention to the existing 10-worker short pool. Explicit thread flags keep their prior paths.
+- **Consequences**: Interleaved A/B with identical ids: pp32 +48.83% (12/12), pp64 +22.93% (12/12), pp128/pp256 and continuous controls non-regressing. scripts/test.cmd passed.

@@ -508,8 +508,10 @@ class Qwen2 {
   mutable std::unique_ptr<core::ThreadPool> short_prefill_pool_;
   mutable std::unique_ptr<core::ThreadPool> mid_prefill_pool_;
   mutable std::unique_ptr<core::ThreadPool> long_prefill_pool_;
-  // Set for the duration of prefill_run; 14 workers for 129-256 tokens.
+  // Set for the duration of prefill_run; 14 workers for 129-8190 tokens.
   int prefill_hint_ = 0;
+  // Physical-core worker count for <=64-token prompts with no explicit --threads.
+  int short_hint_ = 0;
   mutable std::uint64_t phase_matvec_ns_ = 0;
   mutable std::uint64_t phase_attn_ns_ = 0;
   mutable std::uint64_t phase_norm_ns_ = 0;

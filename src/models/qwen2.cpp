@@ -1127,7 +1127,10 @@ void Qwen2::batch_matvec(const Matrix& weight, const float* input,
   // no --threads and explicit --prefill-threads keep the existing policy.
   int workers = prefill_threads();
   core::ThreadPool* pool = &prefill_pool();
-  if (prefill && prefill_hint_ > 0) {
+  if (prefill && short_hint_ > 0) {
+    workers = short_hint_;
+    pool = &short_prefill_pool();
+  } else if (prefill && prefill_hint_ > 0) {
     workers = prefill_hint_;
     pool = &long_prefill_pool();
   } else if (prefill && prefill_threads_override_ <= 0 && threads_ > 0 &&
@@ -1665,9 +1668,13 @@ void Qwen2::attention_batch(int sequence, int layer, int start_position,
   const int head_dim = config_.head_dim;
   const int dim = config_.embedding_length;
 
-  core::ThreadPool& pool =
-      prefill_hint_ > 0 ? long_prefill_pool() : prefill_pool();
-  const int workers = prefill_hint_ > 0 ? prefill_hint_ : prefill_threads();
+  core::ThreadPool& pool = short_hint_ > 0
+                               ? short_prefill_pool()
+                               : (prefill_hint_ > 0 ? long_prefill_pool()
+                                                    : prefill_pool());
+  const int workers = short_hint_ > 0
+                          ? short_hint_
+                          : (prefill_hint_ > 0 ? prefill_hint_ : prefill_threads());
   // Query-block attention for the f32/f16 KV tiers: one K/V row feeds the
   // whole prompt chunk instead of one query. i8 stays on the per-token path
   // (its 8k working set is cache-resident, measured neutral).
@@ -2416,9 +2423,25 @@ const float* Qwen2::prefill(const int* tokens, int count, int start_position,
 const float* Qwen2::prefill_run(const int* tokens, int count, int start_position,
                                 float* all_logits, int sequence) {
   prefill_hint_ = 0;
+  short_hint_ = 0;
   if (count > 128 && count <= 8190 && config_.embedding_length <= 768 &&
       prefill_threads_override_ <= 0) {
     prefill_hint_ = 14;
+  } else if (count <= 64 && threads_ == 0 &&
+             config_.embedding_length <= 768 &&
+             prefill_threads_override_ <= 0) {
+    // Default invocations previously missed the short pool entirely because
+    // its guard required an explicit --threads (wave 47). Measured at pp32
+    // +42.73% (12/12) and pp64 +17.98% (10/12) with identical ids.
+    int cores = static_cast<int>(cpu::detect().topology.physical_cores);
+    const int logical = cpu::resolve_thread_count(0);
+    if (cores < 1) {
+      cores = logical;
+    }
+    if (cores > logical) {
+      cores = logical;
+    }
+    short_hint_ = cores;
   }
   if (tokens == nullptr || count <= 0) {
     throw std::runtime_error("prefill: empty prompt");
