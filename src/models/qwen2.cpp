@@ -2452,6 +2452,9 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
   prefill_hint_ = 0;
   short_hint_ = 0;
   mid_hint_ = 0;
+  // Reset every tier hint: a stale tiny_hint_ would route later attention
+  // (including non-prefill forward_batch) to the tiny pool.
+  tiny_hint_ = 0;
   if (count > 128 && count <= 8190 && config_.embedding_length <= 768 &&
       prefill_threads_override_ <= 0) {
     prefill_hint_ = 14;
@@ -2459,20 +2462,15 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
              config_.embedding_length <= 768 &&
              prefill_threads_override_ <= 0) {
     mid_hint_ = 13;
+  } else if (count <= 32 && config_.embedding_length <= 768 &&
+             prefill_threads_override_ <= 0) {
+    // The 8-worker tiny tier now applies to explicit --threads runs too;
+    // matvec and attention select the same pool via tiny_hint_.
+    tiny_hint_ = 8;
   } else if (count <= 64 && threads_ == 0 &&
              config_.embedding_length <= 768 &&
              prefill_threads_override_ <= 0) {
-    // Wave 48: 11 workers win at pp32 (+8.84%, 12/12) while pp64 is flat,
-    // so the <=32 band gets its own 11-worker pool; 33-64 keeps 12.
-    int workers = count <= 32 ? 11 : 12;
-    if (count <= 32) {
-      tiny_hint_ = 8;
-    }
-    const int logical = cpu::resolve_thread_count(0);
-    if (workers > logical) {
-      workers = logical;
-    }
-    short_hint_ = workers;
+    short_hint_ = 12;
   }
   if (tokens == nullptr || count <= 0) {
     throw std::runtime_error("prefill: empty prompt");

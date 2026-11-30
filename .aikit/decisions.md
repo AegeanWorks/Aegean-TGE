@@ -376,3 +376,10 @@ scripts/test.cmd passed.
 - **Context**: Actual-source tests kept improving the tiny tier as worker count fell (12 -> 11 -> 10 -> 9); 8 was the next untested value.
 - **Decision**: Size tiny_prefill_pool and tiny_hint_ to 8 for <=32-token prompts on <=768-dim models without thread overrides; other tiers unchanged.
 - **Consequences**: Interleaved A/B with identical ids: pp32 +8.14% (15/16); pp64/pp96 and continuous controls flat; scripts/test.cmd passed.
+
+### ADR-047: Tiny prefill tier for explicit-thread runs; reset all tier hints
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: The 8-worker tiny tier was gated on threads_==0, and tiny_hint_ was the only tier hint not reset in prefill_run (stale-hint correctness risk).
+- **Decision**: Reset tiny_hint_ alongside the other hints, and apply the tiny tier to <=32-token prompts on <=768-dim models with no prefill override regardless of explicit --threads.
+- **Consequences**: Interleaved A/B with identical ids: pp32 --threads 6 +30.74% (8/8) and +28.53% (8/8); pp48/pp64/default/continuous controls flat; scripts/test.cmd passed. Closes a latent stale-hint bug.

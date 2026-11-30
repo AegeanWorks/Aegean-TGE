@@ -9841,3 +9841,31 @@ pairs, 32 requests/32 tokens/auto slots, byte-identical ids every pair.
 The default loses -4.49%, confirming 6 remains the right benchmark setting.
 No source change. Raw: reports/ab-wave53-threaddefault.txt. Gate remains
 100% tests.
+
+## 2026-11-30 - Tiny prefill tier for explicit --threads + hint reset (KEPT)
+
+Wave 54's subagent audit found two things: (a) --threads 6 invocations at
+pp32 were still routed to the 12-worker short pool while the 8-worker tiny
+tier only applied to default invocations; (b) a latent correctness defect:
+prefill_run reset prefill_hint_/short_hint_/mid_hint_ but NOT tiny_hint_, so a
+stale tiny hint could route later non-prefill attention to the tiny pool
+inside one process. Both fixed: tiny_hint_ is now reset at the top of
+prefill_run, and the 8-worker tiny tier applies whenever count<=32 on
+<=768-dim models with no prefill override, including explicit --threads.
+33-64 and all wider/longer tiers are unchanged.
+
+Interleaved A/B against a preserved pre-change binary
+(reports/baseline-wave54-tinyexplicit/tge.exe), ids byte-identical in every
+pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp32 --threads 6 (2x8 pairs) | ~580 | ~750 | +30.74%, +28.53% | 16/16 |
+| pp48 --threads 6 guard | 845.50 | 850.15 | +0.55% | 4/8 |
+| pp64 --threads 6 guard | 991.40 | 1025.00 | +3.39% | 6/8 |
+| pp32 default (control) | 757.30 | 757.40 | +0.01% | 4/8 |
+| continuous auto32 --threads 6 | 1431.30 | 1447.95 | +1.16% | 5/12 |
+
+The target clears the ~78% bar decisively (16/16); all controls are flat or
+positive. scripts/test.cmd passes 100% tests (199 cases). Raw:
+reports/ab-wave54-tinyexplicit-*.txt.
