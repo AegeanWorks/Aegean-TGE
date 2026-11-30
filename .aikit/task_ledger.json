@@ -1,54 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796025900.18723,
-    "completed_head": "f1a63caa01d94b22f0dc96e9222711078d8b6ad6",
-    "completed_tree": "5ba54a674012c91d7eb4d34cae617848d7fdf2d8",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796033092.1023,
-    "owner": "opencode:ses-hint3072-wave33",
-    "started_by": "opencode:ses-hint3072-wave33",
-    "status": "completed",
-    "task_id": "TGE-HINT3072",
-    "updated_at": 1796025892.1023
+    "lease_until": 1796033951.04852,
+    "owner": "opencode:ses-hint4096-wave34",
+    "started_by": "opencode:ses-hint4096-wave34",
+    "status": "in_progress",
+    "task_id": "TGE-HINT4096",
+    "updated_at": 1796026751.04852
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-d0-wave19",
-      "checklists": "passed",
-      "description": "[2/2] KEPT as hardening: ids identical in all pairs, headline 13/28 wins with sign flips (flat), 100% tests; ADR-037; no speed claim",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-D0CHECK",
-      "timestamp": 1795988254.44418,
-      "timestamp_str": "2026-11-30 00:37:34"
-    },
-    {
-      "agent": "opencode:ses-d0-wave19",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports/ is local-only A/B data and baseline binary; reforge state is foreign",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/",
-          "reports/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-D0CHECK' completed successfully.",
-      "head": "746cd233e5e82bc60e8a074816ca031e2eaa18f5",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-D0CHECK",
-      "timestamp": 1795988258.69199,
-      "timestamp_str": "2026-11-30 00:37:38"
-    },
     {
       "agent": "opencode:ses-hint14-wave28",
       "description": "[1/2] Add a 14-worker prefill tier for 129-256-token prompts on small models",
@@ -360,6 +322,36 @@
       "task_id": "TGE-HINT3072",
       "timestamp": 1796025900.18723,
       "timestamp_str": "2026-11-30 11:05:00"
+    },
+    {
+      "agent": "opencode:ses-hint4096-wave34",
+      "description": "[1/2] Extend the 14-worker prefill tier to 129-4096-token prompts",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Higher prompt tok/s through the full default context",
+        "mitigation": "Require id parity, 78% wins, flat controls and 100% tests",
+        "risks": "contract: no token/output change; dependency: none; concurrency: same lazy pool; state: none",
+        "why": "Decisive 16-pair A/B showed 14 workers beat the default at pp4096 with identical ids"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "c576c144a676263fc0e069b70035a1968e8a13a708ecbf57740b9d26439b167c",
+      "status": "in_progress",
+      "task_id": "TGE-HINT4096",
+      "timestamp": 1796026749.95398,
+      "timestamp_str": "2026-11-30 11:19:09"
+    },
+    {
+      "agent": "opencode:ses-hint4096-wave34",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: pp4096 +31.62% (16/16), ids identical; controls flat; 100% tests",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-HINT4096",
+      "timestamp": 1796026751.04852,
+      "timestamp_str": "2026-11-30 11:19:11"
     }
   ],
   "version": 1

@@ -9377,3 +9377,25 @@ in every pair:
 The target shape clears the ~78% bar decisively; controls are flat inside box
 noise. scripts/test.cmd passes 100% tests (199 cases). Raw:
 reports/ab-wave33-hint3072-*.txt.
+
+## 2026-11-30 - 14-worker prefill tier extended to 4096 tokens (KEPT)
+
+Wave 34 extended the 14-worker tier from 129-3072 to 129-4096 tokens on
+<=768-dim models. A 4096-id command line exceeds the host limit, so this band
+was measured with --prompt-file (4096 copies of 'the', tokenized to 4096 ids)
+and --context 8192. A flag-only probe gave 377.10 -> 448.85 t/s (+19.03%, 8/8,
+ids identical).
+
+Interleaved A/B against a preserved pre-change binary
+(reports/baseline-wave34-hint4096/tge.exe), SmolLM2-135M Q8_0, ids identical
+in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp4096 | 378.90 t/s | 498.70 t/s | +31.62% | 16/16 |
+| pp3072 (control, already on tier) | 584.80 | 578.65 | -1.05% | 2/6 |
+| continuous auto32 (control) | 596.53 | 586.66 | -1.65% | 3/8 |
+
+The target shape clears the ~78% bar decisively; controls are flat inside box
+noise. scripts/test.cmd passes 100% tests (199 cases). Raw:
+reports/ab-wave34-hint4096-*.txt.
