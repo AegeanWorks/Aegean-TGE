@@ -10458,6 +10458,32 @@ source reverted; no code ships. Raw: reports/ab-wave82-q8band4-matvec.txt,
 reports/ab-wave82-q8band16-matvec.txt,
 reports/ab-wave82-q8band16-matvec-b.txt. scripts/test.cmd passes 100%.
 
+## 2026-12-01 - Prefill chunk 160 for 513-1024 tokens (REJECTED, reverted)
+
+Wave 83 re-priced the prefill chunk size now that attention is cheaper after
+waves 69-81. A global `kPrefillChunk = 160` was tested first, then a tiered
+version (160 only for 513-1024, keeping 128 at 512 and below). Chunking does
+not change per-token arithmetic; ids were identical.
+
+Interleaved A/B, prefill tokens/s:
+
+| variant | tokens | before | after | change | wins |
+|---|---|---|---|---|---|
+| global 160 | 1024 | 991.32 | 1009.40 | +1.82% | 5/6 |
+| global 160 | 1024 (batch 2) | 1038.45 | 1080.32 | +4.03% | 5/6 |
+| global 160 | 768 | 1032.78 | 1057.27 | +2.37% | 4/6 |
+| global 160 | 512 | 1134.00 | 1126.85 | -0.63% | 3/6 |
+| tiered 160 (>512) | 512 control | 1248.88 | 1244.60 | -0.34% | 3/6 |
+| tiered 160 (>512) | 1024 | 1011.53 | 1010.55 | -0.10% | 5/6 |
+
+The global-160 gain did not replicate once the tiered binary was measured
+(-0.10% at 1024), so the apparent 2-4% was window noise. Verdict: REJECTED,
+source reverted; 128 (and 64 above 1024) stay. Raw:
+reports/ab-wave83-chunk160-1024.txt,
+reports/ab-wave83-chunk160-1024-b.txt, reports/ab-wave83-chunk160-768.txt,
+reports/ab-wave83-chunk160-512.txt, reports/ab-wave83-tiered512.txt,
+reports/ab-wave83-tiered1024.txt. scripts/test.cmd passes 100%.
+
 ## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
 
 Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,
