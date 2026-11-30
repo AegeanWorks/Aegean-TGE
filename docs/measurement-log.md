@@ -9929,3 +9929,26 @@ administrator to grant 'Lock pages in memory' (SeLockMemoryPrivilege) to this
 account followed by logoff/logon; until then it cannot be enabled or falsified
 on this machine. All shipped wins remain verified with byte-identical ids and
 100% tests. Raw report context: reports/wave56-note.txt.
+
+## 2026-11-30 - 12-worker short tier for explicit --threads (KEPT)
+
+Wave 58's subagent audit confirmed this exact hint/invocation pair was never
+measured by actual-source A/B (wave 43/55 changed the mid hint, wave 47 only
+created the explicit path, waves 42/48/54 left explicit --threads unchanged).
+Removing threads_==0 from the 33-64 short branch makes explicit --threads runs
+use short_hint_=12 on the already-12-worker short pool, with the same selection
+in matvec and attention; lossless by construction.
+
+Interleaved A/B against a preserved pre-change binary
+(reports/baseline-wave58-shortexplicit/tge.exe), ids byte-identical in every
+pair, two independent 12-pair batches:
+
+| test | batch 1 | batch 2 |
+|---|---|---|
+| pp48 --threads 6 | +8.10% (10/12) | +7.27% (10/12) |
+| pp64 --threads 6 | +11.13% (12/12) | +9.35% (12/12) |
+
+Controls: pp32 --threads 6 -0.31% (2/8), pp96 --threads 6 +0.83% (5/8),
+continuous auto32 -0.42% (5/12) â€” all flat inside box noise. Both targets
+clear the ~78% bar in both batches. scripts/test.cmd passes 100% tests.
+Raw: reports/ab-wave58-shortexplicit-*.txt.

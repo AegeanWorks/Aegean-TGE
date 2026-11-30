@@ -2467,9 +2467,11 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
     // The 8-worker tiny tier now applies to explicit --threads runs too;
     // matvec and attention select the same pool via tiny_hint_.
     tiny_hint_ = 8;
-  } else if (count <= 64 && threads_ == 0 &&
+  } else if (count <= 64 &&
              config_.embedding_length <= 768 &&
              prefill_threads_override_ <= 0) {
+    // Wave 58: the 12-worker short tier now applies to explicit --threads
+    // runs too, matching the tiny tier's routing.
     short_hint_ = 12;
   }
   if (tokens == nullptr || count <= 0) {
