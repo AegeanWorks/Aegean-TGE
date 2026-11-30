@@ -1,34 +1,19 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1796073475.46995,
+    "completed_head": "1d216724fc2c18f68c8e421ccfdbbd3b86ca3c03",
+    "completed_tree": "6f579f6b2e50b87ab4b2768875b04acec28d09d3",
     "continuations": [],
     "last_phase": "in_progress",
     "lease_until": 1796080665.26839,
     "owner": "opencode:ses-nozero-wave87",
     "started_by": "opencode:ses-nozero-wave87",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-NOZEROBRANCH",
     "updated_at": 1796073465.26839
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-i8head-wave75",
-      "description": "[1/2] Split per-token attention into token x KV-head tasks",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Attention -4.4% with bit-identical ids on the i8 and fallback paths",
-        "mitigation": "Same ascending head order, three A/B samples with id parity",
-        "risks": "contract: ids unchanged; dependency: none; concurrency: each (token,head) once; state: none",
-        "why": "A 128-token chunk gave one task per token, each running all heads over a growing causal prefix"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "c3d7270281b012da7d61f6e12ed442ce3434eb0d13435ab9efc1655703776004",
-      "status": "in_progress",
-      "task_id": "TGE-I8HEAD",
-      "timestamp": 1796069079.45299,
-      "timestamp_str": "2026-11-30 23:04:39"
-    },
     {
       "agent": "opencode:ses-i8head-wave75",
       "checklists": "passed",
@@ -295,6 +280,28 @@
       "task_id": "TGE-NOZEROBRANCH",
       "timestamp": 1796073465.26839,
       "timestamp_str": "2026-12-01 00:17:45"
+    },
+    {
+      "agent": "opencode:ses-nozero-wave87",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "reports and reforge state are local-only",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-NOZEROBRANCH' completed successfully.",
+      "head": "1d216724fc2c18f68c8e421ccfdbbd3b86ca3c03",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-NOZEROBRANCH",
+      "timestamp": 1796073475.46995,
+      "timestamp_str": "2026-12-01 00:17:55"
     }
   ],
   "version": 1
