@@ -91,6 +91,8 @@ void print_usage(std::FILE* stream = stdout) {
       "        --sequences N|auto  KV slots; auto sizes from live headroom\n"
       "        --prompt-tokens N   prompt length batched with the decodes\n"
       "        --prefill-threads N prefill workers (default: all logical)\n"
+      "        --kernel kq8|float  batched-row integer kernel (fidelity trade;\n"
+      "                         default float)\n"
       "        --vnni | --kv f16   optional VNNI / half-KV trades\n"
       "  generate [opts]      greedy decode and token-rate measurement\n"
       "        --model PATH     GGUF model to load\n"
@@ -1521,7 +1523,7 @@ int command_plan(const std::string& path, int context, int sessions,
 int command_continuous_bench(const std::string& path, int requests, int tokens,
                              int threads, int sequences, int context,
                              int prompt_tokens, bool vnni, bool kv_half,
-                             bool kv_q8, int prefill_threads) {
+                             bool kv_q8, int prefill_threads, bool batch_kq8) {
   if (requests <= 0 || tokens <= 0 || prompt_tokens <= 0) {
     std::fprintf(stderr,
                  "bench continuous: requests, tokens and prompt-tokens must "
@@ -1616,6 +1618,7 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
   model->set_threads(threads);
   model->set_prefill_threads(prefill_threads);
   model->set_vnni(vnni);
+  model->set_batch_integer(batch_kq8 && model->kq8_effective());
   const auto load_end = Clock::now();
   if (tge::cli::positive_sum_exceeds(prompt_tokens, tokens,
                                      model->max_context())) {
@@ -1964,6 +1967,10 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
 
   std::printf("continuous: %d requests, %d slots, %d tokens\n", requests,
               sequences, tokens);
+  std::printf("kernel    : %s\n",
+              model->batch_integer()
+                  ? "integer batch rows (fidelity trade)"
+                  : "float-only batch rows");
   std::printf("load      : %.1f ms\n", load_seconds * 1e3);
   std::printf("wall      : %.3f s\n", seconds);
   std::printf("decode    : %lld tokens, %.2f t/s aggregate\n", decode_tokens,
@@ -3139,13 +3146,30 @@ int dispatch_main(int argc, char** argv) {
     int context = 0;
     int prompt_tokens = 1;
     int prefill_threads = 0;
-  bool vnni = false;
-  bool kv_half = false;
+    bool vnni = false;
+    bool kv_half = false;
     bool kv_q8 = false;
     bool kv_auto = false;
+    bool batch_kq8 = false;
     for (int index = 3; index < argc; ++index) {
       if (std::strcmp(argv[index], "--vnni") == 0) {
         vnni = true;
+        continue;
+      }
+      if (std::strcmp(argv[index], "--kernel") == 0) {
+        if (index + 1 >= argc) {
+          std::fprintf(stderr, "bench continuous: '--kernel' needs a value\n");
+          return 2;
+        }
+        const char* value = argv[++index];
+        if (std::strcmp(value, "kq8") == 0) {
+          batch_kq8 = true;
+        } else if (std::strcmp(value, "float") == 0) {
+          batch_kq8 = false;
+        } else {
+          std::fprintf(stderr, "bench continuous: --kernel takes kq8|float\n");
+          return 2;
+        }
         continue;
       }
       if (std::strcmp(argv[index], "--kv") == 0) {
@@ -3200,7 +3224,7 @@ int dispatch_main(int argc, char** argv) {
     }
     return command_continuous_bench(model_path, requests, tokens, threads,
                                     sequences, context, prompt_tokens, vnni,
-                                    kv_half, kv_q8, prefill_threads);
+                                    kv_half, kv_q8, prefill_threads, batch_kq8);
   }
 
   if (command == "bench" && argc >= 3 && std::strcmp(argv[2], "sessions") == 0) {

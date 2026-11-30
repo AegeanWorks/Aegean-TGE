@@ -10931,3 +10931,38 @@ Interleaved A/B, seed-25 period-3 workload, 4 requests / 2 slots / 32 tokens /
 The transcript matches the plain continuous baseline byte for byte. scripts/
 test.cmd passes 100% tests (200 cases). Raw:
 reports/ab-wave103-cont-general.txt.
+
+## 2026-12-01 - Opt-in integer batch decode for continuous (KEPT, opt-in trade)
+
+Wave 104. `forward_batch` has been float-only since the recorded
+continuous-batch LEAK (occupancy-invariant rows). The integer Q4_K/Q6_K x Q8_K
+batch kernels are per-token bit-identical to their single-row path but
+approximate the float dequant, so they cannot be the default for continuous
+decode. They are now reachable as an explicit `bench continuous --kernel kq8`
+trade: every `forward_batch` matvec (decode, verification and any admission
+row still in the batch) takes the integer path, while the default
+`--kernel float` keeps the recorded float-only contract unchanged.
+
+Constructed workload: Qwen2-1.5B Q4_K_M, seed 25 (period 3). Interleaved A/B,
+8 requests / 4 slots / 64 tokens / 2 threads, aggregate decode tokens/s:
+
+| sample | float default | `--kernel kq8` | change | wins |
+|---|---|---|---|---|
+| 4 pairs | 69.81 t/s | 102.74 t/s | +47.17% | 4/4 |
+
+The default is unchanged: 69.08 -> 69.20 t/s (+0.17%, noise) with identical
+transcripts. The integer trade changes near-tie logits: on seed 25 the first
+token flips 16 -> 15, so its transcript intentionally differs from the float
+reference; all slots stay identical to each other at 2, 4 and 8 slots
+(109.53 t/s aggregate at 8 slots / 16 requests). scripts/test.cmd passes 100%
+tests (201 cases). Raw: reports/ab-wave104-cont-kq8.txt,
+reports/ab-wave104-cont-float-default.txt.
+
+Measured dead ends this wave, no source kept:
+- Verifier width 6 -> 8 rows: 69.84 -> 71.14 t/s (+1.85%, 3/3), under the
+  15% bar and consistent with the recorded 6->8 rejection (0W/24L).
+- Serial prefill admissions through the default integer prefill path:
+  70.49 -> 69.94 t/s (-0.8%), reverted to the co-batched admissions.
+- A fused steady state does not apply here: continuous row 0 already is the
+  pending bonus, so rows == emitted tokens and there is no correction-forward
+  pass to fuse.

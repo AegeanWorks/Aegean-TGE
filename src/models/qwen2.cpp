@@ -2036,11 +2036,11 @@ const float* Qwen2::forward_batch(const int* tokens, const int* positions,
               : cpu::Q8Quantized{};
     const cpu::Q8Quantized* q_attn_in_ptr = vnni_ ? &q_attn_in : nullptr;
     batch_matvec(layer.wq, batch_h_.data(), batch_q_.data(), count,
-                 q_attn_in_ptr, true);
+                 q_attn_in_ptr, !batch_integer_);
     batch_matvec(layer.wk, batch_h_.data(), batch_k_.data(), count,
-                 q_attn_in_ptr, true);
+                 q_attn_in_ptr, !batch_integer_);
     batch_matvec(layer.wv, batch_h_.data(), batch_v_.data(), count,
-                 q_attn_in_ptr, true);
+                 q_attn_in_ptr, !batch_integer_);
 
     for (int token = 0; token < count; ++token) {
       const int position = positions[token];
@@ -2130,7 +2130,7 @@ const float* Qwen2::forward_batch(const int* tokens, const int* positions,
         vnni_ ? quantize_activations(batch_attn_.data(), count, dim)
               : cpu::Q8Quantized{};
     batch_matvec(layer.wo, batch_attn_.data(), batch_h_.data(), count,
-                 vnni_ ? &q_attn_out : nullptr, true);
+                 vnni_ ? &q_attn_out : nullptr, !batch_integer_);
     for (int token = 0; token < count; ++token) {
       float* x = batch_x_.data() + static_cast<std::size_t>(token) * dim;
       const float* residual =
@@ -2149,9 +2149,9 @@ const float* Qwen2::forward_batch(const int* tokens, const int* positions,
         vnni_ ? quantize_activations(batch_h_.data(), count, dim)
               : cpu::Q8Quantized{};
     batch_matvec(layer.w_gate, batch_h_.data(), batch_gate_.data(), count,
-                 vnni_ ? &q_ffn : nullptr, true);
+                 vnni_ ? &q_ffn : nullptr, !batch_integer_);
     batch_matvec(layer.w_up, batch_h_.data(), batch_up_.data(), count,
-                 vnni_ ? &q_ffn : nullptr, true);
+                 vnni_ ? &q_ffn : nullptr, !batch_integer_);
     const std::size_t activation_elements =
         static_cast<std::size_t>(count) * static_cast<std::size_t>(ffn);
     silu_gated(batch_gate_.data(), batch_up_.data(),
@@ -2161,7 +2161,7 @@ const float* Qwen2::forward_batch(const int* tokens, const int* positions,
         vnni_ ? quantize_activations(batch_gate_.data(), count, ffn)
               : cpu::Q8Quantized{};
     batch_matvec(layer.w_down, batch_gate_.data(), batch_h_.data(), count,
-                 vnni_ ? &q_down : nullptr, true);
+                 vnni_ ? &q_down : nullptr, !batch_integer_);
     for (int token = 0; token < count; ++token) {
       float* x = batch_x_.data() + static_cast<std::size_t>(token) * dim;
       const float* residual =
@@ -2372,7 +2372,7 @@ const float* Qwen2::forward_batch(const int* tokens, const int* positions,
       vnni_ ? quantize_activations(batch_h_.data(), count, dim)
             : cpu::Q8Quantized{};
   batch_matvec(output_, batch_h_.data(), logits_batch_.data(), count,
-               vnni_ ? &q_out : nullptr, true);
+               vnni_ ? &q_out : nullptr, !batch_integer_);
   return logits_batch_.data();
 }
 

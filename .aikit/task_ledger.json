@@ -1,41 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796078317.66455,
-    "completed_head": "90bd61539922b825562b1cc9b715fac4bf8b179b",
-    "completed_tree": "ae85eae21a1054d7d0941aca7af12d76ce0ab98b",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796085492.64544,
-    "owner": "opencode:ses-contperiodn-wave103",
-    "started_by": "opencode:ses-contperiodn-wave103",
-    "status": "completed",
-    "task_id": "TGE-CONTPERIODN",
-    "updated_at": 1796078292.64544
+    "lease_until": 1796086899.56052,
+    "owner": "opencode:ses-batchkq8-wave104",
+    "started_by": "opencode:ses-batchkq8-wave104",
+    "status": "in_progress",
+    "task_id": "TGE-BATCHKQ8",
+    "updated_at": 1796079699.56052
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-fusepartial-wave94",
-      "chore": true,
-      "description": "record partial-accept fusion rejection",
-      "phase": "chore",
-      "phase_num": 1,
-      "status": "completed",
-      "task_id": "chore-1796075397",
-      "timestamp": 1796075397.385,
-      "timestamp_str": "2026-12-01 00:49:57"
-    },
-    {
-      "agent": "opencode:ses-contcap-wave95",
-      "chore": true,
-      "description": "record continuous row-cap rejection",
-      "phase": "chore",
-      "phase_num": 1,
-      "status": "completed",
-      "task_id": "chore-1796075501",
-      "timestamp": 1796075501.97007,
-      "timestamp_str": "2026-12-01 00:51:41"
-    },
     {
       "agent": "opencode:ses-sessionslock-wave96",
       "chore": true,
@@ -328,6 +303,36 @@
       "task_id": "TGE-CONTPERIODN",
       "timestamp": 1796078317.66455,
       "timestamp_str": "2026-12-01 01:38:37"
+    },
+    {
+      "agent": "opencode:ses-batchkq8-wave104",
+      "description": "[1/2] Ship opt-in integer batch decode for the continuous bench",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Integer batch kernel gives +47.17% aggregate (4/4) with slots independent; float default unchanged",
+        "mitigation": "Default stays float-only; help and ADR label the trade; A/B plus 2/4/8-slot independence checks; 201 tests",
+        "risks": "contract: integer rows approximate near-tie logits (opt-in only); dependency: AVX2+FMA; concurrency: per-slot independence verified; state: none",
+        "why": "Decode batching spends ~95% of wall clock in batch matvec; the integer Q8_K kernels run ~2x the float dots"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "b9e6f46df2a969f8632c80b588db5f9667008fd3b8f7800637c180454b35978d",
+      "status": "in_progress",
+      "task_id": "TGE-BATCHKQ8",
+      "timestamp": 1796079690.44905,
+      "timestamp_str": "2026-12-01 02:01:30"
+    },
+    {
+      "agent": "opencode:ses-batchkq8-wave104",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: integer batch decode opt-in +47.17% (4/4), slots independent; float default unchanged (+0.17%, identical); 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-BATCHKQ8",
+      "timestamp": 1796079699.56052,
+      "timestamp_str": "2026-12-01 02:01:39"
     }
   ],
   "version": 1

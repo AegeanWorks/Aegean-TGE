@@ -246,6 +246,14 @@ class Qwen2 {
     /// this CPU (AVX2 + FMA). The dispatcher uses this, so a non-AVX2 machine
     /// cannot execute an AVX2 translation unit.
     bool kq8_effective() const { return kq8_ && avx2_fma_; }
+    /// Opt-in integer arithmetic for forward_batch rows. Default off: the
+    /// continuous-batch contract keeps forward_batch float-only so every row
+    /// is occupancy-invariant (the recorded LEAK). Enabling it runs the same
+    /// integer Q8_K batch kernels as the default prefill path over decode and
+    /// verification rows; it changes near-tie logits, so callers must expose
+    /// it as an explicit fidelity trade (bench continuous --kernel kq8).
+    void set_batch_integer(bool enabled) { batch_integer_ = enabled; }
+    bool batch_integer() const { return batch_integer_; }
 
     /// Opt-in integer decode kernels for the LM head, the FFN down
     /// projection and the attention projections. All are lossy on near-tie
@@ -504,6 +512,7 @@ class Qwen2 {
     bool scalar_kernels_ = false;
     bool vnni_ = false;
     bool kq8_ = true;
+    bool batch_integer_ = false;
     bool avx2_fma_ = false;
     bool kq8d_head_ = false;
     bool kq8d_down_ = false;

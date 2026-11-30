@@ -96,6 +96,14 @@ TGE_TEST(bench_help_reaches_each_subcommand) {
   TGE_CHECK(gemm.find("--model PATH") == std::string::npos);
 }
 
+TGE_TEST(continuous_help_offers_batch_kernel_choice) {
+  // The continuous bench can route its batched rows through the integer
+  // Q4_K/Q6_K x Q8_K kernel as an explicit fidelity trade; the float default
+  // is unchanged. The focused usage must advertise the choice.
+  const std::string usage = tge::cli::bench_subcommand_usage("continuous");
+  TGE_CHECK(usage.find("--kernel kq8|float") != std::string::npos);
+}
+
 TGE_TEST(positive_sum_guard_avoids_signed_overflow) {
   // Regression: prompt_tokens + tokens overflowed signed int for large CLI
   // values, wrapping negative and bypassing the context guard.

@@ -523,3 +523,10 @@ scripts/test.cmd passed.
 - **Context**: Continuous speculation recognized period-1/2 only; Qwen seeds produce clean period-3/4 streams.
 - **Decision**: Detect the smallest period 1-4 supported by two cycles and index draft rows, acceptance and emission through a per-slot four-entry pattern array.
 - **Consequences**: Seed-25 period-3 A/B: 23.66 -> 40.42 t/s aggregate (+70.86%, 4/4), transcript identical to plain continuous; scripts/test.cmd passes 200/200.
+
+### ADR-068: Opt-in integer batch decode for continuous
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: forward_batch is float-only by the recorded continuous-batch LEAK contract, yet decode batching spends about 95% of its wall clock in batch matvec and the integer Q8_K kernels run about twice the float dots.
+- **Decision**: Add `Qwen2::set_batch_integer` and expose it only as `bench continuous --kernel kq8`; the default remains `--kernel float` (float-only rows, transcripts unchanged).
+- **Consequences**: Seed-25 Qwen A/B: 69.81 -> 102.74 t/s aggregate (+47.17%, 4/4), slots independent at 2/4/8 slots; the integer trade changes near-tie logits (seed-25 first token 16 -> 15), so it stays opt-in. Default run +0.17% with identical transcripts; scripts/test.cmd passes 201 cases.

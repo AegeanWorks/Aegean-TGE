@@ -257,7 +257,8 @@ inline std::string bench_subcommand_usage(std::string_view subcommand) {
   if (subcommand == "continuous") {
     return "usage: tge bench continuous --model PATH [--requests N] "
            "[--tokens N] [--threads N] [--sequences N|auto] [--context N] "
-           "[--prompt-tokens N] [--prefill-threads N] [--vnni] [--kv T]\n";
+           "[--prompt-tokens N] [--prefill-threads N] [--vnni] [--kv T] "
+           "[--kernel kq8|float]\n";
   }
   return {};
 }
