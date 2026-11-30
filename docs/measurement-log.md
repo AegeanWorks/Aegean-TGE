@@ -9906,3 +9906,26 @@ so the sole surviving mechanism cannot be enabled or falsified here. No code
 change; gate 100% tests. Status for the user: token-generation work is blocked
 at the only remaining untried lever until that Windows privilege is granted by
 an administrator. All shipped wins remain verified with byte-identical ids.
+
+## 2026-11-30 - Windows memory APIs and privilege block (wave 57, read-only)
+
+Two parallel subagents investigated new angles after wave 56:
+1) unprivileged large-page/TLB backing for the read-only GGUF mapping, and
+2) any Windows-specific memory/I/O/TLB/KV-alignment mechanism outside the 294
+verdicts. Both returned NONE with decisive evidence:
+- CreateFileMapping2 SEC_LARGE_PAGES is unsupported for data-file-backed
+  sections and still requires SeLockMemoryPrivilege; VirtualAlloc/
+  VirtualAlloc2 MEM_LARGE_PAGES, AWE and AllocateUserPhysicalPages all require
+  the same privilege; 2MB alignment alone gives no 2MB PTEs.
+- The project already uses CreateFileMappingW/MapViewOfFile (gguf.cpp:433-439)
+  plus opt-in PrefetchVirtualMemory/4KiB touch (:594-622); O_DIRECT,
+  NO_BUFFERING, overlapped pread, mmap advice, software prefetch (five
+  separate kills), GEMM panel padding and paged/blocked KV are all measured
+  and killed or shipped; thread affinity/priority ladders are bracketed.
+- On-box 'whoami /priv' shows no SeLockMemoryPrivilege (OS build 26300).
+
+Verdict: no source change. The only remaining lossless speed lever requires an
+administrator to grant 'Lock pages in memory' (SeLockMemoryPrivilege) to this
+account followed by logoff/logon; until then it cannot be enabled or falsified
+on this machine. All shipped wins remain verified with byte-identical ids and
+100% tests. Raw report context: reports/wave56-note.txt.
