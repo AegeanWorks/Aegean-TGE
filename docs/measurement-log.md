@@ -10149,3 +10149,24 @@ Combined 17/18 pairs (94%), attention phase -5.2% to -7.7%, which is about
 Raw: reports/ab-wave69-value-tiles-attn.txt,
 reports/ab-wave69-value-tiles-attn-b.txt,
 reports/ab-wave69-main-value-tiles-attn.txt.
+
+## 2026-11-30 - Current tree vs llama.cpp cd8427d (read-only snapshot)
+
+Interleaved same-window comparison after the wave-69 build, TGE --threads 6
+with the default prefill pool vs llama-bench cd8427d -t 6 -ngl 0. Medians:
+
+| model | test | llama | TGE | TGE/llama |
+|---|---|---|---|---|
+| SmolLM2-135M Q8_0 | pp512 | 596.48 t/s | 1031.10 t/s | 1.73x |
+| SmolLM2-135M Q8_0 | tg32 | 16.92 | 217.67 | 12.86x |
+| SmolLM2-135M Q8_0 | tg32 @2048 | 15.22 | 105.82 | 6.95x |
+| Qwen2-1.5B Q4_K_M | pp512 | 100.66 | 154.10 | 1.53x |
+| Qwen2-1.5B Q4_K_M | tg32 | 11.19 | 19.41 | 1.74x |
+| Qwen2-1.5B Q4_K_M | tg32 @2048 | 10.30 | 16.27 | 1.58x |
+
+Caveats: shape-matched synthetic ids, f16 KV on llama vs f32 on TGE, prefill
+not same-thread (TGE default pool vs -t 6), cd8427d is the older GCC build,
+and the 135M model's llama 6-thread kernel is known to be inefficient. The
+0.5B Q8_0 comparison against MSVC build 11624 remains the fairer headline:
+decode parity (45.04/45.94 vs 45.10) and prefill 75-85% of llama. Raw:
+reports/llama-current-compare.txt.
