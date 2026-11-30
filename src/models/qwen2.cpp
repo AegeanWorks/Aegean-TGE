@@ -1845,8 +1845,11 @@ void Qwen2::attention_batch(int sequence, int layer, int start_position,
     int key_chunks = 1;
     if (tokens >= 32 && heads < workers) {
       key_chunks = (2 * workers + heads - 1) / heads;
-      if (key_chunks > 4) {
-        key_chunks = 4;
+      // 27 tasks (3 ranges on 9 heads at 14-16 workers) fill two nearly
+      // complete claim waves; four ranges leave a short third wave. The cap
+      // is three because 12-head models already choose three here.
+      if (key_chunks > 3) {
+        key_chunks = 3;
       }
       if (key_chunks < 2) {
         key_chunks = 2;

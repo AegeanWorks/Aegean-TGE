@@ -432,3 +432,10 @@ scripts/test.cmd passed.
 - **Context**: ADR-053 used ceil(workers/heads) key ranges (2 at 9 heads/14 workers), leaving a long second-task tail.
 - **Decision**: Use ceil(2 * workers / heads), capped at 4 and floored at 2, when heads < workers and the chunk has at least 32 tokens.
 - **Consequences**: Interleaved A/B on docs/architecture.md with identical ids: attention -3.97% (5/6), -2.82% (4/6), -6.72% (7/8), -5.74% (5/6), combined 21/26 (81%); scripts/test.cmd passes 200/200.
+
+### ADR-055: Three QK key ranges for 9-head block attention
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: ADR-054 chose ceil(2 * workers / heads) QK key ranges, capped at 4. At 9 heads and 14-16 workers that is 36 tasks: two full claim waves plus a short third wave that leaves most workers idle.
+- **Decision**: Cap the QK key_chunks at 3 (floor 2) while keeping the same equal causal-work boundaries. Nine-head models now dispatch 27 tasks, two nearly complete waves on 14-16 workers; 12-head models already chose 3, so their schedule is unchanged.
+- **Consequences**: Pinned-core interleaved A/B on docs/architecture.md (3093 tokens, 16 generated tokens, --threads 6), attention phase, ids byte-identical in every pair: median 12300.3 ms -> 11342.1 ms (-7.79%), 5/6 wins. scripts/test.cmd passes 200/200. Raw: reports/ab-wave74-keychunks3-attn.txt.

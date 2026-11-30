@@ -10265,3 +10265,22 @@ balances the token tasks, so the claim order does not move the tail.
 Verdict: REJECTED, source reverted; no code ships. Raw:
 reports/ab-wave73-i8-reverse-attn.txt,
 reports/ab-wave73-i8-reverse-attn-b.txt. scripts/test.cmd passes 100%.
+
+## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
+
+Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,
+which gives 36 tasks at 9 heads on 14-16 workers: two full claim waves and a
+short third wave. Capping key_chunks at 3 gives 27 tasks, two nearly complete
+claim waves; 12-head models already selected 3, so their path is unchanged.
+Each key still belongs to one task and each query keeps its key order, so the
+result is bit-identical.
+
+Pinned-core interleaved A/B, docs/architecture.md (3093 tokens), 16 generated
+tokens, --threads 6, prefill attention phase:
+
+| sample | old | new | change | wins | ids |
+|---|---:|---:|---:|---:|---|
+| 6 pairs | 12300.3 ms | 11342.1 ms | **-7.79%** | 5/6 | identical |
+
+scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave74-keychunks3-attn.txt.
