@@ -1,34 +1,19 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1796016412.84835,
+    "completed_head": "6cda9f5b7e16a498d0848baa113b150ddd9c2d0a",
+    "completed_tree": "e957414e4140fea058cc2b93a7c500fd6566f779",
     "continuations": [],
     "last_phase": "in_progress",
     "lease_until": 1796023605.32389,
     "owner": "opencode:ses-hint14default-wave29",
     "started_by": "opencode:ses-hint14default-wave29",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-HINT14-DEFAULT",
     "updated_at": 1796016405.32389
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-short10-wave47",
-      "description": "[1/2] Size the short-prefill pool from physical cores and extend it to 64-token chunks on <=768-dim models",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Higher prefill tok/s at 32-64 token prompts without touching continuous batching or wider models",
-        "mitigation": "Keep all exclusions; require 78% pair wins and identical ids on three shapes plus flat controls",
-        "risks": "contract: no token/output change; dependency: CPU topology already declared; concurrency: separate lazy pool, reset with threads; state: none",
-        "why": "Reviewer-requested 6-8 thread probe rejected at 64 tokens; physical-core count (10) wins at 32/48/64 with identical ids"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "b2f977c156b1a9f3852efe4a86437dd21f34b3be46a848538bb5b101b0f9fb48",
-      "status": "in_progress",
-      "task_id": "TGE-SHORT10",
-      "timestamp": 1795982732.40013,
-      "timestamp_str": "2026-11-29 23:05:32"
-    },
     {
       "agent": "opencode:ses-short10-wave47",
       "checklists": "passed",
@@ -357,6 +342,28 @@
       "task_id": "TGE-HINT14-DEFAULT",
       "timestamp": 1796016405.32389,
       "timestamp_str": "2026-11-30 08:26:45"
+    },
+    {
+      "agent": "opencode:ses-hint14default-wave29",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "reports/ is local-only A/B data; reforge state is foreign",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-HINT14-DEFAULT' completed successfully.",
+      "head": "6cda9f5b7e16a498d0848baa113b150ddd9c2d0a",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-HINT14-DEFAULT",
+      "timestamp": 1796016412.84835,
+      "timestamp_str": "2026-11-30 08:26:52"
     }
   ],
   "version": 1
