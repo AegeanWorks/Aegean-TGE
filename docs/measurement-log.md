@@ -9805,3 +9805,22 @@ The target clears the ~78% bar decisively (15/16). Controls are flat inside
 box noise and the changed guard is unreachable in continuous bench (explicit
 --threads). scripts/test.cmd passes 100% tests (199 cases). Raw:
 reports/ab-wave51-tiny8-*.txt.
+
+## 2026-11-30 - 7-worker tiny prefill pool (REJECTED, fully reverted)
+
+Wave 52's subagent audit confirmed 7 workers had never been tested in the
+<=32-token tiny tier after wave 51 kept 8 (+8.14%, 15/16). Real source values
+were changed (tiny_prefill_pool size and tiny_hint_ 8 -> 7), mirrored in
+matvec and attention. A server restart interrupted the first A/B; it was
+resumed in two 8-pair chunks against the preserved pre-change binary
+(reports/baseline-wave52-tiny7/tge.exe), ids byte-identical in every pair:
+
+| batch | before (8) | after (7) | paired change | wins |
+|---|---|---|---|---|
+| first 8 pairs | 761.50 t/s | 744.40 t/s | -2.25% | 2/8 |
+| second 8 pairs | 860.45 | 838.30 | -2.57% | 1/8 |
+
+Both batches agree that 7 workers regress the target shape (3/16 wins
+overall). The improvement trend from 12 down to 8 therefore has a minimum at
+8 for this tier. Verdict: REJECTED, source reverted; scripts/test.cmd passes
+100% tests. Raw: reports/ab-wave52-tiny7-n32-*.txt.
