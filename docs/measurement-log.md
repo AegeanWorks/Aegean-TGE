@@ -9257,3 +9257,26 @@ byte-identical ids in every pair:
 
 The target shape clears the ~78% bar; all controls are flat inside box noise.
 scripts/test.cmd passes 100% tests. Raw: reports/ab-wave28-hint14-*.txt.
+
+## 2026-11-30 - 14-worker prefill tier applies to default invocations too (KEPT)
+
+Wave 29 removed the explicit-thread restriction from the ADR-038 hint. A
+flag-only proxy on the shipped binary (no --threads, n256) showed
+--prefill-threads 14 beats the default 16: 929.95 -> 1074.40 t/s, +15.53%,
+12/12 wins, ids identical. So the tier should not depend on the caller having
+set --threads; model width, prompt length and absence of a prefill override
+are the only relevant conditions.
+
+Interleaved A/B against the preserved pre-change binary
+(reports/baseline-wave29-hint14default/tge.exe), SmolLM2-135M Q8_0 with NO
+thread flags, byte-identical ids in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp256 | 890.80 t/s | 1118.95 t/s | +25.61% | 12/12 |
+| pp128 (control) | 881.65 | 892.90 | +1.28% | 5/8 |
+| pp512 (control) | 848.30 | 849.50 | +0.14% | 4/8 |
+| continuous auto32 (control) | 581.52 | 582.12 | +0.10% | 8/12 |
+
+All controls are flat inside box noise; the target shape clears the bar.
+scripts/test.cmd passes 100% tests. Raw: reports/ab-wave29-hint14default-*.txt.

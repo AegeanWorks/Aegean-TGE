@@ -1,54 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796015989.31987,
-    "completed_head": "5e4554f0b72ec4b00ae3805de27f57d82ab1342a",
-    "completed_tree": "ec2c1077fba8fd97c95d52062cae13ad5bc40a4d",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796023179.17496,
-    "owner": "opencode:ses-hint14-wave28",
-    "started_by": "opencode:ses-hint14-wave28",
-    "status": "completed",
-    "task_id": "TGE-HINT14",
-    "updated_at": 1796015979.17496
+    "lease_until": 1796023605.32389,
+    "owner": "opencode:ses-hint14default-wave29",
+    "started_by": "opencode:ses-hint14default-wave29",
+    "status": "in_progress",
+    "task_id": "TGE-HINT14-DEFAULT",
+    "updated_at": 1796016405.32389
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-short-prefill",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: pp16 +31.89% (8/8), pp32 +4.13% (5/8, larger earlier windows), continuous +2.29% (9/16); ids identical; 100% tests; ADR-032",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-SHORT-PREFILL",
-      "timestamp": 1795981262.45191,
-      "timestamp_str": "2026-11-29 22:41:02"
-    },
-    {
-      "agent": "opencode:ses-short-prefill",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports/ is local-only A/B data and baseline binaries; reforge state is foreign",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/",
-          "reports/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-SHORT-PREFILL' completed successfully.",
-      "head": "dd770213594d537f79d5cd6204f8305b2ccee5bb",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-SHORT-PREFILL",
-      "timestamp": 1795981265.69778,
-      "timestamp_str": "2026-11-29 22:41:05"
-    },
     {
       "agent": "opencode:ses-short10-wave47",
       "description": "[1/2] Size the short-prefill pool from physical cores and extend it to 64-token chunks on <=768-dim models",
@@ -365,6 +327,36 @@
       "task_id": "TGE-HINT14",
       "timestamp": 1796015989.31987,
       "timestamp_str": "2026-11-30 08:19:49"
+    },
+    {
+      "agent": "opencode:ses-hint14default-wave29",
+      "description": "[1/2] Apply the 14-worker 129-256-token prefill tier without requiring explicit --threads",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Default invocations get the medium-prompt prefill win",
+        "mitigation": "Require id parity, 78% wins, flat controls and 100% tests",
+        "risks": "contract: no token/output change; dependency: none; concurrency: same lazy pool; state: none",
+        "why": "A flag-only proxy showed +15.53% (12/12) with identical ids when no thread flags are given"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "d192a33b5868a3d516f11a178745b0f2b80b4e8bcc0a4925005c023548385f5c",
+      "status": "in_progress",
+      "task_id": "TGE-HINT14-DEFAULT",
+      "timestamp": 1796016402.94911,
+      "timestamp_str": "2026-11-30 08:26:42"
+    },
+    {
+      "agent": "opencode:ses-hint14default-wave29",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: pp256 +25.61% (12/12), controls flat, ids identical; 100% tests",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-HINT14-DEFAULT",
+      "timestamp": 1796016405.32389,
+      "timestamp_str": "2026-11-30 08:26:45"
     }
   ],
   "version": 1

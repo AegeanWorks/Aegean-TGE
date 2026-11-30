@@ -2417,7 +2417,7 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
                                 float* all_logits, int sequence) {
   prefill_hint_ = 0;
   if (count > 128 && count <= 256 && config_.embedding_length <= 768 &&
-      threads_ > 0 && prefill_threads_override_ <= 0) {
+      prefill_threads_override_ <= 0) {
     prefill_hint_ = 14;
   }
   if (tokens == nullptr || count <= 0) {
