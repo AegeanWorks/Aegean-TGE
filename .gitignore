@@ -20,6 +20,9 @@ compile_commands.json
 *.gguf
 benchmarks/results/*.json
 
+# Local-only measurement inbox: raw A/B data and baseline binaries are never committed.
+/reports/
+
 # arXiv draft lives on the author's desktop, not in the repo.
 docs/fused-correction.md
 docs/fused-correction.tex
