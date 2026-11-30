@@ -367,6 +367,11 @@ struct AttentionBlockArgs {
 };
 
 void attention_block_head_avx2(const AttentionBlockArgs& args, int head);
+/// Split phases of the block kernel so the value pass can run one tile per
+/// pool task (heads x tiles) instead of serially inside each head.
+void attention_block_head_scores_avx2(const AttentionBlockArgs& args, int head);
+void attention_block_head_values_avx2(const AttentionBlockArgs& args, int head,
+                                      int query_begin, int query_end);
 
 /// Bytes occupied by one Q8_0 block: 2-byte scale plus 32 signed bytes.
 inline constexpr std::size_t kQ8BlockBytes = 34;

@@ -968,7 +968,7 @@ void attention_group_avx2(const AttentionGroupArgs& args) {
   }
 }
 
-void attention_block_head_avx2(const AttentionBlockArgs& args, int head) {
+void attention_block_head_scores_avx2(const AttentionBlockArgs& args, int head) {
   if (args.queries == nullptr || args.scores == nullptr || args.out == nullptr ||
       args.tokens <= 0 || args.head_dim <= 0 || args.head_dim % 8 != 0 ||
       args.context <= 0 || head < 0) {
@@ -1100,7 +1100,57 @@ void attention_block_head_avx2(const AttentionBlockArgs& args, int head) {
       scores[index] *= inverse;
     }
   }
+}
 
+void attention_block_head_values_avx2(const AttentionBlockArgs& args, int head,
+                                      int query_begin, int query_end) {
+  if (args.queries == nullptr || args.scores == nullptr || args.out == nullptr ||
+      args.tokens <= 0 || args.head_dim <= 0 || args.head_dim % 8 != 0 ||
+      args.context <= 0 || head < 0) {
+    return;
+  }
+  if (args.half) {
+    if (args.values_half == nullptr) {
+      return;
+    }
+  } else if (args.values == nullptr) {
+    return;
+  }
+  const int head_dim = args.head_dim;
+  const int tokens = args.tokens;
+  if (query_begin < 0) {
+    query_begin = 0;
+  }
+  if (query_end < 0 || query_end > tokens) {
+    query_end = tokens;
+  }
+  if (query_begin >= query_end) {
+    return;
+  }
+  const int start = args.start_position;
+  const int last_key = start + tokens - 1;
+  const std::size_t head_offset =
+      static_cast<std::size_t>(head) * static_cast<std::size_t>(head_dim);
+  constexpr int kStackHeadDim = 256;
+  alignas(32) float stack_row[kStackHeadDim];
+  std::vector<float> heap_row;
+  float* row_f32 = stack_row;
+  if (head_dim > kStackHeadDim) {
+    heap_row.resize(static_cast<std::size_t>(head_dim));
+    row_f32 = heap_row.data();
+  }
+  const auto widen_row = [&](const std::uint16_t* source) {
+    int index = 0;
+    for (; index + 8 <= head_dim; index += 8) {
+      _mm256_storeu_ps(
+          row_f32 + index,
+          _mm256_cvtph_ps(_mm_loadu_si128(
+              reinterpret_cast<const __m128i*>(source + index))));
+    }
+    for (; index < head_dim; ++index) {
+      row_f32[index] = half_to_float(source[index]);
+    }
+  };
   // Pass 2: value accumulation. One value row feeds a tile of queries, while
   // the tile's accumulators stay in L1 (8 x head_dim floats) instead of the
   // full token-block working set (128 x head_dim, ~64 KiB). Key order per
@@ -1114,8 +1164,8 @@ void attention_block_head_avx2(const AttentionBlockArgs& args, int head) {
     tile_acc = heap_tile.data();
   }
 
-  for (int tile_start = 0; tile_start < tokens; tile_start += kValueTile) {
-    const int tile_end = std::min(tokens, tile_start + kValueTile);
+  for (int tile_start = query_begin; tile_start < query_end; tile_start += kValueTile) {
+    const int tile_end = std::min(query_end, tile_start + kValueTile);
     const int tile_count = tile_end - tile_start;
     for (int index = 0; index < tile_count * head_dim; ++index) {
       tile_acc[index] = 0.0F;
@@ -1182,6 +1232,11 @@ void attention_block_head_avx2(const AttentionBlockArgs& args, int head) {
                   sizeof(float) * static_cast<std::size_t>(head_dim));
     }
   }
+}
+
+void attention_block_head_avx2(const AttentionBlockArgs& args, int head) {
+  attention_block_head_scores_avx2(args, head);
+  attention_block_head_values_avx2(args, head, 0, args.tokens);
 }
 
 }  // namespace tge::cpu

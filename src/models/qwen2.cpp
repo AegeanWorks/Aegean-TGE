@@ -1838,12 +1838,29 @@ void Qwen2::attention_batch(int sequence, int layer, int start_position,
     block.scale = 1.0F / std::sqrt(static_cast<float>(head_dim));
     block.scores = scores_.data();
     block.out = batch_attn_.data();
+    // Pass 1 + softmax per head, then the value pass over heads x tiles. The
+    // value pass used to run serially inside one head task, leaving most of a
+    // 14-worker pool idle on 9-head models; tiles are independent and keep
+    // their key order, so the split is bit-identical.
     pool.parallel_for(heads, 1, [&](int head) {
       cpu::AttentionBlockArgs per_head = block;
       per_head.kv_head_offset = (head / group) * head_dim;
       per_head.scores =
           block.scores + static_cast<std::size_t>(head) * context_;
-      cpu::attention_block_head_avx2(per_head, head);
+      cpu::attention_block_head_scores_avx2(per_head, head);
+    });
+    constexpr int kValueTile = 8;
+    const int tiles = (tokens + kValueTile - 1) / kValueTile;
+    pool.parallel_for(heads * tiles, 1, [&](int task) {
+      const int head = task / tiles;
+      const int tile = task % tiles;
+      cpu::AttentionBlockArgs per_head = block;
+      per_head.kv_head_offset = (head / group) * head_dim;
+      per_head.scores =
+          block.scores + static_cast<std::size_t>(head) * context_;
+      const int begin = tile * kValueTile;
+      const int end = std::min(tokens, begin + kValueTile);
+      cpu::attention_block_head_values_avx2(per_head, head, begin, end);
     });
     phase_attn_ns_ += clock_ns() - t0;
     return;

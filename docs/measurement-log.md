@@ -10121,3 +10121,31 @@ prompt, 32 greedy tokens, per-row vs batched: +4.67% then -0.13% (2/4 wins,
 ids identical). Flat, as expected: the larger model spends a smaller share of
 decode in attention. Raw: reports/ab-wave68-rows-qwen15b-3k.txt,
 reports/ab-wave68-rows-qwen15b-3k-b.txt.
+
+## 2026-11-30 - Parallel value pass for block prefill attention (KEPT)
+
+Wave 69. Block attention ran pass 1, softmax and the value pass serially inside
+one task per head. On a 9-head model that leaves 5 of the 14 prefill workers
+idle through the value pass, which is roughly half the attention work.
+
+The kernel is now split into `attention_block_head_scores_avx2` (QK scores +
+softmax) and `attention_block_head_values_avx2` (one 8-query value tile per
+task). `attention_batch` dispatches `heads` for the first phase and
+`heads x ceil(tokens/8)` for the second; the old combined entry point remains
+for tests. Each tile keeps its key order and accumulator, so output is
+bit-identical.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), prefill attention time,
+generated ids identical in every pair:
+
+| sample | before | after | attention change | wins |
+|---|---|---|---|---|
+| worktree batch 1 | 2837.8 ms | 2628.6 ms | -7.37% | 6/6 |
+| worktree batch 2 | 2766.5 | 2553.5 | -7.70% | 6/6 |
+| main-tree batch | 2671.3 | 2531.4 | -5.24% | 5/6 |
+
+Combined 17/18 pairs (94%), attention phase -5.2% to -7.7%, which is about
+3-4% of end-to-end prefill. scripts/test.cmd passes 100% tests (200 cases).
+Raw: reports/ab-wave69-value-tiles-attn.txt,
+reports/ab-wave69-value-tiles-attn-b.txt,
+reports/ab-wave69-main-value-tiles-attn.txt.

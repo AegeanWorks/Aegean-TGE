@@ -411,3 +411,10 @@ scripts/test.cmd passed.
 - **Context**: The GQA-native verifier (ADR-050) dispatched each of its six rows separately, repeating the per-row task tail six times; decode attention was 56% of the speculative phase.
 - **Decision**: `attention_gqa_rows` flattens rows x kv_heads x kMaxGqaChunks into one pool dispatch with a row-indexed state stride. Each row keeps its standalone chunk split, so output is bit-identical. Head/scalar/sparse still fall back to per-row `attention()`.
 - **Consequences**: 19/24 interleaved pairs over four samples (79%) with ids identical: +13.40%, +7.90%, +10.31%, +16.25%; decode attention share 56% -> 34% on one run; scripts/test.cmd passes 200/200.
+
+### ADR-052: Parallel value pass for block prefill attention
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: The block kernel ran QK, softmax and the value pass serially per head; 9-head models used 9 of 14 prefill workers for the whole phase, and the value pass is roughly half the attention work.
+- **Decision**: Split the block kernel into a scores+softmax phase and a value-tile phase; `attention_batch` dispatches `heads` then `heads x ceil(tokens/8)`. The combined entry point stays for tests.
+- **Consequences**: Interleaved A/B on docs/architecture.md with identical ids: attention time -7.37% (6/6), -7.70% (6/6), -5.24% (5/6), combined 17/18; scripts/test.cmd passes 200/200.
