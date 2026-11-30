@@ -10810,6 +10810,25 @@ scripts/test.cmd passes 100% tests (200 cases). Raw:
 reports/ab-wave100-cont-period2.txt,
 reports/ab-wave100-cont-period1-fix.txt.
 
+## 2026-12-01 - Fused steady state for sessions period-2 (KEPT)
+
+Wave 101. The period-2 sessions path still paid a correction forward after every
+full accept. It now keeps a fused state: when a full six-row period-2 accept's
+bonus continues the alternating pattern, the bonus is emitted with its KV row
+unwritten and the next verify writes it as `feed[0]` with the pattern
+`{bonus, other}`. Partial accepts keep the correction forward.
+
+Constructed workload: Qwen2-1.5B Q4_K_M, seed 11. Interleaved A/B, 2 sessions
+x 32 tokens x 2 threads, aggregate decode tokens/s:
+
+| sample | before (non-fused) | after (fused) | change | wins |
+|---|---|---|---|---|
+| batch 1 | 42.70 t/s | 63.24 t/s | +48.10% | 4/4 |
+
+The session transcript matches plain `generate --tokens 11` byte for byte.
+scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave101-sessions-period2-fused.txt.
+
 ## 2026-12-01 - Continuous-batching period-2 speculation (REJECTED, transcript mismatch)
 
 Wave 99 extended the continuous scheduler's speculation from a period-1 lock to

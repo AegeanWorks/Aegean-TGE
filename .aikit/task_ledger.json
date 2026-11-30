@@ -1,41 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796077109.05814,
-    "completed_head": "ff70c22ce1cbba3c8913f95b056a765847e6c9de",
-    "completed_tree": "571e5aa76379977059f6a21b81c2f4103648eb08",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796084296.03154,
-    "owner": "opencode:ses-contperiod2-wave100",
-    "started_by": "opencode:ses-contperiod2-wave100",
-    "status": "completed",
-    "task_id": "TGE-CONTPERIOD2",
-    "updated_at": 1796077096.03154
+    "lease_until": 1796084561.12677,
+    "owner": "opencode:ses-period2fuse-wave101",
+    "started_by": "opencode:ses-period2fuse-wave101",
+    "status": "in_progress",
+    "task_id": "TGE-PERIOD2FUSE",
+    "updated_at": 1796077361.12677
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-contlock-wave90",
-      "chore": true,
-      "description": "record continuous lock-threshold rejection",
-      "phase": "chore",
-      "phase_num": 1,
-      "status": "completed",
-      "task_id": "chore-1796074377",
-      "timestamp": 1796074377.10664,
-      "timestamp_str": "2026-12-01 00:32:57"
-    },
-    {
-      "agent": "opencode:ses-decode4-wave91",
-      "chore": true,
-      "description": "record decode four-chunk rejection",
-      "phase": "chore",
-      "phase_num": 1,
-      "status": "completed",
-      "task_id": "chore-1796074555",
-      "timestamp": 1796074555.86744,
-      "timestamp_str": "2026-12-01 00:35:55"
-    },
     {
       "agent": "opencode:ses-keyreg-wave88",
       "delivery": {
@@ -315,6 +290,36 @@
       "task_id": "TGE-CONTPERIOD2",
       "timestamp": 1796077109.05814,
       "timestamp_str": "2026-12-01 01:18:29"
+    },
+    {
+      "agent": "opencode:ses-period2fuse-wave101",
+      "description": "[1/2] Fuse the sessions period-2 steady state",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Aggregate sessions decode +48.1% on the alternating workload",
+        "mitigation": "Fused only on full accept whose bonus continues; A/B and plain-generate transcript compare",
+        "risks": "contract: transcript identical; dependency: none; concurrency: per-session; state: bonus KV pending",
+        "why": "Full period-2 accepts still paid a correction forward"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "b7324d2c95f96abbbfcfb09fe9681887e83d3527c898283908c681dab3fb6947",
+      "status": "in_progress",
+      "task_id": "TGE-PERIOD2FUSE",
+      "timestamp": 1796077330.99165,
+      "timestamp_str": "2026-12-01 01:22:10"
+    },
+    {
+      "agent": "opencode:ses-period2fuse-wave101",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: fused sessions period-2 +48.10% aggregate (4/4), transcript identical; 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-PERIOD2FUSE",
+      "timestamp": 1796077361.12677,
+      "timestamp_str": "2026-12-01 01:22:41"
     }
   ],
   "version": 1

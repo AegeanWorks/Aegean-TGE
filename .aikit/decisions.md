@@ -502,3 +502,10 @@ scripts/test.cmd passed.
 - **Context**: The continuous scheduler's acceptance loop counted the last extra row's prediction (the bonus) as another accepted draft; period-2 transcripts emitted that token twice (11 11).
 - **Decision**: Cap acceptance at rows-1 so the last prediction becomes the bonus, and detect/draft alternating period-2 histories with per-slot pattern state.
 - **Consequences**: Seed-11 Qwen period-2 A/B: 22.63 -> 46.06 t/s aggregate (+103.56%, 4/4), transcript identical to plain continuous. Period-1 transcript unchanged; its aggregate drops 11.05% because the old count included the duplicated bonus, so the corrected rate is the honest one. scripts/test.cmd passes 200/200.
+
+### ADR-065: Fused steady state for sessions period-2
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: ADR-063 emitted the period-2 bonus but then paid a correction forward for its successor logits.
+- **Decision**: After a full period-2 accept whose bonus continues the pattern, leave the bonus KV row unwritten and write it as feed[0] with pattern {bonus, other} in the next verify. Partial accepts keep the correction forward.
+- **Consequences**: Seed-11 Qwen A/B: 42.70 -> 63.24 t/s aggregate (+48.10%, 4/4); transcript byte-identical to plain greedy; scripts/test.cmd passes 200/200.
