@@ -9970,3 +9970,46 @@ change is rejected and the source is back at 12 workers.
 
 Raw: reports/ab-wave59-recheck-def48.txt,
 reports/ab-wave59-recheck2-def48.txt. scripts/test.cmd passes 100% tests.
+
+## 2026-11-30 - Attention query splitting for low-head models (REJECTED, reverted)
+
+Wave 60 tested whether the f32/f16 block-prefill attention, which spreads one
+head per pool task, leaves workers idle on 9-head models: SmolLM2-135M uses 9
+query heads on a 14-16 worker prefill pool. `AttentionBlockArgs` gained an
+optional query sub-range and `attention_batch` split each head into
+work-balanced causal ranges when heads < workers (18 tasks at 9 heads/14
+workers). Each query still belonged to one task with unchanged key order, and a
+new test compared split and full runs bit-for-bit.
+
+The total-prefill A/B first looked positive (+10.42%, 6/6) and a second batch
+gave +3.58% but only 2/6. Measuring the attention phase directly removed the
+matvec noise: attention regressed -6.19% (1/6), because splitting a head makes
+every part rescan the KV rows while three query heads already share each KV
+head. Verdict: REJECTED, source reverted. Raw:
+reports/ab-wave60-attnsplit-pp2160.txt,
+reports/ab-wave60-attnsplit-pp2160-b.txt,
+reports/ab-wave60-attnsplit-attnms.txt. ids identical in every pair.
+
+## 2026-11-30 - Value-strip loop order in block attention (REJECTED, reverted)
+
+Wave 61 tried to make pass 2 of `attention_block_head_avx2` load each V strip
+once per key and reuse it across the eight queries of the value tile, instead of
+reloading it per query. Per-query key order and arithmetic were unchanged.
+Attention regressed -47.18% (0/6): the reordered loop re-read the softmax
+weight and its zero check once per V strip, and the accumulator traffic no
+longer stayed in registers. Verdict: REJECTED, source reverted. Raw:
+reports/ab-wave61-vstrip-pp2160.txt, ids identical.
+
+## 2026-11-30 - Head-major score layout in block attention (REJECTED, reverted)
+
+Wave 62 tested a scheduling-neutral layout: store each prefill head's
+`tokens x context` score slab contiguously (row stride `context`) instead of
+interleaving heads per token (row stride `heads * context`). Values and
+arithmetic were identical. The first 6-pair attention batch read -2.75% (4/6);
+a 12-pair batch read +5.75% slower (5/12), i.e. flat/slightly negative. The
+score rows are already 32 KiB each, so the larger stride was not the locality
+limit. Verdict: REJECTED, source reverted. Raw:
+reports/ab-wave62-headmajor-pp2160.txt,
+reports/ab-wave62-headmajor-pp2160-b.txt, ids identical.
+
+scripts/test.cmd passes 100% tests after each revert.
