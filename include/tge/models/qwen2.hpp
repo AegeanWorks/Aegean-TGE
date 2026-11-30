@@ -449,7 +449,7 @@ class Qwen2 {
   core::ThreadPool& prefill_pool() const;
   /// Narrow pool for short chunks on small models; see batch_matvec.
   core::ThreadPool& short_prefill_pool() const;
-  /// 10-worker pool for <=32-token prompts on small-width models.
+  /// 9-worker pool for <=32-token prompts on small-width models.
   core::ThreadPool& tiny_prefill_pool() const;
   /// 12-worker pool for 65-128-token chunks on small-width models.
   core::ThreadPool& mid_prefill_pool() const;
@@ -515,7 +515,7 @@ class Qwen2 {
   int prefill_hint_ = 0;
   // Physical-core worker count for <=64-token prompts with no explicit --threads.
   int short_hint_ = 0;
-  // 10-worker hint for <=32-token prompts with no explicit --threads.
+  // 9-worker hint for <=32-token prompts with no explicit --threads.
   int tiny_hint_ = 0;
   // 13-worker hint for 65-128-token prompts with no explicit --threads.
   int mid_hint_ = 0;

@@ -771,7 +771,7 @@ core::ThreadPool& Qwen2::prefill_pool() const {
 
 core::ThreadPool& Qwen2::tiny_prefill_pool() const {
   if (!tiny_prefill_pool_) {
-    int size = 10;
+    int size = 9;
     const int logical = cpu::resolve_thread_count(0);
     if (size > logical) {
       size = logical;
@@ -2466,7 +2466,7 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
     // so the <=32 band gets its own 11-worker pool; 33-64 keeps 12.
     int workers = count <= 32 ? 11 : 12;
     if (count <= 32) {
-      tiny_hint_ = 10;
+      tiny_hint_ = 9;
     }
     const int logical = cpu::resolve_thread_count(0);
     if (workers > logical) {

@@ -362,3 +362,10 @@ scripts/test.cmd passed.
 - **Context**: Actual-source A/Bs repeatedly disagreed with flag proxies for pool sizes; 10 workers had never been tested in the <=32-tier.
 - **Decision**: Size tiny_prefill_pool and tiny_hint_ to 10 for <=32-token prompts on <=768-dim models without thread overrides; other tiers unchanged.
 - **Consequences**: Interleaved A/B with identical ids: pp32 +5.91% (13/16); pp64/pp96 and continuous controls flat within noise; scripts/test.cmd passed.
+
+### ADR-045: 9-worker tiny prefill pool
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: Actual-source A/Bs kept overturning proxy rankings; 9 was the next untested value in the <=32 tier after 10 beat 11.
+- **Decision**: Size tiny_prefill_pool and tiny_hint_ to 9 for <=32-token prompts on <=768-dim models without thread overrides; other tiers unchanged.
+- **Consequences**: Interleaved A/B with identical ids: pp32 +4.41% (16/16); pp64/pp96 and continuous controls flat within noise; scripts/test.cmd passed.
