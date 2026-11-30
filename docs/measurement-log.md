@@ -9581,3 +9581,25 @@ magnitude; the changed guard is unreachable in continuous bench (it passes
 attention_batch). Recorded as box/code-layout noise rather than a regression,
 consistent with the wave 32 precedent. scripts/test.cmd passes 100% tests.
 Raw: reports/ab-wave41-middefault-*.txt.
+
+## 2026-11-30 - 12-worker short prefill pool (KEPT)
+
+Wave 42 re-priced the <=64-token short pool now that wave 40 made it apply to
+default invocations. Flag-only proxy at pp32 ranked K12 best (744.05 t/s) over
+K10 (620.85), K11 (683.05), K13 (724.40), ids identical. Per wave 35's lesson
+the real source values were changed (short_prefill_pool size and short_hint_
+from 10 to 12, clamped to logical cores) and A/B'd against a preserved binary.
+
+Interleaved A/B, ids byte-identical in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp32 default | 650.45 t/s | 718.25 t/s | +10.42% | 10/10 |
+| pp64 default | 833.95 | 944.70 | +13.28% | 10/10 |
+| pp32 --threads 6 | 577.80 | 610.85 | +5.72% | 9/10 |
+| pp64 --threads 6 | 773.70 | 859.20 | +11.05% | 10/10 |
+| pp128 control (default) | 1028.45 | 1027.45 | -0.10% | 3/6 |
+| continuous auto32 control | 906.22 | 914.64 | +0.93% | 9/12 |
+
+Every short-prompt configuration clears the ~78% bar; controls are flat.
+scripts/test.cmd passes 100% tests (199 cases). Raw: reports/ab-wave42-short12-*.txt.

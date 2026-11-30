@@ -1,53 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796035357.71644,
-    "completed_head": "78c3a404352860c5154f36995303b266275f03c0",
-    "completed_tree": "c26d6e81ef0a86a73641a59b7e05b3fc694d4e04",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796042554.56507,
-    "owner": "opencode:ses-middefault-wave41",
-    "started_by": "opencode:ses-middefault-wave41",
-    "status": "completed",
-    "task_id": "TGE-MIDDEFAULT",
-    "updated_at": 1796035354.56507
+    "lease_until": 1796042850.61964,
+    "owner": "opencode:ses-short12-wave42",
+    "started_by": "opencode:ses-short12-wave42",
+    "status": "in_progress",
+    "task_id": "TGE-SHORT12",
+    "updated_at": 1796035650.61964
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-hint1024-wave31",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: pp768 +20.03% (24/24), pp1024 +19.88% (23/24), ids identical; controls flat; 100% tests",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-HINT1024",
-      "timestamp": 1796024160.62498,
-      "timestamp_str": "2026-11-30 10:36:00"
-    },
-    {
-      "agent": "opencode:ses-hint1024-wave31",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports/ is local-only A/B data; reforge state is foreign",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-HINT1024' completed successfully.",
-      "head": "6253d383b2db25ef746693701cd1e5dbf734715e",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-HINT1024",
-      "timestamp": 1796024166.5023,
-      "timestamp_str": "2026-11-30 10:36:06"
-    },
     {
       "agent": "opencode:ses-hint2048-wave32",
       "description": "[1/2] Extend the 14-worker prefill tier to 129-2048-token prompts",
@@ -359,6 +322,36 @@
       "task_id": "TGE-MIDDEFAULT",
       "timestamp": 1796035357.71644,
       "timestamp_str": "2026-11-30 13:42:37"
+    },
+    {
+      "agent": "opencode:ses-short12-wave42",
+      "description": "[1/2] Size the short prefill pool to 12 workers",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Higher short-prompt tok/s for both default and explicit-thread runs",
+        "mitigation": "Verify with actual source A/B, id parity, 78% wins and flat controls",
+        "risks": "contract: no token/output change; dependency: none; concurrency: existing lazy pool; state: none",
+        "why": "Proxy ranked 12 best at pp32 once the short tier applied to default invocations"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "2d91c94f74f319cc8428d6ae24b36585f6666e7ae0f86dd286f5088531a68829",
+      "status": "in_progress",
+      "task_id": "TGE-SHORT12",
+      "timestamp": 1796035649.81998,
+      "timestamp_str": "2026-11-30 13:47:29"
+    },
+    {
+      "agent": "opencode:ses-short12-wave42",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: pp32 +10.42% (10/10), pp64 +13.28% (10/10), all configs clear bar, ids identical, 100% tests",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-SHORT12",
+      "timestamp": 1796035650.61964,
+      "timestamp_str": "2026-11-30 13:47:30"
     }
   ],
   "version": 1

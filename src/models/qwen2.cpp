@@ -770,10 +770,9 @@ core::ThreadPool& Qwen2::prefill_pool() const {
 
 core::ThreadPool& Qwen2::short_prefill_pool() const {
   if (!short_prefill_pool_) {
-    // Physical cores, not the explicit decode thread count or all logical
-    // processors: measured best for short chunks on small-width models
-    // (10 beats 6 and 16 at 32/48/64 tokens, with identical ids).
-    int size = static_cast<int>(cpu::detect().topology.physical_cores);
+    // 12 workers measured best for short chunks on small-width models once
+    // the tier also applies to default invocations (identical ids).
+    int size = 12;
     const int logical = cpu::resolve_thread_count(0);
     if (size < 1) {
       size = logical;
@@ -2446,15 +2445,12 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
     // Default invocations previously missed the short pool entirely because
     // its guard required an explicit --threads (wave 47). Measured at pp32
     // +42.73% (12/12) and pp64 +17.98% (10/12) with identical ids.
-    int cores = static_cast<int>(cpu::detect().topology.physical_cores);
+    int workers = 12;
     const int logical = cpu::resolve_thread_count(0);
-    if (cores < 1) {
-      cores = logical;
+    if (workers > logical) {
+      workers = logical;
     }
-    if (cores > logical) {
-      cores = logical;
-    }
-    short_hint_ = cores;
+    short_hint_ = workers;
   }
   if (tokens == nullptr || count <= 0) {
     throw std::runtime_error("prefill: empty prompt");

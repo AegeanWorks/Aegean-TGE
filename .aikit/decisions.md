@@ -334,3 +334,10 @@ scripts/test.cmd passed.
 - **Context**: The 12-worker mid pool required an explicit --threads even though the long and short tiers did not.
 - **Decision**: Set mid_hint_=12 for 65-128-token prompts on <=768-dim models without thread overrides; route matvec and attention to the existing mid pool. Explicit flags unchanged.
 - **Consequences**: Interleaved A/B with identical ids: pp96 +8.99% (12/12), pp128 +8.92% (12/12), pp64/pp256 controls flat; continuous medians negative with ~48% wins over 44 pairs and no reachable code path, recorded as noise. scripts/test.cmd passed.
+
+### ADR-041: 12-worker short prefill pool
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: The short pool was sized at physical cores (10) from wave 47, before the tier was extended to default invocations; a proxy ranked 12 best at pp32.
+- **Decision**: Size short_prefill_pool and short_hint_ to 12 (clamped to logical cores), keeping explicit --threads worker counts.
+- **Consequences**: Interleaved A/B with identical ids: pp32 +10.42% (10/10), pp64 +13.28% (10/10), --threads 6 variants +5.72%/+11.05%, controls flat. scripts/test.cmd passed.
