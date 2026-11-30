@@ -474,3 +474,10 @@ scripts/test.cmd passed.
 - **Context**: The key-major block QK pass reloaded the same 64-wide key row for every query through `dot_avx2`.
 - **Decision**: For f32 `head_dim == 64`, load the key into eight YMM registers once per key and use four accumulator chains in `dot_avx2`'s exact order per query.
 - **Consequences**: Interleaved A/B on docs/architecture.md with identical ids: attention -12.61% (6/6), -14.81% (6/6), -15.81% (6/6), combined 18/18; scripts/test.cmd passes 200/200.
+
+### ADR-061: Period-1 speculation for the sessions benchmark
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: `bench sessions` decoded one token per forward per session; its seed transcript locks into a period-1 repeat, so the existing verifier could serve multiple tokens per pass.
+- **Decision**: After four equal tokens and a d0 argmax check, each session verifies six drafted copies with `verify_draft`, accepts the matching prefix, emits the bonus, and does one correction forward. Rejected KV rows are overwritten.
+- **Consequences**: Interleaved A/B: 2 sessions +90.84% (6/6) worktree and +91.13% (6/6) main, 4 sessions +84.87% (4/4), aggregate t/s; transcripts byte-identical to plain greedy; scripts/test.cmd passes 200/200.

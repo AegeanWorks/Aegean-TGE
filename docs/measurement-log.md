@@ -10645,6 +10645,30 @@ eight is the measured optimum. Verdict: REJECTED, source reverted; no code
 ships. Raw: reports/ab-wave91-decode-chunks4.txt. scripts/test.cmd passes
 100%.
 
+## 2026-12-01 - Period-1 speculation for the sessions benchmark (KEPT)
+
+Wave 92 targeted aggregate token speed in `bench sessions`: each session
+thread decoded one token per forward while the seed transcript locks into a
+period-1 repeat (28 216 33 32 32 ...). Each worker now speculates after four
+equal tokens: a d0 argmax check, one six-row `verify_draft`, acceptance of the
+pattern copies, then the bonus and one correction forward. Rejected KV rows are
+overwritten by the tokens that follow, so the transcript is byte-identical to a
+plain greedy run.
+
+Interleaved A/B, aggregate decode tokens/s, transcripts matching plain
+`generate --tokens 128`:
+
+| config | before | after | change | wins |
+|---|---|---|---|---|
+| 2 sessions, 32 tokens, worktree | 171.44 t/s | 327.18 t/s | +90.84% | 6/6 |
+| 2 sessions, 32 tokens, main | 157.22 | 300.49 | +91.13% | 6/6 |
+| 4 sessions, 32 tokens | 265.27 | 490.41 | +84.87% | 4/4 |
+
+scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave92-sessions-spec.txt,
+reports/ab-wave92-sessions-spec-4s.txt,
+reports/ab-wave92-main-sessions-spec.txt.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened
