@@ -129,6 +129,7 @@ aegean-tge/
 | Q4_K_M recipe, same window | prefill 88% and decode 80% of Q8_0; first 15 ids identical across models |
 | Concurrent sessions, 0.5B Q8_0 | 2 × 6: 47.4 t/s aggregate; 4 × 6: 53.2 this run, tail forward removed; >1 thread/session safe |
 | Speculative decode, story prompt | 49.9-56.4 t/s vs 28.1-30.1 normal (1.66-2.00x); ids identical |
+| Token x KV-head split for per-token attention | --kv i8, architecture.md 3093 tokens: attention -4.46% (5/6), -4.57% (6/6), -4.38% (6/6); ids identical |
 | Wider QK key-range fan-out | architecture.md 3093 tokens: attention -3.97% (5/6), -2.82% (4/6), -6.72% (7/8), -5.74% (5/6); ids identical |
 | Three-range QK fan-out | architecture.md 3093 tokens: attention -7.79% (5/6); ids identical |
 | Block-attention QK key-range split | architecture.md 3093 tokens: attention -4.45% (5/6), -8.10% (5/6), -3.78% (4/6); ids identical |

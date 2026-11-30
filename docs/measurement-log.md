@@ -10285,6 +10285,29 @@ the useful fan-out. Verdict: REJECTED, source reverted; no code ships. Raw:
 reports/ab-wave74-keychunks5-attn.txt,
 reports/ab-wave74-keychunks5-attn-b.txt. scripts/test.cmd passes 100%.
 
+## 2026-11-30 - Token x KV-head split for per-token attention (KEPT)
+
+Wave 75. The i8 KV path (and the sparse/scalar/short fallback) uses the
+per-token kernel: a 128-token chunk gave the pool one task per token, each
+running all query heads over its causal prefix. Splitting each token into
+`tokens x kv_heads` tasks keeps every (token, head) computed once in ascending
+head order, so output is bit-identical, but triples the claim count to absorb
+the triangular causal work.
+
+Interleaved A/B, docs/architecture.md (3093 tokens), `--kv i8`, prefill
+attention time, ids identical in every pair:
+
+| sample | before | after | attention change | wins |
+|---|---|---|---|---|
+| worktree batch 1 | 2605.8 ms | 2489.7 ms | -4.46% | 5/6 |
+| worktree batch 2 | 2709.9 | 2586.2 | -4.57% | 6/6 |
+| main-tree batch | 2673.8 | 2556.7 | -4.38% | 6/6 |
+
+Combined 17/18 pairs (94%), about 2% of i8 end-to-end prefill. scripts/test.cmd
+passes 100% tests (200 cases). Raw: reports/ab-wave75-i8-kvhead-attn.txt,
+reports/ab-wave75-i8-kvhead-attn-b.txt,
+reports/ab-wave75-main-i8-kvhead-attn.txt.
+
 ## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
 
 Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,

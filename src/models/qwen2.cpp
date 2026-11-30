@@ -1846,10 +1846,12 @@ void Qwen2::attention_batch(int sequence, int layer, int start_position,
     if (tokens >= 32 && heads < workers) {
       key_chunks = (2 * workers + heads - 1) / heads;
       // 27 tasks (3 ranges on 9 heads at 14-16 workers) fill two nearly
-      // complete claim waves; four ranges leave a short third wave. The cap
-      // is three because 12-head models already choose three here.
-      if (key_chunks > 3) {
-        key_chunks = 3;
+      // complete claim waves. A 12-head model instead gets 24 tasks from two
+      // ranges (two waves) rather than 36 from three (three waves with a
+      // four-task tail), so the cap depends on the head count.
+      const int chunk_cap = heads >= 10 ? 2 : 3;
+      if (key_chunks > chunk_cap) {
+        key_chunks = chunk_cap;
       }
       if (key_chunks < 2) {
         key_chunks = 2;
@@ -1916,20 +1918,47 @@ void Qwen2::attention_batch(int sequence, int layer, int start_position,
   // each task gets its own score slice. Long prompts keep the token path so
   // the task count stays small.
   if (tokens >= workers) {
-    pool.parallel_for(tokens, 1, [&](int token) {
-      const int position = start_position + token;
-      const float* queries =
-          batch_q_.data() + static_cast<std::size_t>(token) * dim;
-      float* out = batch_attn_.data() + static_cast<std::size_t>(token) * dim;
-      for (int head = 0; head < heads; ++head) {
-        float* scores = scores_.data() +
-                        (static_cast<std::size_t>(token) * heads + head) *
-                            context_;
-        attention_head(sequence, layer, position, head,
-                       queries + static_cast<std::size_t>(head) * head_dim,
-                       out + static_cast<std::size_t>(head) * head_dim, scores);
-      }
-    });
+    const int kv_heads = config_.head_count_kv;
+    const int head_group = heads / kv_heads;
+    if (tokens * kv_heads >= workers) {
+      // One claim per token x KV head: the same per-head work as the token
+      // path, but three times as many tasks to absorb the triangular causal
+      // work. Every (token, head) is still computed once in ascending head
+      // order, so output and ids are unchanged.
+      pool.parallel_for(tokens * kv_heads, 1, [&](int task) {
+        const int token = task / kv_heads;
+        const int first_head = (task % kv_heads) * head_group;
+        const int position = start_position + token;
+        const float* queries =
+            batch_q_.data() + static_cast<std::size_t>(token) * dim;
+        float* out = batch_attn_.data() + static_cast<std::size_t>(token) * dim;
+        for (int head = first_head; head < first_head + head_group; ++head) {
+          float* scores = scores_.data() +
+                          (static_cast<std::size_t>(token) * heads + head) *
+                              context_;
+          attention_head(sequence, layer, position, head,
+                         queries + static_cast<std::size_t>(head) * head_dim,
+                         out + static_cast<std::size_t>(head) * head_dim,
+                         scores);
+        }
+      });
+    } else {
+      pool.parallel_for(tokens, 1, [&](int token) {
+        const int position = start_position + token;
+        const float* queries =
+            batch_q_.data() + static_cast<std::size_t>(token) * dim;
+        float* out = batch_attn_.data() + static_cast<std::size_t>(token) * dim;
+        for (int head = 0; head < heads; ++head) {
+          float* scores = scores_.data() +
+                          (static_cast<std::size_t>(token) * heads + head) *
+                              context_;
+          attention_head(sequence, layer, position, head,
+                         queries + static_cast<std::size_t>(head) * head_dim,
+                         out + static_cast<std::size_t>(head) * head_dim,
+                         scores);
+        }
+      });
+    }
     phase_attn_ns_ += clock_ns() - t0;
     return;
   }

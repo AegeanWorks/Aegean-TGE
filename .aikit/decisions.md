@@ -439,3 +439,10 @@ scripts/test.cmd passed.
 - **Context**: ADR-054 chose ceil(2 * workers / heads) QK key ranges, capped at 4. At 9 heads and 14-16 workers that is 36 tasks: two full claim waves plus a short third wave that leaves most workers idle.
 - **Decision**: Cap the QK key_chunks at 3 (floor 2) while keeping the same equal causal-work boundaries. Nine-head models now dispatch 27 tasks, two nearly complete waves on 14-16 workers; 12-head models already chose 3, so their schedule is unchanged.
 - **Consequences**: Pinned-core interleaved A/B on docs/architecture.md (3093 tokens, 16 generated tokens, --threads 6), attention phase, ids byte-identical in every pair: median 12300.3 ms -> 11342.1 ms (-7.79%), 5/6 wins. scripts/test.cmd passes 200/200. Raw: reports/ab-wave74-keychunks3-attn.txt.
+
+### ADR-056: Token x KV-head split for per-token attention
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: i8 KV and the sparse/scalar fallback use the per-token kernel; a 128-token chunk gave one task per token, each running all heads over a growing causal prefix.
+- **Decision**: When `tokens * kv_heads >= workers`, dispatch one task per (token, KV head) and compute that KV head's query-head group in ascending order. Every (token, head) is still computed once.
+- **Consequences**: Interleaved A/B with `--kv i8` on docs/architecture.md, ids identical: attention -4.46% (5/6), -4.57% (6/6), -4.38% (6/6), combined 17/18; scripts/test.cmd passes 200/200.
