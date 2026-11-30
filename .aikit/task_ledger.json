@@ -1,54 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796023393.167,
-    "completed_head": "cad49ec4c0bc5ef4e752d19e3833e24f20388a6e",
-    "completed_tree": "6c1aacdb26e3510738f9ba92644bd7c7ec206c08",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796030557.25496,
-    "owner": "opencode:ses-hint512-wave30",
-    "started_by": "opencode:ses-hint512-wave30",
-    "status": "completed",
-    "task_id": "TGE-HINT512",
-    "updated_at": 1796023357.25496
+    "lease_until": 1796031360.62498,
+    "owner": "opencode:ses-hint1024-wave31",
+    "started_by": "opencode:ses-hint1024-wave31",
+    "status": "in_progress",
+    "task_id": "TGE-HINT1024",
+    "updated_at": 1796024160.62498
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-midpool-wave48",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: pp80 +13.42% (11/12), pp96 +13.34% (12/12), pp112 +12.11% (12/12), pp128 +8.43% (12/12), ids identical; continuous flat across 44 pairs; 100% tests; ADR-034",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-MIDPREFILL",
-      "timestamp": 1795984028.89849,
-      "timestamp_str": "2026-11-29 23:27:08"
-    },
-    {
-      "agent": "opencode:ses-midpool-wave48",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports/ is local-only A/B data and baseline binaries; reforge state is foreign",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/",
-          "reports/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-MIDPREFILL' completed successfully.",
-      "head": "e61c0d18567fdd8881379f273db75a46135e4aa2",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-MIDPREFILL",
-      "timestamp": 1795984046.6511,
-      "timestamp_str": "2026-11-29 23:27:26"
-    },
     {
       "agent": "opencode:ses-contspec-wave51",
       "description": "[1/2] Verify period-1 locked drafts for multiple continuous-batch slots in one float-only forward_batch",
@@ -363,6 +325,36 @@
       "task_id": "TGE-HINT512",
       "timestamp": 1796023393.167,
       "timestamp_str": "2026-11-30 10:23:13"
+    },
+    {
+      "agent": "opencode:ses-hint1024-wave31",
+      "description": "[1/2] Extend the 14-worker prefill tier to 129-1024-token prompts",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Higher prompt tok/s through the full 128-row chunk regime",
+        "mitigation": "Keep all other tiers; require id parity, 78% wins, flat controls and 100% tests",
+        "risks": "contract: no token/output change; dependency: none; concurrency: same lazy pool; state: none",
+        "why": "Decisive 24-pair A/B showed 14 workers beat the default at pp768 and pp1024 with identical ids"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "12a7baa18636d1bede0c79f2554ade78bf08bee40a655a52389464900cc1fa47",
+      "status": "in_progress",
+      "task_id": "TGE-HINT1024",
+      "timestamp": 1796024160.00777,
+      "timestamp_str": "2026-11-30 10:36:00"
+    },
+    {
+      "agent": "opencode:ses-hint1024-wave31",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: pp768 +20.03% (24/24), pp1024 +19.88% (23/24), ids identical; controls flat; 100% tests",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-HINT1024",
+      "timestamp": 1796024160.62498,
+      "timestamp_str": "2026-11-30 10:36:00"
     }
   ],
   "version": 1

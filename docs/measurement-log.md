@@ -9303,3 +9303,29 @@ every pair:
 Both new shapes clear the ~78% bar; controls are flat inside box noise.
 scripts/test.cmd passes 100% tests (199 cases). Raw:
 reports/ab-wave30-hint512-*.txt.
+
+## 2026-11-30 - 14-worker prefill tier extended to 1024 tokens (KEPT)
+
+Wave 31 extended the 14-worker tier from 129-512 to 129-1024 tokens on
+<=768-dim models, the natural boundary where chunk_limit switches from 128 to
+64 rows (src/models/qwen2.cpp:2577-2579). A subagent audited prior art and
+found no kill for worker count in this band; Wave 18's n512 rejection had been
+superseded by waves 28-30. It required the decisive 24-pair protocol that had
+validated the earlier tiers.
+
+Interleaved A/B against a preserved pre-change binary
+(reports/baseline-wave31-hint1024/tge.exe), SmolLM2-135M Q8_0, byte-identical
+ids in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp768 | 826.20 t/s | 991.65 t/s | +20.03% | 24/24 |
+| pp1024 | 730.80 t/s | 876.05 t/s | +19.88% | 23/24 |
+| pp512 (control, already on tier) | 1059.45 | 1037.10 | -2.11% | 4/8 |
+| continuous auto32 (control, 8 pairs) | 527.38 | 508.39 | -3.60% | 4/8 |
+| continuous auto32 (16 more pairs) | 662.69 | 758.61 | +14.47% | 8/16 |
+
+Both new shapes clear the ~78% bar decisively. Controls flip sign between
+windows (12/24 wins overall) and are flat inside the box's +-20% noise;
+scripts/test.cmd passes 100% tests (199 cases). Raw:
+reports/ab-wave31-hint1024-*.txt.

@@ -292,3 +292,9 @@ ids; pp128/pp512 and continuous auto32 controls were flat. scripts/test.cmd pass
 The 14-worker prefill tier now applies to 129-512-token prompts on <=768-dim
 models. Interleaved A/B with identical ids: pp384 +15.90% (10/10), pp512
 +26.42% (10/10); pp256 and continuous controls flat; scripts/test.cmd passed.
+
+#### ADR-038 addendum (2026-11-30): extend to 1024 tokens
+The 14-worker prefill tier now applies to 129-1024-token prompts on <=768-dim
+models, matching the 128-row chunk regime. Interleaved A/B with identical ids:
+pp768 +20.03% (24/24), pp1024 +19.88% (23/24); controls flat across windows;
+scripts/test.cmd passed.
