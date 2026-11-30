@@ -10438,6 +10438,26 @@ reports/ab-wave81-softmax-vec-attn.txt,
 reports/ab-wave81-softmax-vec-attn-b.txt,
 reports/ab-wave81-main-softmax-vec-attn.txt.
 
+## 2026-12-01 - Q8 batch band multiplier 4 / 16 vs 8 (REJECTED, reverted)
+
+Wave 82 bracketed the Q8 batch band partition (`band_rows = rows / (threads *
+multiplier)`, applied to both the flat and tiled entries). Arithmetic and ids
+were unchanged.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), prefill matvec phase:
+
+| multiplier | before (8) | after | change | wins |
+|---|---|---|---|---|
+| 4 | 2152.2 ms | 2281.7 ms | +6.02% slower | 0/6 |
+| 16, batch 1 | 2264.9 | 2218.0 | -2.07% | 4/6 |
+| 16, batch 2 | 2178.5 | 2200.1 | +0.99% | 2/6 |
+
+Four bands lose worker parallelism; sixteen do not replicate their small first
+gain (combined 6/12). Eight stays the measured optimum. Verdict: REJECTED,
+source reverted; no code ships. Raw: reports/ab-wave82-q8band4-matvec.txt,
+reports/ab-wave82-q8band16-matvec.txt,
+reports/ab-wave82-q8band16-matvec-b.txt. scripts/test.cmd passes 100%.
+
 ## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
 
 Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,
