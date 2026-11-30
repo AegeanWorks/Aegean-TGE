@@ -10197,3 +10197,24 @@ end-to-end prefill. scripts/test.cmd passes 100% tests (200 cases). Raw:
 reports/ab-wave70-key-split-attn.txt,
 reports/ab-wave70-key-split-attn-b.txt,
 reports/ab-wave70-main-key-split-attn.txt.
+
+## 2026-11-30 - Softmax query split for block attention (REJECTED, reverted)
+
+Wave 71 split the remaining softmax phase over `heads x query_ranges` with
+equal causal-work boundaries, matching the QK and value splits. The kernel
+gained `query_begin/query_end` on `attention_block_head_softmax_avx2`, and
+each query still did the same max/exp/normalize over its own prefix, so ids
+were identical.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), prefill attention time:
+
+| sample | before | after | attention change | wins |
+|---|---|---|---|---|
+| batch 1 | 2437.8 ms | 2400.7 ms | -1.52% | 5/6 |
+| batch 2 | 2432.8 | 2419.0 | -0.56% | 4/6 |
+
+Combined 9/12 (75%), below the ~78% bar and inside box noise: after the QK and
+value splits, softmax is too small a share for the extra dispatch to pay.
+Verdict: REJECTED, source reverted; no code ships. Raw:
+reports/ab-wave71-softmax-split-attn.txt,
+reports/ab-wave71-softmax-split-attn-b.txt. scripts/test.cmd passes 100%.
