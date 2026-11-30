@@ -530,3 +530,10 @@ scripts/test.cmd passed.
 - **Context**: forward_batch is float-only by the recorded continuous-batch LEAK contract, yet decode batching spends about 95% of its wall clock in batch matvec and the integer Q8_K kernels run about twice the float dots.
 - **Decision**: Add `Qwen2::set_batch_integer` and expose it only as `bench continuous --kernel kq8`; the default remains `--kernel float` (float-only rows, transcripts unchanged).
 - **Consequences**: Seed-25 Qwen A/B: 69.81 -> 102.74 t/s aggregate (+47.17%, 4/4), slots independent at 2/4/8 slots; the integer trade changes near-tie logits (seed-25 first token 16 -> 15), so it stays opt-in. Default run +0.17% with identical transcripts; scripts/test.cmd passes 201 cases.
+
+### ADR-069: Adaptive verifier width for continuous period speculation
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: The continuous verifier used at most six rows per slot, leaving most of the 64-row budget idle and paying the fixed per-pass weight-stream cost on narrow passes; a fixed wide verifier was rejected earlier because a broken lock would pay a wide pass.
+- **Decision**: Keep six rows until a slot has two consecutive full accepts, then widen it to the remaining row budget (cap 32); any partial accept resets the width to six. Share the period detector in `detect_period`, which reads only confirmed cycles.
+- **Consequences**: Seed-25 p3: +9.79% (2 slots) / +3.70% (4 slots), 4/4; seed-11 p2 +3.40% (4/4); 8 slots +0.85% (3/3); transcripts identical. The fixed 32-row variant measured +13.73%/+4.40%/-0.31% but is unsafe on a broken lock. The detector fix removes an out-of-bounds read; two-cycle evidence measured -2.4%, so three cycles stay. scripts/test.cmd passes 203 cases.

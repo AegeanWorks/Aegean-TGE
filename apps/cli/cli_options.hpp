@@ -234,6 +234,31 @@ inline std::string command_usage(std::string_view command) {
 /// promise must be real: dispatch routes --help with a subcommand here. Returns
 /// an empty string for an unknown/missing subcommand so the caller falls back
 /// to the generic usage. Pure so the help routing is unit-testable.
+/// Smallest period 1-4 confirmed by the last `2 * period` comparisons of
+/// `history` (`count` tokens). Returns 0 when no period is confirmed. The
+/// guard requires `3 * period` tokens, which is the window the shipped loops
+/// effectively needed; the previous guard allowed `2 * period` and then read
+/// up to `period` tokens before the vector (undefined behaviour). Requiring
+/// two cycles here measured -2.4% (0/5), so the evidence stays at three.
+inline int detect_period(const int* history, int count) {
+  for (int period = 1; period <= 4; ++period) {
+    if (count < 3 * period) {
+      continue;
+    }
+    bool ok = true;
+    for (int i = 0; i < 2 * period; ++i) {
+      if (history[count - 1 - i] != history[count - 1 - i - period]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      return period;
+    }
+  }
+  return 0;
+}
+
 inline std::string bench_subcommand_usage(std::string_view subcommand) {
   if (subcommand == "gemm") {
     return "usage: tge bench gemm [--m N] [--n N] [--k N] [--repeat N] "

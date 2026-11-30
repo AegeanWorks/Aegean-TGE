@@ -96,6 +96,28 @@ TGE_TEST(bench_help_reaches_each_subcommand) {
   TGE_CHECK(gemm.find("--model PATH") == std::string::npos);
 }
 
+TGE_TEST(detect_period_reads_only_confirmed_cycles) {
+  // The continuous and session schedulers lock a period from the last two
+  // cycles. The old inline loop compared 2 * period tokens inside a
+  // 2 * period window, so it read before the vector and only matched when
+  // that out-of-bounds memory happened to agree.
+  // Three cycles of evidence, matching the shipped lock timing.
+  const int three[] = {16, 16, 25, 16, 16, 25, 16, 16, 25};
+  TGE_CHECK(tge::cli::detect_period(three, 9) == 3);
+  // Two cycles are not enough: the previous loop read out of bounds there.
+  TGE_CHECK(tge::cli::detect_period(three, 6) == 0);
+  const int two[] = {9, 4, 9, 4, 9, 4};
+  TGE_CHECK(tge::cli::detect_period(two, 6) == 2);
+  const int one[] = {7, 7, 7};
+  TGE_CHECK(tge::cli::detect_period(one, 3) == 1);
+  // A four-cycle without a smaller period.
+  const int four[] = {1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4};
+  TGE_CHECK(tge::cli::detect_period(four, 12) == 4);
+  // Different tokens.
+  const int none[] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+  TGE_CHECK(tge::cli::detect_period(none, 9) == 0);
+}
+
 TGE_TEST(continuous_help_offers_batch_kernel_choice) {
   // The continuous bench can route its batched rows through the integer
   // Q4_K/Q6_K x Q8_K kernel as an explicit fidelity trade; the float default

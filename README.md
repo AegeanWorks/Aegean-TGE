@@ -153,6 +153,7 @@ aegean-tge/
 | f16 KV, `--kv f16` | 2048: 165.9 vs 145.7 t/s prefill, 35.4 vs 21.7 decode on the best run; KL 1.658e-6, top-1 497/497, ids identical; opt-in |
 | f16 block-prefill row hoist | 2048: attention 1.054x / prefill 1.068x (6 pairs); 4096: 1.123x / 1.109x (4 pairs); ids identical, fidelity unchanged |
 | Block-prefill value-accumulation tile | 2049: attention 1.69x f16 / 1.58x f32 (median, 3 pairs each); 4081: 2.09x / 2.01x (2 each); prefill median 1.14x / 1.31x; ids identical 10/10 |
+| Adaptive verifier width (continuous) | Seed-25 p3: +9.79% (2 slots) / +3.70% (4 slots); seed-11 p2 +3.40%; widens to the 64-row budget after two full accepts, resets on a partial; transcripts identical |
 | Integer batch decode, `bench continuous --kernel kq8` | Seed-25 period-3, 8x64x4 slots: 69.81 -> 102.74 t/s aggregate (+47.17%, 4/4), slots independent; changes near-tie logits (first token 16 -> 15), so opt-in; float default +0.17% with identical transcripts |
 | Continuous batching, `bench continuous` | 8 × 32: 69.0 t/s at an 8-token prompt vs 62.3 at 1 and 42.2 sessions; ids identical; 4 slots, mixed prompt+decode |
 | `--sequences auto` (continuous bench) | 8 × 32: 8 slots at 9.0-9.1 GiB usable; 1.10x median over fixed 4 (3/3 pairs); transcripts identical |

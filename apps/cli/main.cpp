@@ -1639,6 +1639,11 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
   struct Slot {
     bool active = false;
     int position = 0;
+    // Consecutive full verifier accepts. The first two passes stay at the
+    // conservative six rows; after that the row budget may be spent on a
+    // wider verifier. A partial accept resets it, so a broken period lock
+    // costs one wide pass at most.
+    int spec_streak = 0;
     std::vector<int> generated;
   };
   std::vector<Slot> slots(static_cast<std::size_t>(sequences));
@@ -1749,24 +1754,7 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
           continue;
         }
         const int token = h[static_cast<std::size_t>(n - 1)];
-        int period = 0;
-        for (int candidate = 1; candidate <= 4; ++candidate) {
-          if (n < 2 * candidate) {
-            continue;
-          }
-          bool ok = true;
-          for (int i = 0; i < 2 * candidate; ++i) {
-            if (h[static_cast<std::size_t>(n - 1 - i)] !=
-                h[static_cast<std::size_t>(n - 1 - i - candidate)]) {
-              ok = false;
-              break;
-            }
-          }
-          if (ok) {
-            period = candidate;
-            break;
-          }
-        }
+        const int period = tge::cli::detect_period(h.data(), n);
         if (period == 0) {
           continue;
         }
@@ -1782,7 +1770,11 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
         // A verified slot emits accepted drafts plus one bonus token, so its
         // row count must leave one position for that bonus. The previous cap
         // of (tokens - n) emitted one token too many.
-        int cap = std::min(6, tokens - n - 1);
+        // A confirmed periodic run widens to the whole 64-row budget; the
+        // first two verified passes stay at six rows so a false lock never
+        // pays a wide pass.
+        const int width = entry.spec_streak >= 2 ? 32 : 6;
+        int cap = std::min(width, tokens - n - 1);
         cap = std::min(cap, model->max_context() - entry.position);
         if (cap < 2) {
           continue;
@@ -1856,6 +1848,7 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
           logits + static_cast<std::size_t>(index) * static_cast<std::size_t>(vocab),
           vocab);
       if (rows <= 1) {
+        entry.spec_streak = 0;
         const int next = first;
         entry.generated.push_back(next);
         ++entry.position;
@@ -1870,6 +1863,7 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
       }
       const int token = spec_token[static_cast<std::size_t>(index)];
       if (first != token) {
+        entry.spec_streak = 0;
         entry.generated.push_back(first);
         ++entry.position;
         ++decode_tokens;
@@ -1898,6 +1892,8 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
         }
         ++accepted;
       }
+      entry.spec_streak =
+          accepted == rows - 1 ? entry.spec_streak + 1 : 0;
       bool stopped = false;
       for (int count_index = 0; count_index < accepted; ++count_index) {
         if (static_cast<int>(entry.generated.size()) >= tokens) {
@@ -1913,6 +1909,7 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
           break;
         }
       }
+
       entry.position += accepted;
       if (!stopped && static_cast<int>(entry.generated.size()) < tokens) {
         const int row = first_extra + std::min(accepted, rows - 1) - 1;
@@ -2074,23 +2071,8 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
               if (n < 4) {
                 continue;
               }
-              for (period = 1; period <= 4; ++period) {
-                if (n < 2 * period) {
-                  continue;
-                }
-                bool ok = true;
-                for (int i = 0; i < 2 * period; ++i) {
-                  if (out[static_cast<std::size_t>(n - 1 - i)] !=
-                      out[static_cast<std::size_t>(n - 1 - i - period)]) {
-                    ok = false;
-                    break;
-                  }
-                }
-                if (ok) {
-                  break;
-                }
-              }
-              if (period > 4) {
+              period = tge::cli::detect_period(out.data(), n);
+              if (period == 0) {
                 continue;
               }
               for (int i = 0; i < period; ++i) {

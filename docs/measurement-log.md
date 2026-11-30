@@ -10966,3 +10966,43 @@ Measured dead ends this wave, no source kept:
 - A fused steady state does not apply here: continuous row 0 already is the
   pending bonus, so rows == emitted tokens and there is no correction-forward
   pass to fuse.
+
+## 2026-12-01 - Adaptive verifier width for continuous period speculation (KEPT)
+
+Wave 105. The continuous verifier capped every slot at six rows, so a 4-slot
+run used 24 of the 64-row budget and paid the ~45 ms fixed weight-stream cost
+per pass on 24-row passes. A slot now widens to the whole remaining budget
+(cap 32 rows) after two consecutive full accepts; a partial accept resets it
+to six, so a false or broken period lock costs one wide pass at most. Drafts
+stay verified row by row, so the emitted id stream is unchanged.
+
+Interleaved A/B, Qwen2-1.5B Q4_K_M, aggregate decode tokens/s, transcripts
+identical in every pair:
+
+| workload | before | after | change | wins |
+|---|---|---|---|---|
+| seed 25 (p3), 2 slots x 64 | 56.01 t/s | 61.49 t/s | +9.79% | 4/4 |
+| seed 25 (p3), 4 slots x 64 | 67.65 t/s | 70.15 t/s | +3.70% | 4/4 |
+| seed 11 (p2), 4 slots x 64 | 69.84 t/s | 72.22 t/s | +3.40% | 4/4 |
+| 8 slots x 64 (budget-limited) | 76.82 t/s | 77.48 t/s | +0.85% | 3/3 |
+
+The fixed 32-row variant measured +13.73% / +4.40% / -0.31% at 2 / 4 / 8
+slots; the adaptive rule keeps most of that without letting a broken lock pay
+a wide pass. Raw: reports/ab-wave105-adaptive-*.txt,
+reports/ab-wave105-adaptive-seed11.txt, reports/ab-wave105-cap32-*.txt.
+
+Also fixed this wave: the period detector compared `2 * period` tokens inside
+a `2 * period` window and read up to `period` elements before the vector on
+the first confirmed pass (undefined behaviour; the out-of-bounds garbage
+usually failed the comparison, so the lock effectively needed three cycles).
+The shared `detect_period` helper keeps the three-cycle evidence and is
+unit-tested. Requiring two cycles measured -2.4% (0/5 wins), so the stronger
+evidence stays.
+
+Rejected kernel work this wave, no source kept: three- and four-row tiled
+float dots won in the L3-resident bench (FFN 24 tokens +8%, down +20%) but
+lost once the weights stream from RAM (down 24 tokens -21%); the live default
+switch measured +1.48% (3/4) end-to-end, under the bar. The final build is
+behaviour-identical to the wave-104 binary (-0.08%, 1/4, transcripts
+identical) apart from the adaptive width. scripts/test.cmd passes 100% tests
+(203 cases).
