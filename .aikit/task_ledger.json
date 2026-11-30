@@ -16,24 +16,6 @@
   "checkpoints": [
     {
       "agent": "opencode:ses-tiny8-wave51",
-      "description": "[1/2] Size the tiny prefill pool to 8 workers",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Higher very-short-prompt tok/s",
-        "mitigation": "Verify with source A/B, id parity, 78% wins and controls",
-        "risks": "contract: no token/output change; dependency: none; concurrency: same lazy pool; state: none",
-        "why": "Actual-source tests kept improving the tiny tier as worker count fell; 8 untried"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "637f036b8d9b401e4c49ce25f3306e0ff1c2253a83b142ff91b9a734e8be9e3e",
-      "status": "in_progress",
-      "task_id": "TGE-TINY8",
-      "timestamp": 1796043176.72034,
-      "timestamp_str": "2026-11-30 15:52:56"
-    },
-    {
-      "agent": "opencode:ses-tiny8-wave51",
       "checklists": "passed",
       "description": "[2/2] KEPT: pp32 +8.14% (15/16), ids identical; controls flat; 100% tests",
       "files_affected": [],
@@ -347,6 +329,17 @@
       "task_id": "TGE-GQAROWS",
       "timestamp": 1796064897.58655,
       "timestamp_str": "2026-11-30 21:54:57"
+    },
+    {
+      "agent": "opencode:ses-gqarows-wave67",
+      "chore": true,
+      "description": "record Qwen1.5B batched-row control",
+      "phase": "chore",
+      "phase_num": 1,
+      "status": "completed",
+      "task_id": "chore-1796065260",
+      "timestamp": 1796065260.16765,
+      "timestamp_str": "2026-11-30 22:01:00"
     }
   ],
   "version": 1

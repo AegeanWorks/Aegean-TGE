@@ -10115,3 +10115,9 @@ passes 100% tests. Raw: reports/ab-wave67-perrow-vs-rows.txt,
 reports/ab-wave67-perrow-vs-rows-b.txt,
 reports/ab-wave67-main-perrow-vs-rows.txt,
 reports/ab-wave67-main-perrow-vs-rows-b.txt.
+
+Cross-model control (wave 68): Qwen2-1.5B Q4_K_M on the same 3093-token
+prompt, 32 greedy tokens, per-row vs batched: +4.67% then -0.13% (2/4 wins,
+ids identical). Flat, as expected: the larger model spends a smaller share of
+decode in attention. Raw: reports/ab-wave68-rows-qwen15b-3k.txt,
+reports/ab-wave68-rows-qwen15b-3k-b.txt.
