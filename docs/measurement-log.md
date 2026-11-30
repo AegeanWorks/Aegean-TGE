@@ -9887,3 +9887,22 @@ The initial pp96 gain did not replicate and pp128 regresses consistently.
 Verdict: REJECTED, source reverted; scripts/test.cmd passes 100% tests.
 Raw: reports/ab-wave55-midexplicit-*.txt. The shipped split (13 workers for
 default mid invocations, 12 for explicit) stands.
+
+## 2026-11-30 - Exhaustive mechanism sweep: no testable untried lever remains
+
+Wave 56 ran two parallel subagents. One checked the specific hypothesis that
+the 14-worker long tier was default-only; source shows it already applies to
+explicit --threads runs (prefill_hint_ is gated only on prefill_threads_override_,
+not threads_), and every adjacent variant is measured-and-rejected: 13 and 15
+workers, split attention/matvec pools (-3% to -13%), and 16. The second
+subagent swept all 55 waves of docs/measurement-log.md (8237 lines), all 294
+rows of docs/idea-verdict-index.md and the source: exactly one genuinely
+untried idea exists, Windows large pages for the read-only GGUF weight mapping
+(docs/measurement-log.md:128-129,398; change site src/models/gguf.cpp:434-447),
+and it is blocked by the absent SeLockMemoryPrivilege.
+
+On-box verification this wave: 'whoami /priv' shows no SeLockMemoryPrivilege,
+so the sole surviving mechanism cannot be enabled or falsified here. No code
+change; gate 100% tests. Status for the user: token-generation work is blocked
+at the only remaining untried lever until that Windows privilege is granted by
+an administrator. All shipped wins remain verified with byte-identical ids.
