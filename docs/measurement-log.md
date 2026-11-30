@@ -10326,3 +10326,19 @@ tokens, --threads 6, prefill attention phase:
 
 scripts/test.cmd passes 100% tests (200 cases). Raw:
 reports/ab-wave74-keychunks3-attn.txt.
+
+## 2026-11-30 - Two QK ranges for 12-head models (REJECTED, reverted)
+
+A side experiment capped key_chunks at 2 when heads >= 10, giving 24 QK tasks
+instead of 36 on the 12-head Qwen1.5B. Keys stayed disjoint and ids were
+identical, but the larger per-task causal ranges dominated.
+
+Pinned-core interleaved A/B, docs/architecture.md (3093 tokens), 4 generated
+tokens, attention phase:
+
+| sample | old (3 ranges) | new (2 ranges) | change | wins |
+|---|---:|---:|---:|---:|
+| 4 pairs | 28148.1 ms | 33484.3 ms | **+18.96%** | 1/4 |
+
+Verdict: REJECTED, source restored to the three-range cap; ids identical in
+every pair. Raw: reports/ab-wave75-keychunks2-qwen15b.txt.
