@@ -130,6 +130,7 @@ aegean-tge/
 | Concurrent sessions, 0.5B Q8_0 | 2 × 6: 47.4 t/s aggregate; 4 × 6: 53.2 this run, tail forward removed; >1 thread/session safe |
 | Speculative decode, story prompt | 49.9-56.4 t/s vs 28.1-30.1 normal (1.66-2.00x); ids identical |
 | Register-resident 64-wide QK key | architecture.md 3093 tokens: attention -12.61% (6/6), -14.81% (6/6), -15.81% (6/6); ids identical |
+| Continuous period-2 speculation | Seed-11 alternating: 22.63 -> 46.06 t/s aggregate (+103.56%, 4/4), transcript identical; fixes bonus double-count |
 | Period-2 sessions speculation | Seed-11 alternating workload: 24.59 -> 43.21 t/s aggregate (+75.74%, 4/4); transcript identical |
 | Fused sessions speculation | 2 sessions: +32.03% (6/6), +35.73% (6/6), +37.85% (6/6) aggregate over the wave-92 speculator; transcripts identical |
 | Period-1 speculation, bench sessions | 2 sessions +90.84%/+91.13% (6/6 each), 4 sessions +84.87% (4/4) aggregate; transcripts identical |

@@ -495,3 +495,10 @@ scripts/test.cmd passed.
 - **Context**: The sessions speculator only recognized period-1 locks; Qwen2-1.5B with seed 11 produces a clean period-2 stream (`16 11 16 11 ...`).
 - **Decision**: Detect an alternating four-token history, draft the other token, verify six pattern rows, accept the matching prefix, emit the bonus, and take one correction forward (no fused state for period-2). The default period-1 path is unchanged.
 - **Consequences**: Seed-11 construction A/B: 24.59 -> 43.21 t/s aggregate (+75.74%, 4/4); transcript byte-identical to plain generate; scripts/test.cmd passes 200/200.
+
+### ADR-064: Continuous period-2 speculation and bonus double-count fix
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: The continuous scheduler's acceptance loop counted the last extra row's prediction (the bonus) as another accepted draft; period-2 transcripts emitted that token twice (11 11).
+- **Decision**: Cap acceptance at rows-1 so the last prediction becomes the bonus, and detect/draft alternating period-2 histories with per-slot pattern state.
+- **Consequences**: Seed-11 Qwen period-2 A/B: 22.63 -> 46.06 t/s aggregate (+103.56%, 4/4), transcript identical to plain continuous. Period-1 transcript unchanged; its aggregate drops 11.05% because the old count included the duplicated bonus, so the corrected rate is the honest one. scripts/test.cmd passes 200/200.

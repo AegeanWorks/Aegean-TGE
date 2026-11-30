@@ -1,42 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796076419.59237,
-    "completed_head": "7dfc925440ac108dbf06e3756d10198049cf64ca",
-    "completed_tree": "f375582c127237599fa6e6ca71448a0e742caa24",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796083599.02576,
-    "owner": "opencode:ses-period2-wave98",
-    "started_by": "opencode:ses-period2-wave98",
-    "status": "completed",
-    "task_id": "TGE-PERIOD2",
-    "updated_at": 1796076399.02576
+    "lease_until": 1796084296.03154,
+    "owner": "opencode:ses-contperiod2-wave100",
+    "started_by": "opencode:ses-contperiod2-wave100",
+    "status": "in_progress",
+    "task_id": "TGE-CONTPERIOD2",
+    "updated_at": 1796077096.03154
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-keyreg-wave88",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: register-resident QK key -12.61%/-14.81%/-15.81% attention time (18/18), ids identical; 4/4 gates",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KEYREG",
-      "timestamp": 1796073806.55006,
-      "timestamp_str": "2026-12-01 00:23:26"
-    },
-    {
-      "agent": "opencode:ses-decodecheck-wave88",
-      "chore": true,
-      "description": "record decode regression check",
-      "phase": "chore",
-      "phase_num": 1,
-      "status": "completed",
-      "task_id": "chore-1796074070",
-      "timestamp": 1796074070.95827,
-      "timestamp_str": "2026-12-01 00:27:50"
-    },
     {
       "agent": "opencode:ses-fuse2-wave89",
       "chore": true,
@@ -297,6 +271,36 @@
       "task_id": "chore-1796076558",
       "timestamp": 1796076558.34298,
       "timestamp_str": "2026-12-01 01:09:18"
+    },
+    {
+      "agent": "opencode:ses-contperiod2-wave100",
+      "description": "[1/2] Fix the continuous bonus double-count and add period-2 speculation",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Period-2 aggregate +103.56% with a transcript identical to plain continuous",
+        "mitigation": "Cap acceptance at rows-1, seed-11 A/B, baseline transcript compare",
+        "risks": "contract: transcript parity; dependency: none; concurrency: per-slot patterns; state: bonus position",
+        "why": "The acceptance loop counted the bonus as a draft; period-2 emitted duplicate tokens"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "911c780e72068038d866d8c5bb75012e993793cfac3b9db40683dcf4693fd26c",
+      "status": "in_progress",
+      "task_id": "TGE-CONTPERIOD2",
+      "timestamp": 1796077079.88574,
+      "timestamp_str": "2026-12-01 01:17:59"
+    },
+    {
+      "agent": "opencode:ses-contperiod2-wave100",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: continuous period-2 +103.56% aggregate (4/4), transcript identical; fixes bonus double-count; 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-CONTPERIOD2",
+      "timestamp": 1796077096.03154,
+      "timestamp_str": "2026-12-01 01:18:16"
     }
   ],
   "version": 1

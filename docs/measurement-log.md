@@ -10784,6 +10784,32 @@ The session transcript matches plain `generate --tokens 11` byte for byte
 (`16 11 16 11 ...`). scripts/test.cmd passes 100% tests (200 cases). Raw:
 reports/ab-wave98-sessions-period2.txt.
 
+## 2026-12-01 - Continuous period-2 speculation and bonus double-count fix (KEPT)
+
+Wave 100 fixed the continuous scheduler's period-2 transcript mismatch. Root
+cause: the acceptance loop treated the last extra row's prediction (the bonus)
+as another accepted draft, so the bonus was emitted twice. Capping the loop at
+`accepted < rows - 1` leaves that prediction as the bonus. Period-2 detection
+and drafting were already correct.
+
+Constructed workload: Qwen2-1.5B Q4_K_M, seed 11 -> `16 11 16 11 ...`.
+The fixed transcript matches the plain continuous baseline exactly, where the
+old code produced `11 11` at 10-11, 20-21, 30-31.
+
+Interleaved A/B, 4 requests / 2 slots / 32 tokens / 2 threads, aggregate
+decode tokens/s, transcripts identical:
+
+| sample | old (duplicated bonus) | fixed | change | wins |
+|---|---|---|---|---|
+| batch 1 | 22.63 t/s | 46.06 t/s | +103.56% | 4/4 |
+
+On the default period-1 workload the transcript is unchanged (uniform repeats),
+but aggregate t/s reads 608.36 -> 541.11 (-11.05%) because the old count
+included the duplicated bonus token; the corrected count is the honest rate.
+scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave100-cont-period2.txt,
+reports/ab-wave100-cont-period1-fix.txt.
+
 ## 2026-12-01 - Continuous-batching period-2 speculation (REJECTED, transcript mismatch)
 
 Wave 99 extended the continuous scheduler's speculation from a period-1 lock to
