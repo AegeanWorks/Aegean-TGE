@@ -9454,3 +9454,27 @@ medians with coin-flip win rates (7/18 overall) and no changed code path at
 that length (the hint already applied there), so it is recorded as box/code-
 layout noise rather than a regression. scripts/test.cmd passes 100% tests
 (199 cases). Raw: reports/ab-wave36-hint8190-*.txt.
+
+## 2026-11-30 - Heterogeneous prefill pools (REJECTED, fully reverted)
+
+Wave 37 tested the last untried pool-width configuration: keep the measured
+14-worker long_prefill_pool for prefill matvec bands but let attention_batch
+use the wide 16-thread prefill pool (relevant because attention is ~32% of
+prefill at 8k). A subagent's prior-art audit had flagged strong negative
+precedent (wide-pool-for-attention 6W/18L, -79% median; 10/12/14-thread output
+pools all reverted), so this was a decisive falsification test, not a
+prediction of a win.
+
+Interleaved A/B against a preserved pre-change binary
+(reports/baseline-wave37-splitpool/tge.exe), ids byte-identical in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp1024 | 904.45 t/s | 875.70 t/s | -3.18% | 2/10 |
+| pp4096 | 502.70 | 443.25 | -11.83% | 0/8 |
+| pp8190 | 319.35 | 278.20 | -12.89% | 0/6 |
+
+Every shape regressed, decisively at long prompts: attention benefits from
+the same 14-worker pool as matvec, and widening it alone loses. Verdict:
+REJECTED, source reverted; scripts/test.cmd passes 100% tests. Raw:
+reports/ab-wave37-splitpool-*.txt. The 14-worker unified tier stands.
