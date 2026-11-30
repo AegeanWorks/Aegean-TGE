@@ -355,3 +355,10 @@ scripts/test.cmd passed.
 - **Context**: An actual-source 11-worker short pool won at pp32 but was flat at pp64, so one worker count cannot serve <=64.
 - **Decision**: Add an 11-worker tiny_prefill_pool for <=32-token prompts on <=768-dim models without thread overrides; keep the 12-worker short pool for 33-64, with identical selection in matvec and attention.
 - **Consequences**: Interleaved A/B with identical ids: pp32 +6.01% (15/16); pp64/pp96 and continuous controls flat; scripts/test.cmd passed.
+
+### ADR-044: 10-worker tiny prefill pool
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: Actual-source A/Bs repeatedly disagreed with flag proxies for pool sizes; 10 workers had never been tested in the <=32-tier.
+- **Decision**: Size tiny_prefill_pool and tiny_hint_ to 10 for <=32-token prompts on <=768-dim models without thread overrides; other tiers unchanged.
+- **Consequences**: Interleaved A/B with identical ids: pp32 +5.91% (13/16); pp64/pp96 and continuous controls flat within noise; scripts/test.cmd passed.
