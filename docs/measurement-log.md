@@ -9869,3 +9869,21 @@ pair:
 The target clears the ~78% bar decisively (16/16); all controls are flat or
 positive. scripts/test.cmd passes 100% tests (199 cases). Raw:
 reports/ab-wave54-tinyexplicit-*.txt.
+
+## 2026-11-30 - 13-worker mid hint for explicit --threads (REJECTED, reverted)
+
+Wave 55's subagent audit showed the explicit-thread mid path already ran on a
+13-worker pool (wave 43 changed the pool size and measured +6.05%/+5.29% with
+identical ids); only the per-call GemvConfig.workers value stayed at 12. I
+removed the threads_==0 guard so mid_hint_=13 also set workers=13 for explicit
+runs, and A/B'd against a preserved pre-change binary, ids byte-identical:
+
+| test | batch 1 | batch 2 |
+|---|---|---|
+| pp96 --threads 6 | +3.43% (10/12) | +0.90% (7/12) |
+| pp128 --threads 6 | -1.23% (4/12) | -2.68% (1/12) |
+
+The initial pp96 gain did not replicate and pp128 regresses consistently.
+Verdict: REJECTED, source reverted; scripts/test.cmd passes 100% tests.
+Raw: reports/ab-wave55-midexplicit-*.txt. The shipped split (13 workers for
+default mid invocations, 12 for explicit) stands.
