@@ -10331,6 +10331,30 @@ reports/ab-wave76-i8-gqarows-attn.txt,
 reports/ab-wave76-i8-gqarows-attn-b.txt,
 reports/ab-wave76-main-i8-gqarows-attn.txt.
 
+## 2026-11-30 - Prefill pool and chunk-dispatch variants for grouped i8 (REJECTED, reverted)
+
+Wave 77 tested three dispatch changes on `attention_gqa_rows` for i8 prefill:
+use the 14-16 worker prefill pool instead of the decode pool, dispatch only
+`max_chunks` instead of the fixed `kMaxGqaChunks` slot array, or both.
+Arithmetic was unchanged and ids were identical in every pair.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), `--kv i8`, prefill
+attention time:
+
+| variant | before | after | change | wins |
+|---|---|---|---|---|
+| prefill pool + max_chunks | 2155.8 ms | 2290.5 ms | +6.25% slower | 0/6 |
+| max_chunks only | 2204.0 | 2267.6 | +2.89% | 1/6 |
+| prefill pool only | 2214.3 | 2434.6 | +9.95% | 0/6 |
+
+All variants regress: the prefill thread count raises the chunk count
+(12 workers -> 8 chunks, 14 -> 10) and the extra merge/task overhead loses more
+than the extra workers gain; the compact `max_chunks` dispatch also loses to
+the fixed slot array. Verdict: REJECTED, source reverted; the decode pool with
+the fixed dispatch stays. Raw: reports/ab-wave77-i8-prefillpool-attn.txt,
+reports/ab-wave77-i8-maxchunks-attn.txt,
+reports/ab-wave77-i8-prefillpoolonly-attn.txt. scripts/test.cmd passes 100%.
+
 ## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
 
 Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,
