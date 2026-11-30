@@ -16,24 +16,6 @@
   "checkpoints": [
     {
       "agent": "opencode:ses-keychunks-wave72",
-      "description": "[1/2] Widen the block-attention QK key-range fan-out to 2x workers/heads",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Attention -2.8% to -6.7% with bit-identical ids",
-        "mitigation": "Cap 4, floor 2, only chunks >=32 tokens; four A/B samples with id parity",
-        "risks": "contract: ids unchanged; dependency: none; concurrency: disjoint key ranges; state: none",
-        "why": "Two key ranges at 9 heads/14 workers left a long second-task tail"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "7629121bed880a45ea5aa1fc61777d3222d043886f6530192929e4bfa1e5066b",
-      "status": "in_progress",
-      "task_id": "TGE-KEYCHUNKS",
-      "timestamp": 1796067918.00086,
-      "timestamp_str": "2026-11-30 22:45:18"
-    },
-    {
-      "agent": "opencode:ses-keychunks-wave72",
       "checklists": "passed",
       "description": "[2/2] KEPT: wider QK fan-out -3.97%/-2.82%/-6.72%/-5.74% attention time (21/26), ids identical; 4/4 gates",
       "files_affected": [],
@@ -309,6 +291,17 @@
       "task_id": "chore-1796072874",
       "timestamp": 1796072874.75578,
       "timestamp_str": "2026-12-01 00:07:54"
+    },
+    {
+      "agent": "opencode:ses-long16-wave85",
+      "chore": true,
+      "description": "record long-tier 16 rejection",
+      "phase": "chore",
+      "phase_num": 1,
+      "status": "completed",
+      "task_id": "chore-1796073033",
+      "timestamp": 1796073033.58185,
+      "timestamp_str": "2026-12-01 00:10:33"
     }
   ],
   "version": 1

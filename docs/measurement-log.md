@@ -10503,6 +10503,22 @@ keeps more history parallelism. Verdict: REJECTED, source reverted; no code
 ships. Raw: reports/ab-wave84-decode-chunks6.txt,
 reports/ab-wave84-decode-chunks6-b.txt. scripts/test.cmd passes 100%.
 
+## 2026-12-01 - 16-worker long prefill tier (REJECTED, reverted)
+
+Wave 85 re-priced the long prefill pool after the QK/value/softmax splits made
+attention more parallel: `long_prefill_pool` and `prefill_hint_` moved from 14
+to 16. Arithmetic and ids were unchanged.
+
+Interleaved A/B at 3093 prompt tokens, prefill tokens/s:
+
+| sample | before (14) | after (16) | change | wins |
+|---|---|---|---|---|
+| batch 1 | 630.70 t/s | 486.42 t/s | -22.88% | 0/6 |
+
+Sixteen logical workers oversubscribe the 6P+4E topology (SMT contention); 14
+remains the measured optimum. Verdict: REJECTED, source reverted; no code
+ships. Raw: reports/ab-wave85-long16.txt. scripts/test.cmd passes 100%.
+
 ## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
 
 Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,
