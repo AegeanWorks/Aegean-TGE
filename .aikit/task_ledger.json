@@ -16,18 +16,6 @@
   "checkpoints": [
     {
       "agent": "opencode:ses-valuetiles-wave69",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: block-attention value tiles -7.37%/-7.70%/-5.24% attention time (17/18), ids identical; 4/4 gates",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-VALUETILES",
-      "timestamp": 1796065885.06363,
-      "timestamp_str": "2026-11-30 22:11:25"
-    },
-    {
-      "agent": "opencode:ses-valuetiles-wave69",
       "delivery": {
         "forced": false,
         "ignore_reason": "reports and reforge state are local-only",
@@ -321,6 +309,17 @@
       "task_id": "chore-1796071354",
       "timestamp": 1796071354.23702,
       "timestamp_str": "2026-11-30 23:42:34"
+    },
+    {
+      "agent": "opencode:ses-verifierchunks-wave80",
+      "chore": true,
+      "description": "record verifier chunk-count bracketing",
+      "phase": "chore",
+      "phase_num": 1,
+      "status": "completed",
+      "task_id": "chore-1796071756",
+      "timestamp": 1796071756.27935,
+      "timestamp_str": "2026-11-30 23:49:16"
     }
   ],
   "version": 1

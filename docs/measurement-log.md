@@ -10394,6 +10394,28 @@ the measured optimum. Verdict: REJECTED, source reverted; no code ships. Raw:
 reports/ab-wave79-i8-chunks6-attn.txt,
 reports/ab-wave79-i8-chunks10-attn.txt. scripts/test.cmd passes 100%.
 
+## 2026-11-30 - Verifier GQA chunk count 4 / 10 vs 8 (REJECTED, reverted)
+
+Wave 80 bracketed the key-chunk count used by `attention_gqa_rows` for the
+six-row speculative verifier (the i8 prefill path keeps its own eight-chunk
+default). Ids were identical in every pair.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), greedy speculative
+decode tokens/s:
+
+| chunks | before (8) | after | change | wins |
+|---|---|---|---|---|
+| 4 | 128.02 t/s | 122.03 t/s | -4.67% | 0/6 |
+| 10, batch 1 | 20.05 | 20.28 | +1.13% | 4/6 |
+| 10, batch 2 | 155.61 | 151.98 | -2.34% | 2/6 |
+
+Four chunks lose history parallelism; ten do not replicate their small first
+gain (combined 6/12). Eight stays the measured optimum for both the verifier
+and i8 prefill. Verdict: REJECTED, source reverted; no code ships. Raw:
+reports/ab-wave80-verifier-chunks4.txt,
+reports/ab-wave80-verifier-chunks10.txt,
+reports/ab-wave80-verifier-chunks10-b.txt. scripts/test.cmd passes 100%.
+
 ## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
 
 Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,
