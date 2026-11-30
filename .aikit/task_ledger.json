@@ -15,17 +15,6 @@
   },
   "checkpoints": [
     {
-      "agent": "opencode:ses-long16-wave85",
-      "chore": true,
-      "description": "record long-tier 16 rejection",
-      "phase": "chore",
-      "phase_num": 1,
-      "status": "completed",
-      "task_id": "chore-1796073033",
-      "timestamp": 1796073033.58185,
-      "timestamp_str": "2026-12-01 00:10:33"
-    },
-    {
       "agent": "opencode:ses-q8fold-wave86",
       "chore": true,
       "description": "record Q8 scale-fold rejection",
@@ -304,6 +293,17 @@
       "task_id": "chore-1796075501",
       "timestamp": 1796075501.97007,
       "timestamp_str": "2026-12-01 00:51:41"
+    },
+    {
+      "agent": "opencode:ses-sessionslock-wave96",
+      "chore": true,
+      "description": "record sessions lock-threshold rejection",
+      "phase": "chore",
+      "phase_num": 1,
+      "status": "completed",
+      "task_id": "chore-1796075593",
+      "timestamp": 1796075593.64855,
+      "timestamp_str": "2026-12-01 00:53:13"
     }
   ],
   "version": 1

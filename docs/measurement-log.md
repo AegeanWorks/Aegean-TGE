@@ -10728,6 +10728,23 @@ extra accepted tokens on this workload. Six stays the measured cap. Verdict:
 REJECTED, source reverted; no code ships. Raw:
 reports/ab-wave95-cont-cap8.txt. scripts/test.cmd passes 100%.
 
+## 2026-12-01 - Sessions lock threshold three vs four (REJECTED, reverted)
+
+Wave 96 lowered the sessions period-1 lock from four equal tokens to three, to
+engage speculation one token earlier on the default locked workload. Tokens
+remain verified; transcripts identical.
+
+Interleaved A/B, 2 sessions x 32 tokens, aggregate decode tokens/s:
+
+| sample | before (4) | after (3) | change | wins |
+|---|---|---|---|---|
+| batch 1 | 455.93 t/s | 448.31 t/s | -1.67% | 3/6 |
+
+Three-token locks fire on partial runs that then break, adding verification
+work without saving a full correction step. Four stays the measured threshold,
+matching the continuous scheduler. Verdict: REJECTED, source reverted; no code
+ships. Raw: reports/ab-wave96-sessions-lock3.txt. scripts/test.cmd passes 100%.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened
