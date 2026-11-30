@@ -830,7 +830,7 @@ core::ThreadPool& Qwen2::long_prefill_pool() const {
 
 core::ThreadPool& Qwen2::mid_prefill_pool() const {
   if (!mid_prefill_pool_) {
-    int size = 12;
+    int size = 13;
     const int logical = cpu::resolve_thread_count(0);
     if (size > logical) {
       size = logical;
@@ -1141,8 +1141,8 @@ void Qwen2::batch_matvec(const Matrix& weight, const float* input,
       workers = threads_;
       pool = &short_prefill_pool();
     } else if (tokens <= 128) {
-      // Measured 65-128-token window: 12 workers beat both 10 and the wide
-      // 16-thread pool with identical ids (pp96 12/12, pp128 11/12 pairs).
+      // Workers for the explicit --threads path keep the measured 12 value;
+      // default invocations use mid_hint_ (13) above.
       workers = 12;
       pool = &mid_prefill_pool();
     }
@@ -2438,7 +2438,7 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
   } else if (count > 64 && count <= 128 && threads_ == 0 &&
              config_.embedding_length <= 768 &&
              prefill_threads_override_ <= 0) {
-    mid_hint_ = 12;
+    mid_hint_ = 13;
   } else if (count <= 64 && threads_ == 0 &&
              config_.embedding_length <= 768 &&
              prefill_threads_override_ <= 0) {

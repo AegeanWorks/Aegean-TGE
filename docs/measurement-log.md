@@ -9603,3 +9603,28 @@ Interleaved A/B, ids byte-identical in every pair:
 
 Every short-prompt configuration clears the ~78% bar; controls are flat.
 scripts/test.cmd passes 100% tests (199 cases). Raw: reports/ab-wave42-short12-*.txt.
+
+## 2026-11-30 - 13-worker mid prefill pool (KEPT)
+
+Wave 43 tested the unmeasured 13-worker point in the 65-128-token mid pool.
+A flag proxy gave +3.86% at n96 (9/10) and +7.14% at n128 (10/10), ids
+identical; K14 was inconsistent (n96 flat, n128 +3.39% 8/10). Per wave 35's
+lesson the real source values were changed (mid_prefill_pool size and
+mid_hint_ 12 -> 13) and A/B'd against a preserved binary; explicit --threads
+workers stay at 12.
+
+Interleaved A/B, ids byte-identical in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp96 default | 998.10 t/s | 1046.00 t/s | +4.80% | 10/12 |
+| pp128 default | 1034.85 | 1103.55 | +6.64% | 12/12 |
+| pp96 --threads 6 | 1003.75 | 1064.50 | +6.05% | 9/10 |
+| pp128 --threads 6 | 1031.85 | 1086.45 | +5.29% | 10/10 |
+| pp64 control | 977.75 | 960.80 | -1.73% | 2/6 |
+| pp256 control | 1113.80 | 1115.70 | +0.17% | 4/6 |
+| continuous auto32 control | 907.56 | 905.09 | -0.27% | 7/12 |
+
+All four target configurations clear the ~78% bar; controls are flat inside
+box noise. scripts/test.cmd passes 100% tests (199 cases). Raw:
+reports/ab-wave43-mid13-*.txt.

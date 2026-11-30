@@ -341,3 +341,10 @@ scripts/test.cmd passed.
 - **Context**: The short pool was sized at physical cores (10) from wave 47, before the tier was extended to default invocations; a proxy ranked 12 best at pp32.
 - **Decision**: Size short_prefill_pool and short_hint_ to 12 (clamped to logical cores), keeping explicit --threads worker counts.
 - **Consequences**: Interleaved A/B with identical ids: pp32 +10.42% (10/10), pp64 +13.28% (10/10), --threads 6 variants +5.72%/+11.05%, controls flat. scripts/test.cmd passed.
+
+### ADR-042: 13-worker mid prefill pool
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: The mid pool used 12 workers from wave 48; 13 was never measured and a proxy ranked it best at 65-128 tokens.
+- **Decision**: Size mid_prefill_pool and mid_hint_ to 13 (default invocations); keep explicit --threads worker count at 12.
+- **Consequences**: Interleaved A/B with identical ids: default pp96 +4.80% (10/12), pp128 +6.64% (12/12), explicit-thread +6.05%/+5.29%, controls flat. scripts/test.cmd passed.

@@ -512,7 +512,7 @@ class Qwen2 {
   int prefill_hint_ = 0;
   // Physical-core worker count for <=64-token prompts with no explicit --threads.
   int short_hint_ = 0;
-  // 12-worker hint for 65-128-token prompts with no explicit --threads.
+  // 13-worker hint for 65-128-token prompts with no explicit --threads.
   int mid_hint_ = 0;
   mutable std::uint64_t phase_matvec_ns_ = 0;
   mutable std::uint64_t phase_attn_ns_ = 0;
