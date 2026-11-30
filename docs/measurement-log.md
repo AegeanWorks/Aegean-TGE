@@ -9783,3 +9783,25 @@ The target clears the ~78% bar decisively (16/16). Continuous medians are
 ~-2% with ~46% wins and the changed guard is unreachable there (explicit
 --threads 6), recorded as box/code-layout noise. scripts/test.cmd passes 100%
 tests (199 cases). Raw: reports/ab-wave50-tiny9-*.txt.
+
+## 2026-11-30 - 8-worker tiny prefill pool (KEPT)
+
+Wave 51's subagent audit confirmed 8 workers was untried in the <=32-token
+tiny tier after wave 50 kept 9 over 10. Real source values were changed
+(tiny_prefill_pool size and tiny_hint_ 9 -> 8), mirrored in matvec and
+attention; lossless by construction.
+
+Interleaved A/B against a preserved pre-change binary
+(reports/baseline-wave51-tiny8/tge.exe), ids byte-identical in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp32 | 679.05 t/s | 734.30 t/s | +8.14% | 15/16 |
+| pp64 control | 1112.25 | 1090.15 | -1.99% | 2/8 |
+| pp96 control | 1215.25 | 1218.35 | +0.26% | 5/8 |
+| continuous auto32 control | 1252.67 | 1259.93 | +0.58% | 7/12 |
+
+The target clears the ~78% bar decisively (15/16). Controls are flat inside
+box noise and the changed guard is unreachable in continuous bench (explicit
+--threads). scripts/test.cmd passes 100% tests (199 cases). Raw:
+reports/ab-wave51-tiny8-*.txt.
