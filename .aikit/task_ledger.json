@@ -1,48 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796069143.88605,
-    "completed_head": "cfcf9e14e3c3f0c803ba90e79ab2b7671cef2637",
-    "completed_tree": "50dafc76cde81e72da4941f8768b6ccf99934855",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796076324.50448,
-    "owner": "opencode:ses-i8head-wave75",
-    "started_by": "opencode:ses-i8head-wave75",
-    "status": "completed",
-    "task_id": "TGE-I8HEAD",
-    "updated_at": 1796069124.50448
+    "lease_until": 1796077849.20412,
+    "owner": "opencode:ses-i8gqa-wave76",
+    "started_by": "opencode:ses-i8gqa-wave76",
+    "status": "in_progress",
+    "task_id": "TGE-I8GQA",
+    "updated_at": 1796070649.20412
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-gqaverify-wave65",
-      "chore": true,
-      "description": "record Qwen1.5B long-context GQA verifier validation",
-      "phase": "chore",
-      "phase_num": 1,
-      "status": "completed",
-      "task_id": "chore-1796063866",
-      "timestamp": 1796063866.00633,
-      "timestamp_str": "2026-11-30 21:37:46"
-    },
-    {
-      "agent": "opencode:ses-gqarows-wave67",
-      "description": "[1/2] Batch the speculative verifier's six GQA rows into one pool dispatch",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Same arithmetic and ids with better pool balance; attention share 56% -> 34% on one run",
-        "mitigation": "Each row keeps its standalone chunk split; fall back per-row for head/scalar/sparse; four interleaved A/B samples with id parity",
-        "risks": "contract: generated ids must stay identical; dependency: none; concurrency: per-row scratch stride, one dispatch; state: verifier scratch grows to kSpeculativeBatch rows",
-        "why": "Per-row dispatches repeated the task tail six times; decode attention was 56% of the speculative phase"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "91cdb9469da85c400e8c06d9fdf5b1f6afa98deb5f890146ac332a3a65e13858",
-      "status": "in_progress",
-      "task_id": "TGE-GQAROWS",
-      "timestamp": 1796064810.4959,
-      "timestamp_str": "2026-11-30 21:53:30"
-    },
     {
       "agent": "opencode:ses-gqarows-wave67",
       "checklists": "passed",
@@ -328,6 +296,36 @@
       "task_id": "TGE-I8HEAD",
       "timestamp": 1796069143.88605,
       "timestamp_str": "2026-11-30 23:05:43"
+    },
+    {
+      "agent": "opencode:ses-i8gqa-wave76",
+      "description": "[1/2] Use the grouped GQA kernel for i8 prefill attention",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Attention -13.5% to -17.9% with ids identical on two models",
+        "mitigation": "Same grouped kernel as decode; three A/B samples; id parity before shipping",
+        "risks": "contract: ids checked on two models/prompts; dependency: none; concurrency: row scratch for prefill_rows; state: larger scratch",
+        "why": "i8 prefill ran one full online-softmax pass per token and head"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "736af728689faa0fc1eb70535cabc40d15dc255a826ae6d87924f827c6605fa0",
+      "status": "in_progress",
+      "task_id": "TGE-I8GQA",
+      "timestamp": 1796070595.05203,
+      "timestamp_str": "2026-11-30 23:29:55"
+    },
+    {
+      "agent": "opencode:ses-i8gqa-wave76",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: grouped i8 prefill attention -17.93%/-13.52%/-13.63% attention time (17/18), ids identical; 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-I8GQA",
+      "timestamp": 1796070649.20412,
+      "timestamp_str": "2026-11-30 23:30:49"
     }
   ],
   "version": 1

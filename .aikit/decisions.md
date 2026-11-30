@@ -446,3 +446,10 @@ scripts/test.cmd passed.
 - **Context**: i8 KV and the sparse/scalar fallback use the per-token kernel; a 128-token chunk gave one task per token, each running all heads over a growing causal prefix.
 - **Decision**: When `tokens * kv_heads >= workers`, dispatch one task per (token, KV head) and compute that KV head's query-head group in ascending order. Every (token, head) is still computed once.
 - **Consequences**: Interleaved A/B with `--kv i8` on docs/architecture.md, ids identical: attention -4.46% (5/6), -4.57% (6/6), -4.38% (6/6), combined 17/18; scripts/test.cmd passes 200/200.
+
+### ADR-057: Grouped i8 prefill attention
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: i8 KV used one full online-softmax pass per (token, head); at long context the grouped decode kernel already splits keys into chunks.
+- **Decision**: For i8 chunks of at least 32 tokens where the grouped schedule applies, call `attention_gqa_rows` over the whole chunk (row x kv_head x key chunk, then merge) and grow the state scratch to `prefill_rows`.
+- **Consequences**: Interleaved A/B with `--kv i8` on docs/architecture.md: attention -17.93% (5/6), -13.52% (6/6), -13.63% (6/6), combined 17/18; ids identical on SmolLM2-135M and Qwen2-1.5B; scripts/test.cmd passes 200/200.

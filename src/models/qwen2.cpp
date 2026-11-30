@@ -615,7 +615,8 @@ std::unique_ptr<Qwen2> Qwen2::load(const std::string& path, std::string& error,
     const int kv_heads = config.head_count_kv;
     const int group = config.head_count / kv_heads;
     const std::size_t gqa_states =
-        static_cast<std::size_t>(kSpeculativeBatch) *
+        std::max(static_cast<std::size_t>(kSpeculativeBatch),
+                 prefill_rows) *
         static_cast<std::size_t>(kv_heads) * kMaxGqaChunks *
         static_cast<std::size_t>(group);
     model->group_maxima_.assign(gqa_states, 0.0F);
@@ -1908,6 +1909,18 @@ void Qwen2::attention_batch(int sequence, int layer, int start_position,
       const int end = std::min(tokens, begin + kValueTile);
       cpu::attention_block_head_values_avx2(per_head, head, begin, end);
     });
+    phase_attn_ns_ += clock_ns() - t0;
+    return;
+  }
+  // i8 KV at long context: run the grouped online-softmax kernel over the
+  // whole chunk, one (row, kv_head, key chunk) task and a merge, instead of
+  // one full online-softmax pass per (token, head). The grouped kernel is the
+  // same one used by decode, so the arithmetic is self-consistent; prefill
+  // ids are checked before shipping.
+  if (kv_q8_ && tokens >= 32 && uses_gqa(start_position) &&
+      !uses_sparse(start_position + tokens - 1)) {
+    attention_gqa_rows(sequence, layer, start_position, tokens,
+                       batch_q_.data(), batch_attn_.data());
     phase_attn_ns_ += clock_ns() - t0;
     return;
   }

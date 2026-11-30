@@ -10308,6 +10308,29 @@ passes 100% tests (200 cases). Raw: reports/ab-wave75-i8-kvhead-attn.txt,
 reports/ab-wave75-i8-kvhead-attn-b.txt,
 reports/ab-wave75-main-i8-kvhead-attn.txt.
 
+## 2026-11-30 - Grouped i8 prefill attention (KEPT)
+
+Wave 76. The i8 KV path used one full online-softmax pass per (token, head).
+At long context a chunk now calls `attention_gqa_rows`: one
+(row, kv_head, key chunk) task per row plus a merge, using the same grouped
+kernel as decode. The verifier scratch grows to `prefill_rows`. Generated ids
+were checked on SmolLM2-135M and Qwen2-1.5B before shipping.
+
+Interleaved A/B, docs/architecture.md (3093 tokens), `--kv i8`, prefill
+attention time, ids identical in every pair:
+
+| sample | before | after | attention change | wins |
+|---|---|---|---|---|
+| worktree batch 1 | 2676.8 ms | 2196.8 ms | -17.93% | 5/6 |
+| worktree batch 2 | 2472.3 | 2138.0 | -13.52% | 6/6 |
+| main-tree batch | 2526.2 | 2181.8 | -13.63% | 6/6 |
+
+Combined 17/18 pairs (94%), attention phase -13.5% to -17.9%, about 7-10% of
+i8 end-to-end prefill. scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave76-i8-gqarows-attn.txt,
+reports/ab-wave76-i8-gqarows-attn-b.txt,
+reports/ab-wave76-main-i8-gqarows-attn.txt.
+
 ## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
 
 Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,
