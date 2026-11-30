@@ -1999,59 +1999,75 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
           }
 
           int position = 1;
+          bool fused = false;
           while (static_cast<int>(out.size()) < tokens) {
-            const int next =
-                tge::models::Qwen2::argmax(logits, model.vocab_size());
-            out.push_back(next);
-            if (static_cast<int>(out.size()) >= tokens) {
-              break;
-            }
-            logits = model.forward(next, position);
-            ++position;
-            // Period-1 speculation: after four equal tokens, draft copies and
-            // verify them in one pass. Rejected KV rows are overwritten by the
-            // tokens that follow, so the transcript stays identical.
-            if (out.size() >= 4 &&
-                position + tge::models::Qwen2::kSpeculativeBatch <=
-                    model.max_context() &&
-                static_cast<int>(out.size()) +
-                        tge::models::Qwen2::kSpeculativeBatch <=
-                    tokens) {
-              const int n = static_cast<int>(out.size());
-              const int token = out[static_cast<std::size_t>(n - 1)];
-              if (out[static_cast<std::size_t>(n - 2)] == token &&
-                  out[static_cast<std::size_t>(n - 3)] == token &&
-                  out[static_cast<std::size_t>(n - 4)] == token &&
-                  !model.config().is_end_token(token) &&
-                  tge::models::Qwen2::argmax(logits, model.vocab_size()) ==
-                      token) {
-                int feed[tge::models::Qwen2::kSpeculativeBatch];
-                for (int i = 0; i < tge::models::Qwen2::kSpeculativeBatch;
-                     ++i) {
-                  feed[i] = token;
-                }
-                int predicted[tge::models::Qwen2::kSpeculativeBatch];
-                model.verify_draft(feed, tge::models::Qwen2::kSpeculativeBatch,
-                                   position, predicted);
-                int accepted = 1;
-                while (accepted < tge::models::Qwen2::kSpeculativeBatch &&
-                       predicted[accepted - 1] == token) {
-                  ++accepted;
-                }
-                for (int i = 0;
-                     i < accepted && static_cast<int>(out.size()) < tokens;
-                     ++i) {
-                  out.push_back(token);
-                }
-                const int bonus = predicted[accepted - 1];
-                if (static_cast<int>(out.size()) < tokens) {
-                  out.push_back(bonus);
-                  if (static_cast<int>(out.size()) < tokens) {
-                    logits = model.forward(bonus, position + accepted);
-                    position += accepted + 1;
-                  }
-                }
+            int token = 0;
+            int start = 0;
+            if (fused) {
+              // The previous full accept left the bonus emitted but its KV row
+              // unwritten; the next verify writes it as feed[0] and saves the
+              // one-row correction forward.
+              token = out.back();
+              start = position;
+            } else {
+              token =
+                  tge::models::Qwen2::argmax(logits, model.vocab_size());
+              out.push_back(token);
+              if (static_cast<int>(out.size()) >= tokens) {
+                break;
               }
+              logits = model.forward(token, position);
+              ++position;
+              start = position;
+              if (out.size() < 4 ||
+                  position + tge::models::Qwen2::kSpeculativeBatch >
+                      model.max_context() ||
+                  static_cast<int>(out.size()) +
+                          tge::models::Qwen2::kSpeculativeBatch >
+                      tokens) {
+                continue;
+              }
+              const int n = static_cast<int>(out.size());
+              if (out[static_cast<std::size_t>(n - 2)] != token ||
+                  out[static_cast<std::size_t>(n - 3)] != token ||
+                  out[static_cast<std::size_t>(n - 4)] != token ||
+                  model.config().is_end_token(token) ||
+                  tge::models::Qwen2::argmax(logits, model.vocab_size()) !=
+                      token) {
+                continue;
+              }
+            }
+            int feed[tge::models::Qwen2::kSpeculativeBatch];
+            for (int i = 0; i < tge::models::Qwen2::kSpeculativeBatch; ++i) {
+              feed[i] = token;
+            }
+            int predicted[tge::models::Qwen2::kSpeculativeBatch];
+            model.verify_draft(feed, tge::models::Qwen2::kSpeculativeBatch,
+                               start, predicted);
+            int accepted = 1;
+            while (accepted < tge::models::Qwen2::kSpeculativeBatch &&
+                   predicted[accepted - 1] == token) {
+              ++accepted;
+            }
+            const int emit_from = fused ? 1 : 0;
+            for (int i = emit_from;
+                 i < accepted && static_cast<int>(out.size()) < tokens; ++i) {
+              out.push_back(token);
+            }
+            const int bonus = predicted[accepted - 1];
+            if (static_cast<int>(out.size()) < tokens) {
+              out.push_back(bonus);
+            }
+            position = start + accepted;
+            if (accepted == tge::models::Qwen2::kSpeculativeBatch &&
+                bonus == token && static_cast<int>(out.size()) < tokens) {
+              fused = true;
+              continue;
+            }
+            fused = false;
+            if (static_cast<int>(out.size()) < tokens) {
+              logits = model.forward(bonus, position);
+              ++position;
             }
           }
           done.fetch_add(1, std::memory_order_acq_rel);

@@ -10669,6 +10669,30 @@ reports/ab-wave92-sessions-spec.txt,
 reports/ab-wave92-sessions-spec-4s.txt,
 reports/ab-wave92-main-sessions-spec.txt.
 
+## 2026-12-01 - Fused steady state for sessions speculation (KEPT)
+
+Wave 93. The wave-92 sessions speculator still paid one correction forward after
+every full accept to materialize the bonus token's successor logits. The worker
+now keeps the fused state: after a full six-row accept whose bonus continues
+the period-1 token, the bonus is emitted with its KV row unwritten, and the next
+verify writes it as `feed[0]` along with five drafts. Only a partial accept
+falls back to the correction forward. The transcript remains byte-identical to
+plain greedy (verified against `generate --tokens 128`).
+
+Interleaved A/B, 2 sessions x 32 tokens, aggregate decode tokens/s:
+
+| sample | before | after | change | wins |
+|---|---|---|---|---|
+| worktree batch 1 | 350.31 t/s | 462.53 t/s | +32.03% | 6/6 |
+| worktree batch 2 | 328.75 | 446.20 | +35.73% | 6/6 |
+| main-tree batch | 296.12 | 408.19 | +37.85% | 6/6 |
+
+Combined 18/18 pairs. A single 4-session run measured 457.18 t/s aggregate.
+scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave93-sessions-fused.txt,
+reports/ab-wave93-sessions-fused-b.txt,
+reports/ab-wave93-main-sessions-fused.txt.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened

@@ -481,3 +481,10 @@ scripts/test.cmd passed.
 - **Context**: `bench sessions` decoded one token per forward per session; its seed transcript locks into a period-1 repeat, so the existing verifier could serve multiple tokens per pass.
 - **Decision**: After four equal tokens and a d0 argmax check, each session verifies six drafted copies with `verify_draft`, accepts the matching prefix, emits the bonus, and does one correction forward. Rejected KV rows are overwritten.
 - **Consequences**: Interleaved A/B: 2 sessions +90.84% (6/6) worktree and +91.13% (6/6) main, 4 sessions +84.87% (4/4), aggregate t/s; transcripts byte-identical to plain greedy; scripts/test.cmd passes 200/200.
+
+### ADR-062: Fused steady state for sessions speculation
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: ADR-061 emitted the bonus after a full sessions accept but then paid one correction forward to get its successor logits.
+- **Decision**: Keep a fused state: after a full accept whose bonus continues the period-1 token, leave the bonus KV row unwritten and write it as feed[0] in the next verify. Partial accepts keep the correction forward.
+- **Consequences**: Interleaved 2-session A/B aggregate t/s: +32.03% (6/6), +35.73% (6/6), +37.85% (6/6), combined 18/18; transcripts byte-identical; scripts/test.cmd passes 200/200.
