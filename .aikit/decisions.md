@@ -314,3 +314,9 @@ continuous controls flat; scripts/test.cmd passed.
 The 14-worker prefill tier now applies to 129-4096-token prompts on <=768-dim
 models, the full default context. Interleaved A/B with identical ids: pp4096
 +31.62% (16/16); pp3072 and continuous controls flat; scripts/test.cmd passed.
+
+#### ADR-038 addendum (2026-11-30): extend to 8190 tokens
+The 14-worker prefill tier now applies to 129-8190-token prompts on <=768-dim
+models, the full usable 8192 context. Interleaved A/B with identical ids:
+pp8190 +22.51% (8/8); pp4096 and continuous controls flat within noise;
+scripts/test.cmd passed.

@@ -9427,3 +9427,30 @@ changes must be confirmed with an actual source A/B before shipping.
 
 Verdict: REJECTED, 14 restored, scripts/test.cmd passes 100% tests. Raw:
 reports/ab-wave35-hint13-*.txt, reports/wave35-width4096*.txt.
+
+## 2026-11-30 - 14-worker prefill tier extended to 8190 tokens (KEPT)
+
+Wave 36's subagents found that waves 28-34 had stopped at the 4096 default
+context, leaving 4097-8190-token prompts on the wide 16-worker pool. They
+also audited a heterogeneous pool-width idea (14 matvec / 16 attention) and
+found strong negative prior art, so it was not pursued.
+
+A 8190-token prompt was built with --prompt-file (a 8191-token prompt is
+rejected at context 8192) and a flag-only probe gave 263.25 -> 312.55 t/s
+(+18.73%, 6/6, ids identical). Because wave 35 showed flag proxies can
+mispredict the hint path, the actual source bound was changed from 4096 to
+8190 and re-measured against a preserved pre-change binary, ids identical
+in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp8190 | 259.05 t/s | 317.35 t/s | +22.51% | 8/8 |
+| pp4096 control (6 pairs) | 502.65 | 487.40 | -3.03% | 1/6 |
+| pp4096 control (12 more pairs) | 507.15 | 494.50 | -2.49% | 6/12 |
+| continuous auto32 (control) | 590.95 | 609.14 | +3.08% | 5/8 |
+
+The target shape clears the bar decisively. The pp4096 control shows ~-2.5%
+medians with coin-flip win rates (7/18 overall) and no changed code path at
+that length (the hint already applied there), so it is recorded as box/code-
+layout noise rather than a regression. scripts/test.cmd passes 100% tests
+(199 cases). Raw: reports/ab-wave36-hint8190-*.txt.
