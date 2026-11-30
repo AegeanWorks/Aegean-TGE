@@ -9670,3 +9670,25 @@ Signs flip with configuration and no shape clears the ~78% pair-win bar
 (best 8/12). The extra rows add attention/output work faster than speculation
 can amortize it. Verdict: REJECTED, source reverted; scripts/test.cmd passes
 100% tests. Raw: reports/ab-wave45-cap128-*.txt.
+
+## 2026-11-30 - 12-worker long prefill pool (REJECTED, fully reverted)
+
+Wave 46's subagent audit confirmed that 12 workers for the long tier
+(129-8190 tokens) had never been tested with a real source A/B: wave 18 only
+used a --prefill-threads flag proxy, and wave 35 proved such proxies mispredict
+the hint path. The real source values were changed (long_prefill_pool size and
+prefill_hint_ from 14 to 12) and A/B'd against a preserved binary, ids
+byte-identical in every pair:
+
+| test | before (14) | after (12) | paired change | wins |
+|---|---|---|---|---|
+| pp256 | 1323.85 t/s | 1357.50 t/s | +2.54% | 8/10 |
+| pp512 | 1312.50 | 1352.90 | +3.08% | 8/10 |
+| pp1024 | 1023.60 | 1016.50 | -0.69% | 4/10 |
+| pp4096 | 505.10 | 474.35 | -6.09% | 2/6 |
+| pp8190 | 331.15 | 316.20 | -4.51% | 0/6 |
+
+The shortest long shapes gain slightly but every shape beyond 1024 tokens
+regresses decisively, so a single 12-worker tier cannot serve the whole band.
+Verdict: REJECTED, source reverted; scripts/test.cmd passes 100% tests. Raw:
+reports/ab-wave46-long12-*.txt. 14 remains the measured long-tier optimum.
