@@ -10243,3 +10243,25 @@ reports/ab-wave72-keychunks4-attn.txt,
 reports/ab-wave72-keychunks4-attn-b.txt,
 reports/ab-wave72-keychunks4-attn-c.txt,
 reports/ab-wave72-main-keychunks4-attn.txt.
+
+## 2026-11-30 - Reversed token claim order for per-token attention (REJECTED, reverted)
+
+Wave 73 targeted the i8 per-token attention path, where each task owns a full
+token and its causal prefix grows with the token index. The hypothesis was
+that claiming the longest prefixes first (reversing token order in both the
+`tokens` and `tokens x heads` dispatches) would shorten the last wave. Every
+token still wrote its own score slice and output, so ids were identical.
+
+Interleaved A/B on docs/architecture.md (3093 tokens) with `--kv i8`,
+prefill attention time:
+
+| sample | before | after | attention change | wins |
+|---|---|---|---|---|
+| batch 1 | 2599.2 ms | 2638.6 ms | +1.52% slower | 3/6 |
+| batch 2 | 2695.1 | 2690.9 | -0.16% | 3/6 |
+
+Combined 6/12, flat/slightly negative: the pool's dynamic claiming already
+balances the token tasks, so the claim order does not move the tail.
+Verdict: REJECTED, source reverted; no code ships. Raw:
+reports/ab-wave73-i8-reverse-attn.txt,
+reports/ab-wave73-i8-reverse-attn-b.txt. scripts/test.cmd passes 100%.
