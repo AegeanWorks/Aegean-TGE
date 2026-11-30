@@ -10043,3 +10043,8 @@ has zero repeated 4-grams, so the default stays `speculation=off` at 10.44
 tok/s while forced `--speculative` is slower (9.11 t/s). scripts/test.cmd
 passes 100% tests (200 cases). Raw: reports/ab-wave63-autospec-arch.txt,
 reports/ab-wave63-autospec-arch-b.txt.
+
+Cross-model check (wave 64): Qwen2-1.5B Q4_K_M, a 400-token repetitive prompt,
+16 greedy tokens, 2/2 interleaved pairs +80.67% (43.07 -> 77.86 t/s) with
+byte-identical ids and 4.33 accepted drafts/step. Raw:
+reports/ab-wave64-autospec-qwen15b-short.txt.
