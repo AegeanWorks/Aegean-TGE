@@ -9550,3 +9550,34 @@ Interleaved A/B against a preserved pre-change binary
 Both targets clear the ~78% bar decisively; controls show no regression.
 scripts/test.cmd passes 100% tests (199 cases). Raw:
 reports/ab-wave40-shortdefault-*.txt.
+
+## 2026-11-30 - Mid prefill tier applies to default invocations (KEPT)
+
+Wave 41 removed the same asymmetry wave 40 fixed for the short tier: the
+65-128-token mid pool (12 workers) still required an explicit --threads, so
+default invocations used the 16-thread wide pool. Flag-only probe gave
++20.15% at pp96 (12/12) and +7.33% at pp128 (12/12), ids identical.
+
+Implementation: prefill_run sets mid_hint_=12 for 65-128-token prompts on
+<=768-dim models with no explicit --threads and no prefill override;
+batch_matvec and attention_batch select the existing 12-worker mid pool.
+Explicit thread flags keep their prior paths.
+
+Interleaved A/B against a preserved pre-change binary
+(reports/baseline-wave41-middefault/tge.exe), ids identical in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp96 | 1023.20 t/s | 1115.20 t/s | +8.99% | 12/12 |
+| pp128 | 962.60 | 1048.45 | +8.92% | 12/12 |
+| pp64 control | 863.10 | 875.30 | +1.41% | 5/8 |
+| pp256 control | 1149.75 | 1146.10 | -0.32% | 5/8 |
+| continuous auto32 (12+16+16 pairs) | - | - | -12.10%, -12.95%, -6.68% | 21/44 |
+
+The two target shapes clear the ~78% bar decisively. The continuous control
+shows negative medians but ~48% win rates across 44 pairs and shrinking
+magnitude; the changed guard is unreachable in continuous bench (it passes
+--threads 6, so mid_hint_ stays 0 and forward_batch does not call
+attention_batch). Recorded as box/code-layout noise rather than a regression,
+consistent with the wave 32 precedent. scripts/test.cmd passes 100% tests.
+Raw: reports/ab-wave41-middefault-*.txt.
