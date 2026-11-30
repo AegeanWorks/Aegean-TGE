@@ -604,17 +604,10 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
   model->set_prefill_threads(prefill_threads);
   model->set_pin_threads(pin_threads);
   model->set_attention_mode(attention_mode);
-  // The verifier and a sequential decode must take the same attention path, or a
-  // near tie can flip an accepted draft. Speculative runs pin the per-head
-  // schedule; normal generation keeps auto's grouped schedule at long context.
-  if (speculative && attention_mode != tge::models::AttentionMode::Scalar) {
-    if (attention_mode == tge::models::AttentionMode::Gqa) {
-      std::fprintf(
-          stderr,
-          "generate: --speculative uses the per-head attention schedule\n");
-    }
-    model->set_attention_mode(tge::models::AttentionMode::Head);
-  }
+  // The verifier now takes the same per-row attention path as a sequential
+  // decode (verify_draft_logits -> prefill_run(..., decode_attention=true)),
+  // so speculation keeps the user's schedule, including Auto's grouped path
+  // at long context. No pin is needed.
   model->set_vnni(vnni);
   model->set_kq8(kq8);
   model->set_kq8d(kq8d_head, kq8d_down, kq8d_attn);

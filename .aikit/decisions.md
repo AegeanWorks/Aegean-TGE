@@ -397,3 +397,10 @@ scripts/test.cmd passed.
 - **Context**: Prompt-lookup speculation is lossless for greedy ids but was opt-in, so repetitive prompts paid full decode cost even though the lookup had an anchor.
 - **Decision**: For greedy generation with default Auto attention (no sparse, GPU off), enable speculation automatically when the prompt contains a 4-gram that occurs at least twice; `--no-speculative` disables it and `--speculative` still forces it. Sampled generation stays opt-in.
 - **Consequences**: Two interleaved batches on docs/architecture.md with byte-identical ids: +56.07% (6/6) and +61.81% (6/6); a 6567-token random-word prompt has no repeated 4-gram and stays on the plain path; scripts/test.cmd passes 200/200.
+
+### ADR-050: Run speculative verification through the sequential attention path
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: ADR-049's automatic speculation inherited a per-head pin because the six-row verifier used block-prefill attention; on a quiet 3k-token run that pin made spec slower than no-spec.
+- **Decision**: `verify_draft_logits` now calls `prefill_run(..., decode_attention=true)`, keeping the projections batched but running each verifier row through the same `attention()` path as a sequential decode. The CLI head pin is removed.
+- **Consequences**: Two interleaved batches on docs/architecture.md with byte-identical ids: +52.91% (6/6) and +50.78% (6/6) over the old head-pinned binary; plain auto +9.46% (6/6); Qwen1.5B short-context control -0.51% (1/2); scripts/test.cmd passes 200/200.

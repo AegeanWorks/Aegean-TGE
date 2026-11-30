@@ -10048,3 +10048,34 @@ Cross-model check (wave 64): Qwen2-1.5B Q4_K_M, a 400-token repetitive prompt,
 16 greedy tokens, 2/2 interleaved pairs +80.67% (43.07 -> 77.86 t/s) with
 byte-identical ids and 4.33 accepted drafts/step. Raw:
 reports/ab-wave64-autospec-qwen15b-short.txt.
+
+## 2026-11-30 - GQA-native verifier for prompt-lookup speculation (KEPT)
+
+Wave 65. Speculation previously pinned the per-head schedule because the
+verifier ran through block-prefill attention while a sequential decode could
+use the grouped schedule; a near tie could then flip. On a quiet run that pin
+made auto-spec slower than no-spec at 3k context (103.18 vs 133.72 t/s), so
+the grouped path's advantage was being paid away.
+
+`verify_draft_logits` now calls `prefill_run(..., decode_attention=true)`: the
+Q/K/V, gate/up, down and output projections stay batched across the six rows,
+but each row's attention calls the same `attention()` path a sequential decode
+uses. Auto therefore stays exact at long context, and the CLI head pin is gone;
+`--speculative --attention auto|gqa|head` all keep the selected schedule.
+
+Interleaved A/B, old (head pin + block verifier) vs new, docs/architecture.md
+at 3093 tokens and 64 greedy tokens, ids byte-identical in every pair:
+
+| batch | old | new | paired change | wins |
+|---|---|---|---|---|
+| 1 | 103.18 t/s | 157.77 t/s | +52.91% | 6/6 |
+| 2 | 103.37 | 155.87 | +50.78% | 6/6 |
+
+Controls: plain auto vs no-spec on the same prompt 133.72 -> 146.37 t/s
+(+9.46%, 6/6); Qwen2-1.5B Q4_K_M at 400 tokens, 32 tokens, -0.51% (1/2,
+below the GQA floor, so only the verifier path changed). Forced
+`--speculative` on a 6567-token non-repetitive prompt remains -7.35% (0/2),
+which the default 4-gram gate already keeps on the plain path. scripts/test.cmd
+passes 100% tests (200 cases). Raw: reports/ab-wave65-head-vs-gqa.txt,
+reports/ab-wave65-head-vs-gqa-b.txt, reports/ab-wave65-head-vs-gqa-qwen15b.txt,
+reports/ab-wave65-gqa-verifier-arch.txt.

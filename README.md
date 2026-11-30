@@ -128,7 +128,8 @@ aegean-tge/
 | Paired K-quant prefill | Q4_K_M 0.5B: +16.8%/+15.4%; SmolLM2: +13.8%/+11.0%; Q5_K_M: +41.7%/+18.5% at 512/2048; tokens identical |
 | Q4_K_M recipe, same window | prefill 88% and decode 80% of Q8_0; first 15 ids identical across models |
 | Concurrent sessions, 0.5B Q8_0 | 2 × 6: 47.4 t/s aggregate; 4 × 6: 53.2 this run, tail forward removed; >1 thread/session safe |
-| Speculative decode, story prompt | 49.9-56.4 t/s vs 28.1-30.1 normal (1.66-2.00x); ids identical; pins per-head |
+| Speculative decode, story prompt | 49.9-56.4 t/s vs 28.1-30.1 normal (1.66-2.00x); ids identical |
+| GQA-native speculative verifier | architecture.md 3093 tokens + 64: 103.18 -> 157.77 t/s (+52.91%, 6/6) and 103.37 -> 155.87 (+50.78%, 6/6) over the head-pinned binary; ids identical |
 | Automatic speculation, repetitive greedy prompt | architecture.md 3093 tokens + 64: 11.77 -> 18.37 t/s (+56.1%, 6/6) and 11.24 -> 18.20 (+61.8%, 6/6); Qwen-1.5B Q4_K 400-token prompt +80.7% (2/2); ids identical; unique prompt stays plain |
 | Adaptive greedy verifier | isolated one-token exact drafts use 2 rows; 0.5B 22/24 (+9.7%), 1.5B 12/12 (+5.1%), SmolLM2 Q4_K_M 9/12 (+6.4%); ids identical; periodic control 11/12 (+8.1%) |
 | Grouped Q8_0 decode projections | Q/K/V and gate/up share one pool dispatch on wide models; Coder-1.5B 11/12 (+2.7%), train-run16a 20/24 (+3.4%); ids identical; small/Q4_K_M paths unchanged |
@@ -210,8 +211,9 @@ logical count. `--threads N` overrides either default. `--prefill-threads N`
 overrides the prefill count (match `--threads N` for a same-thread comparison
 against another engine).
 `--attention head|gqa|scalar` selects the schedule and `tge fidelity` prices a
-change against the scalar oracle. Prompt-lookup speculative decoding pins the
-per-head schedule so the verifier and a sequential decode agree; greedy
+change against the scalar oracle. Prompt-lookup speculative decoding runs the
+verifier through the same per-row attention path as a sequential decode, so it
+keeps the selected schedule (Auto's grouped path at long context); greedy
 prompts with a repeated 4-gram enable it automatically (a one-line stderr note
 and the resolved line show it), `--no-speculative` disables that automatic
 path, and `--speculative` forces it. It engages for greedy decoding (with or without

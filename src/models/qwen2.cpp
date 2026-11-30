@@ -2448,7 +2448,8 @@ const float* Qwen2::prefill(const int* tokens, int count, int start_position,
 }
 
 const float* Qwen2::prefill_run(const int* tokens, int count, int start_position,
-                                float* all_logits, int sequence) {
+                                float* all_logits, int sequence,
+                                bool decode_attention) {
   prefill_hint_ = 0;
   short_hint_ = 0;
   mid_hint_ = 0;
@@ -2703,7 +2704,20 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
       // Every key and value in this chunk is in the cache before attention
       // runs, so each token sees exactly the causal prefix it should, and the
       // tokens can be attended in parallel.
-      attention_batch(sequence, index, chunk_start, chunk);
+      if (decode_attention) {
+        // Verifier rows must take the same attention path as a sequential
+        // decode so an accepted draft can never flip a near tie. The
+        // projections are still batched; only attention is per row.
+        for (int token = 0; token < chunk; ++token) {
+          attention(sequence, index, chunk_start + token,
+                    batch_q_.data() +
+                        static_cast<std::size_t>(token) * dim,
+                    batch_attn_.data() +
+                        static_cast<std::size_t>(token) * dim);
+        }
+      } else {
+        attention_batch(sequence, index, chunk_start, chunk);
+      }
 
       const cpu::Q8Quantized q_attn_out =
           vnni_ ? quantize_activations(batch_attn_.data(), chunk, dim)
@@ -2947,7 +2961,7 @@ const float* Qwen2::verify_draft_logits(const int* tokens, int count,
     throw std::runtime_error("verify_draft_logits: logits scratch is too small");
   }
 
-  prefill_run(tokens, count, start_position, verify_logits_.data(), 0);
+  prefill_run(tokens, count, start_position, verify_logits_.data(), 0, true);
   return verify_logits_.data();
 }
 

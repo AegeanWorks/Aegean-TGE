@@ -431,7 +431,8 @@ class Qwen2 {
   /// Shared prefill body. `all_logits`, when non-null, receives one row of
   /// logits per token in the final chunk; the public prefill passes null.
   const float* prefill_run(const int* tokens, int count, int start_position,
-                           float* all_logits, int sequence);
+                           float* all_logits, int sequence,
+                           bool decode_attention = false);
 
   void rms_norm(float* out, const float* in, const float* weight) const;
   void apply_rope(float* values, int heads, int position) const;

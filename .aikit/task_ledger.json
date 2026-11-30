@@ -1,59 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796060588.57906,
-    "completed_head": "e49f7a599974eedd717af9cb4bf44a2df4a8ec19",
-    "completed_tree": "ea32a09ea446c6f45b02d6c6998a7c0f1a4921d4",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796067770.28062,
-    "owner": "opencode:ses-autospec-wave63",
-    "started_by": "opencode:ses-autospec-wave63",
-    "status": "completed",
-    "task_id": "TGE-AUTOSPEC",
-    "updated_at": 1796060570.28062
+    "lease_until": 1796070822.74568,
+    "owner": "opencode:ses-gqaverify-wave65",
+    "started_by": "opencode:ses-gqaverify-wave65",
+    "status": "in_progress",
+    "task_id": "TGE-GQAVERIFY",
+    "updated_at": 1796063622.74568
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-shortsplit-wave48",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports/ is local-only A/B data; reforge state is foreign",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-SHORTSPLIT' completed successfully.",
-      "head": "64f5791ffd659c6876c0dfd20691ceb2d471d497",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-SHORTSPLIT",
-      "timestamp": 1796039375.46626,
-      "timestamp_str": "2026-11-30 14:49:35"
-    },
-    {
-      "agent": "opencode:ses-tiny10-wave49",
-      "description": "[1/2] Size the tiny prefill pool to 10 workers",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Higher very-short-prompt tok/s",
-        "mitigation": "Verify with source A/B, id parity, 78% wins and controls",
-        "risks": "contract: no token/output change; dependency: none; concurrency: same lazy pool; state: none",
-        "why": "Actual-source A/B required because flag proxies mispredict pool sizes; 10 untried in <=32 tier"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "975a4c1d45e0eb2392b978dbab0dc5f1dc2225ff8c254e4ac1aa087a0ccac8ba",
-      "status": "in_progress",
-      "task_id": "TGE-TINY10",
-      "timestamp": 1796042182.349,
-      "timestamp_str": "2026-11-30 15:36:22"
-    },
     {
       "agent": "opencode:ses-tiny10-wave49",
       "checklists": "passed",
@@ -358,6 +315,36 @@
       "task_id": "chore-1796061639",
       "timestamp": 1796061639.26941,
       "timestamp_str": "2026-11-30 21:00:39"
+    },
+    {
+      "agent": "opencode:ses-gqaverify-wave65",
+      "description": "[1/2] Route speculative verification through the sequential per-row attention path and drop the head pin",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Speculation keeps Auto/GQA at long context while generated ids stay byte-identical; no pin or warning",
+        "mitigation": "Keep projections batched, call the same attention() as sequential decode, remove the CLI pin, unit tests plus two interleaved A/B batches",
+        "risks": "contract: greedy ids must stay identical; dependency: none; concurrency: verifier uses the decode pool inside prefill, same caller thread; state: none",
+        "why": "The head pin cost the grouped schedule's long-context advantage, so auto-spec could be slower than no-spec on a quiet 3k-token run"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "bce257f1d836ae204ac12f7878705fb27c308dc2c241c01876cfa6f78eed3033",
+      "status": "in_progress",
+      "task_id": "TGE-GQAVERIFY",
+      "timestamp": 1796063590.72186,
+      "timestamp_str": "2026-11-30 21:33:10"
+    },
+    {
+      "agent": "opencode:ses-gqaverify-wave65",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: GQA-native verifier +52.91%/+50.78% (6/6 each) over head-pinned binary, ids identical; plain auto +9.46%; Qwen1.5B control -0.51%; 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-GQAVERIFY",
+      "timestamp": 1796063622.74568,
+      "timestamp_str": "2026-11-30 21:33:42"
     }
   ],
   "version": 1
