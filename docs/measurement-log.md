@@ -9692,3 +9692,27 @@ The shortest long shapes gain slightly but every shape beyond 1024 tokens
 regresses decisively, so a single 12-worker tier cannot serve the whole band.
 Verdict: REJECTED, source reverted; scripts/test.cmd passes 100% tests. Raw:
 reports/ab-wave46-long12-*.txt. 14 remains the measured long-tier optimum.
+
+## 2026-11-30 - 12-worker sub-tier for 129-256/512 tokens (REJECTED, reverted)
+
+Wave 47 tested a new length-split policy motivated by wave 46 (12 workers beat
+14 at pp256 8/10 and pp512 8/10 but lost beyond 1024): route 129-512-token
+prompts to the existing 12-worker short pool and keep 14 for 513+, with the
+same selection in matvec and attention (lossless scheduling only).
+
+First 16-pair A/B vs a preserved 14-worker binary: pp256 +5.61% (13/16),
+pp512 +0.20% (10/16); controls flat. Because pp512 showed no gain the split
+was narrowed to 129-256 and re-measured with a fresh 16-pair sample:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp256 | 1316.40 t/s | 1316.70 t/s | +0.02% | 7/16 |
+| pp384 control | 1269.95 | 1261.25 | -0.69% | 3/6 |
+| pp512 control | 1078.70 | 1090.15 | +1.06% | 4/6 |
+| pp1024 control | 917.70 | 922.60 | +0.53% | 3/6 |
+
+Ids byte-identical in every pair. The initial +5.61% did not replicate;
+with 7/16 wins the target is flat inside box noise. Verdict: REJECTED, source
+reverted; scripts/test.cmd passes 100% tests. Raw:
+reports/ab-wave47-split12-*.txt, reports/ab-wave47b-split12-*.txt.
+A single 14-worker long tier remains the shipped policy.
