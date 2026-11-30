@@ -10710,6 +10710,24 @@ on the bonus costs more than the one-row correction forward it replaces.
 Verdict: REJECTED, source reverted; fusion stays gated on a full accept. Raw:
 reports/ab-wave94-sessions-fuse-partial.txt. scripts/test.cmd passes 100%.
 
+## 2026-12-01 - Continuous spec row cap eight vs six (REJECTED, reverted)
+
+Wave 95 tested a wider per-slot speculative row cap in the continuous
+scheduler (six -> eight), leaving the four-token lock and d0 check unchanged.
+Transcripts stayed identical.
+
+Interleaved A/B, 32 requests / 32 tokens / auto slots / 6 threads, aggregate
+decode tokens/s:
+
+| sample | before (6) | after (8) | change | wins |
+|---|---|---|---|---|
+| batch 1 | 651.41 t/s | 640.73 t/s | -1.64% | 2/6 |
+
+Eight rows per slot displace admission rows and add verification work without
+extra accepted tokens on this workload. Six stays the measured cap. Verdict:
+REJECTED, source reverted; no code ships. Raw:
+reports/ab-wave95-cont-cap8.txt. scripts/test.cmd passes 100%.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened
