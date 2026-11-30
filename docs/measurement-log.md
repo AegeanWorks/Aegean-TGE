@@ -9329,3 +9329,30 @@ Both new shapes clear the ~78% bar decisively. Controls flip sign between
 windows (12/24 wins overall) and are flat inside the box's +-20% noise;
 scripts/test.cmd passes 100% tests (199 cases). Raw:
 reports/ab-wave31-hint1024-*.txt.
+
+## 2026-11-30 - 14-worker prefill tier extended to 2048 tokens (KEPT)
+
+Wave 32 extended the 14-worker tier from 129-1024 to 129-2048 tokens on
+<=768-dim models, covering the 64-row chunk regime (chunk_limit switches at
+1024, src/models/qwen2.cpp:2577-2579). A subagent found no prior-art kill for
+worker count in this band and required the decisive 24-pair protocol.
+
+Flag-only probe first: n1536 default 571.9 -> t14 728.5 t/s (+27.38%, 10/10);
+n2048 473.25 -> 564.05 (+19.19%, 10/10), ids identical. Code change is one
+bound literal. Interleaved A/B against a preserved pre-change binary
+(reports/baseline-wave32-hint2048/tge.exe), ids identical in every pair:
+
+| test | before | after | paired change | wins |
+|---|---|---|---|---|
+| pp1536 | 635.95 t/s | 807.30 t/s | +26.94% | 24/24 |
+| pp2048 | 552.95 t/s | 707.95 t/s | +28.03% | 24/24 |
+| pp1024 (control, already on tier) | 908.45 | 898.35 | -1.11% | 2/8 |
+
+Continuous auto32 control was measured in three batches of 8/16/16 pairs:
+-5.52% (3/8), -6.86% (9/16), -1.75% (9/16). Signed medians shrink as the
+sample grows and the win rate is ~50% (21/40), so this is box/code-layout
+noise rather than a reproducible regression; moreover the extended guard is
+not reachable by continuous prompts (their prompt rows are <=64 and
+prefill_run is not on the forward_batch path). Both new shapes clear the ~78%
+bar decisively. scripts/test.cmd passes 100% tests (199 cases). Raw:
+reports/ab-wave32-hint2048-*.txt.
