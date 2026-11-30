@@ -9498,3 +9498,27 @@ pair:
 Every shape regressed, confirming 14 as the measured optimum for this tier.
 Verdict: REJECTED, source reverted; scripts/test.cmd passes 100% tests. Raw:
 reports/ab-wave38-hint15-*.txt.
+
+## 2026-11-30 - 11-worker mid prefill pool (REJECTED, fully reverted)
+
+Wave 39's subagent audit confirmed that K=11 for the 65-128-token mid pool was
+genuinely untried (waves 46-49 tested 8, 10, 12, 16 and pinned variants; an
+"11/12" in the 12-worker entry was a win count, not a worker count). It warned
+that flag-only proxies mispredict the pool path (wave 35), so the real source
+values were changed: mid_prefill_pool size 12 -> 11 and workers = 11.
+
+Interleaved A/B against a preserved pre-change binary
+(reports/baseline-wave39-mid11/tge.exe), --threads 6, ids byte-identical in
+every pair:
+
+| test | before (12) | after (11) | paired change | wins |
+|---|---|---|---|---|
+| pp80 | 1073.30 t/s | 1070.00 t/s | -0.31% | 4/10 |
+| pp96 | 1144.90 | 1128.15 | -1.46% | 3/10 |
+| pp112 | 1204.40 | 1190.05 | -1.19% | 4/10 |
+| pp128 | 1247.55 | 1254.00 | +0.52% | 7/10 |
+| pp64 (unchanged-path control) | 987.80 | 967.40 | -2.07% | 3/6 |
+
+No shape clears the ~78% pair-win bar (best was 7/10 at pp128), and most
+medians are slightly negative. Verdict: REJECTED, source reverted;
+scripts/test.cmd passes 100% tests. Raw: reports/ab-wave39-mid11-*.txt.
