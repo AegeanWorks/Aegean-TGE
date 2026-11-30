@@ -10266,6 +10266,25 @@ Verdict: REJECTED, source reverted; no code ships. Raw:
 reports/ab-wave73-i8-reverse-attn.txt,
 reports/ab-wave73-i8-reverse-attn-b.txt. scripts/test.cmd passes 100%.
 
+## 2026-11-30 - QK key fan-out of five ranges (REJECTED, reverted)
+
+Wave 74 tested whether one more QK key range than the shipped four would
+balance the 9-head/14-worker claim pool better. Keys stayed disjoint and ids
+were identical; the change only raised the `key_chunks` cap from 4 to 5.
+
+Interleaved A/B on docs/architecture.md (3093 tokens), prefill attention time:
+
+| sample | before (4 ranges) | after (5 ranges) | attention change | wins |
+|---|---|---|---|---|
+| batch 1 | 2212.0 ms | 2234.1 ms | +1.00% slower | 2/6 |
+| batch 2 | 2285.5 | 2291.2 | +0.25% | 1/6 |
+
+Combined 3/12: five ranges add a short third claim wave without improving
+balance, so four (and now the concurrently committed three-range cap) remain
+the useful fan-out. Verdict: REJECTED, source reverted; no code ships. Raw:
+reports/ab-wave74-keychunks5-attn.txt,
+reports/ab-wave74-keychunks5-attn-b.txt. scripts/test.cmd passes 100%.
+
 ## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
 
 Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,
