@@ -1,34 +1,19 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1796036015.17345,
+    "completed_head": "9598714cdc476273d584a556b5b45178ce417051",
+    "completed_tree": "116df57716026e66a524e5f05e70f9e7b6cb76b0",
     "continuations": [],
     "last_phase": "in_progress",
     "lease_until": 1796043211.99685,
     "owner": "opencode:ses-mid13-wave43",
     "started_by": "opencode:ses-mid13-wave43",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-MID13",
     "updated_at": 1796036011.99685
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-hint3072-wave33",
-      "description": "[1/2] Extend the 14-worker prefill tier to 129-3072-token prompts",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Higher prompt tok/s for long prompts up to the CLI addressable limit",
-        "mitigation": "Require id parity, 78% wins, flat controls and 100% tests",
-        "risks": "contract: no token/output change; dependency: none; concurrency: same lazy pool; state: none",
-        "why": "Decisive 24-pair A/B showed 14 workers beat the default at pp3072 with identical ids"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "290054da323550e4811dd734b16435d868999e7cf4fc88f8fb41ff7a969c2a49",
-      "status": "in_progress",
-      "task_id": "TGE-HINT3072",
-      "timestamp": 1796025890.17381,
-      "timestamp_str": "2026-11-30 11:04:50"
-    },
     {
       "agent": "opencode:ses-hint3072-wave33",
       "checklists": "passed",
@@ -352,6 +337,28 @@
       "task_id": "TGE-MID13",
       "timestamp": 1796036011.99685,
       "timestamp_str": "2026-11-30 13:53:31"
+    },
+    {
+      "agent": "opencode:ses-mid13-wave43",
+      "delivery": {
+        "forced": false,
+        "ignore_reason": "reports/ is local-only A/B data; reforge state is foreign",
+        "ignored": [
+          ".aikit/reforge.json",
+          ".aikit/reforge.reviews/"
+        ],
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-MID13' completed successfully.",
+      "head": "9598714cdc476273d584a556b5b45178ce417051",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-MID13",
+      "timestamp": 1796036015.17345,
+      "timestamp_str": "2026-11-30 13:53:35"
     }
   ],
   "version": 1
