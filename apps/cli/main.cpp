@@ -2033,63 +2033,20 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
 
           int position = 1;
           bool fused = false;
-          bool fused2 = false;
+          int fused_period = 1;
+          int fused_pattern[4] = {0, 0, 0, 0};
           while (static_cast<int>(out.size()) < tokens) {
-            int token = 0;
             int start = 0;
-            if (fused2) {
-              // Full period-2 accept left the bonus emitted with its KV row
-              // unwritten; the next verify writes it as feed[0].
-              token = out.back();
-              start = position;
-              const int n = static_cast<int>(out.size());
-              const int other = out[static_cast<std::size_t>(n - 2)];
-              // feed[0] is the already-emitted bonus whose KV row is pending;
-              // the alternating continuation starts with the other token.
-              const int pattern[2] = {token, other};
-              int feed[tge::models::Qwen2::kSpeculativeBatch];
-              for (int i = 0; i < tge::models::Qwen2::kSpeculativeBatch;
-                   ++i) {
-                feed[i] = pattern[i % 2];
-              }
-              int predicted[tge::models::Qwen2::kSpeculativeBatch];
-              model.verify_draft(feed, tge::models::Qwen2::kSpeculativeBatch,
-                                 start, predicted);
-              int accepted = 1;
-              while (accepted < tge::models::Qwen2::kSpeculativeBatch &&
-                     predicted[accepted - 1] == pattern[accepted % 2]) {
-                ++accepted;
-              }
-              for (int i = 1;
-                   i < accepted && static_cast<int>(out.size()) < tokens;
-                   ++i) {
-                out.push_back(pattern[i % 2]);
-              }
-              const int bonus = predicted[accepted - 1];
-              if (static_cast<int>(out.size()) < tokens) {
-                out.push_back(bonus);
-              }
-              position = start + accepted;
-              if (accepted == tge::models::Qwen2::kSpeculativeBatch &&
-                  bonus == pattern[0] &&
-                  static_cast<int>(out.size()) < tokens) {
-                continue;
-              }
-              fused2 = false;
-              if (static_cast<int>(out.size()) < tokens) {
-                logits = model.forward(bonus, position);
-                ++position;
-              }
-              continue;
-            }
+            int period = 1;
+            int pattern[4] = {0, 0, 0, 0};
             if (fused) {
-              // The previous full accept left the bonus emitted but its KV row
-              // unwritten; the next verify writes it as feed[0] and saves the
-              // one-row correction forward.
-              token = out.back();
               start = position;
+              period = fused_period;
+              for (int i = 0; i < 4; ++i) {
+                pattern[i] = fused_pattern[i];
+              }
             } else {
-              token =
+              const int token =
                   tge::models::Qwen2::argmax(logits, model.vocab_size());
               out.push_back(token);
               if (static_cast<int>(out.size()) >= tokens) {
@@ -2098,98 +2055,55 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
               logits = model.forward(token, position);
               ++position;
               start = position;
-              // Period-2 speculation: an alternating history (a,b,a,b) drafts
-              // the other token next. No fused state; a correction forward
-              // materializes the bonus successor.
-              if (out.size() >= 4 &&
-                  position + tge::models::Qwen2::kSpeculativeBatch <=
-                      model.max_context() &&
-                  static_cast<int>(out.size()) +
-                          tge::models::Qwen2::kSpeculativeBatch <=
-                      tokens) {
-                const int n = static_cast<int>(out.size());
-                const int other = out[static_cast<std::size_t>(n - 2)];
-                if (other != token &&
-                    out[static_cast<std::size_t>(n - 3)] == token &&
-                    out[static_cast<std::size_t>(n - 4)] == other &&
-                    !model.config().is_end_token(token) &&
-                    !model.config().is_end_token(other) &&
-                    tge::models::Qwen2::argmax(logits, model.vocab_size()) ==
-                        other) {
-                  const int pattern[2] = {other, token};
-                  int feed[tge::models::Qwen2::kSpeculativeBatch];
-                  for (int i = 0; i < tge::models::Qwen2::kSpeculativeBatch;
-                       ++i) {
-                    feed[i] = pattern[i % 2];
-                  }
-                  int predicted[tge::models::Qwen2::kSpeculativeBatch];
-                  model.verify_draft(feed,
-                                     tge::models::Qwen2::kSpeculativeBatch,
-                                     position, predicted);
-                  int accepted = 1;
-                  while (accepted < tge::models::Qwen2::kSpeculativeBatch &&
-                         predicted[accepted - 1] == pattern[accepted % 2]) {
-                    ++accepted;
-                  }
-                  for (int i = 0;
-                       i < accepted && static_cast<int>(out.size()) < tokens;
-                       ++i) {
-                    out.push_back(pattern[i % 2]);
-                  }
-                  const int bonus = predicted[accepted - 1];
-                  const bool can_fuse =
-                      accepted == tge::models::Qwen2::kSpeculativeBatch &&
-                      bonus == pattern[0] &&
-                      static_cast<int>(out.size()) < tokens;
-                  if (static_cast<int>(out.size()) < tokens) {
-                    out.push_back(bonus);
-                  }
-                  position += accepted;
-                  if (can_fuse) {
-                    fused2 = true;
-                    continue;
-                  }
-                  if (static_cast<int>(out.size()) < tokens) {
-                    logits = model.forward(bonus, position);
-                    ++position;
-                  }
-                  continue;
-                }
-              }
-              if (out.size() < 4 ||
-                  position + tge::models::Qwen2::kSpeculativeBatch >
-                      model.max_context() ||
-                  static_cast<int>(out.size()) +
-                          tge::models::Qwen2::kSpeculativeBatch >
-                      tokens) {
+              const int n = static_cast<int>(out.size());
+              if (n < 4) {
                 continue;
               }
-              const int n = static_cast<int>(out.size());
-              if (out[static_cast<std::size_t>(n - 2)] != token ||
-                  out[static_cast<std::size_t>(n - 3)] != token ||
-                  out[static_cast<std::size_t>(n - 4)] != token ||
-                  model.config().is_end_token(token) ||
+              for (period = 1; period <= 4; ++period) {
+                if (n < 2 * period) {
+                  continue;
+                }
+                bool ok = true;
+                for (int i = 0; i < 2 * period; ++i) {
+                  if (out[static_cast<std::size_t>(n - 1 - i)] !=
+                      out[static_cast<std::size_t>(n - 1 - i - period)]) {
+                    ok = false;
+                    break;
+                  }
+                }
+                if (ok) {
+                  break;
+                }
+              }
+              if (period > 4) {
+                continue;
+              }
+              for (int i = 0; i < period; ++i) {
+                pattern[i] = out[static_cast<std::size_t>(n - period + i)];
+              }
+              if (model.config().is_end_token(pattern[0]) ||
+                  model.config().is_end_token(pattern[period - 1]) ||
                   tge::models::Qwen2::argmax(logits, model.vocab_size()) !=
-                      token) {
+                      pattern[0]) {
                 continue;
               }
             }
             int feed[tge::models::Qwen2::kSpeculativeBatch];
             for (int i = 0; i < tge::models::Qwen2::kSpeculativeBatch; ++i) {
-              feed[i] = token;
+              feed[i] = pattern[i % period];
             }
             int predicted[tge::models::Qwen2::kSpeculativeBatch];
             model.verify_draft(feed, tge::models::Qwen2::kSpeculativeBatch,
                                start, predicted);
             int accepted = 1;
             while (accepted < tge::models::Qwen2::kSpeculativeBatch &&
-                   predicted[accepted - 1] == token) {
+                   predicted[accepted - 1] == pattern[accepted % period]) {
               ++accepted;
             }
             const int emit_from = fused ? 1 : 0;
             for (int i = emit_from;
                  i < accepted && static_cast<int>(out.size()) < tokens; ++i) {
-              out.push_back(token);
+              out.push_back(pattern[i % period]);
             }
             const int bonus = predicted[accepted - 1];
             if (static_cast<int>(out.size()) < tokens) {
@@ -2197,8 +2111,14 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
             }
             position = start + accepted;
             if (accepted == tge::models::Qwen2::kSpeculativeBatch &&
-                bonus == token && static_cast<int>(out.size()) < tokens) {
+                bonus == pattern[accepted % period] &&
+                static_cast<int>(out.size()) < tokens) {
               fused = true;
+              fused_period = period;
+              const int offset = accepted % period;
+              for (int i = 0; i < period; ++i) {
+                fused_pattern[i] = pattern[(offset + i) % period];
+              }
               continue;
             }
             fused = false;

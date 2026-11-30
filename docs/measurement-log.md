@@ -10890,3 +10890,24 @@ tokens, attention phase:
 
 Verdict: REJECTED, source restored to the three-range cap; ids identical in
 every pair. Raw: reports/ab-wave75-keychunks2-qwen15b.txt.
+
+## 2026-12-01 - General-period sessions speculation (KEPT)
+
+Wave 102 constructed period-3/4 workloads from Qwen2-1.5B seed tokens:
+seed 25 -> `16 16 25 ...` (period 3), seed 10 -> `16 11 308 10 ...`
+(period 4), with further period-3 seeds 155, 160 and 248. The sessions worker
+was generalized: it detects the smallest period 1-4 supported by two cycles,
+drafts that pattern, verifies six rows, accepts the matching prefix, emits the
+bonus, and keeps a fused state whose pattern is rotated by the accepted count
+on a full accept. The default period-1 path is unchanged.
+
+Interleaved A/B, seed 25 period-3 workload, 2 sessions x 32 tokens x 2 threads,
+aggregate decode tokens/s:
+
+| sample | before (period 1/2 only) | after (general) | change | wins |
+|---|---|---|---|---|
+| batch 1 | 15.66 t/s | 34.40 t/s | +119.67% | 4/4 |
+
+Transcripts match plain `generate` byte for byte for both seed 25 (period 3)
+and seed 10 (period 4). scripts/test.cmd passes 100% tests (200 cases). Raw:
+reports/ab-wave102-sessions-general.txt.

@@ -509,3 +509,10 @@ scripts/test.cmd passed.
 - **Context**: ADR-063 emitted the period-2 bonus but then paid a correction forward for its successor logits.
 - **Decision**: After a full period-2 accept whose bonus continues the pattern, leave the bonus KV row unwritten and write it as feed[0] with pattern {bonus, other} in the next verify. Partial accepts keep the correction forward.
 - **Consequences**: Seed-11 Qwen A/B: 42.70 -> 63.24 t/s aggregate (+48.10%, 4/4); transcript byte-identical to plain greedy; scripts/test.cmd passes 200/200.
+
+### ADR-066: General-period sessions speculation
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: ADR-063/065 handled period-2 only; Qwen2-1.5B seeds produce clean period-3 and period-4 streams.
+- **Decision**: Detect the smallest period 1-4 supported by two cycles, draft that pattern, verify six rows, accept the prefix, emit the bonus, and keep a fused state with the pattern rotated by the accepted count.
+- **Consequences**: Seed-25 period-3 A/B: 15.66 -> 34.40 t/s aggregate (+119.67%, 4/4); transcripts match plain generate for period-3 and period-4 seed 10; scripts/test.cmd passes 200/200.

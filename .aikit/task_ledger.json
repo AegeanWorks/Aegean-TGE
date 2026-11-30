@@ -1,49 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796077379.24683,
-    "completed_head": "0af97dd800cde3d07fd1fa28a270125260aab117",
-    "completed_tree": "e4018ea1fb92df72d5748a53ff7cf1870232fcdf",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796084561.12677,
-    "owner": "opencode:ses-period2fuse-wave101",
-    "started_by": "opencode:ses-period2fuse-wave101",
-    "status": "completed",
-    "task_id": "TGE-PERIOD2FUSE",
-    "updated_at": 1796077361.12677
+    "lease_until": 1796085274.68674,
+    "owner": "opencode:ses-periodn-wave102",
+    "started_by": "opencode:ses-periodn-wave102",
+    "status": "in_progress",
+    "task_id": "TGE-PERIODN",
+    "updated_at": 1796078074.68674
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-sessions-wave92",
-      "description": "[1/2] Add period-1 speculative decoding to bench sessions",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Aggregate decode +85% to +91% on the locked workload with identical transcripts",
-        "mitigation": "d0 argmax check, three A/B samples, transcript compared to plain generate",
-        "risks": "contract: transcripts must match greedy; dependency: none; concurrency: one verifier per session model; state: rejected KV rows overwritten",
-        "why": "Sessions decoded one token per forward despite a period-1 locked transcript"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "eef81a362aab8d08ad24b0811dd4138acd94eee514c074d966421188f66e55ab",
-      "status": "in_progress",
-      "task_id": "TGE-SESSIONS",
-      "timestamp": 1796074782.19343,
-      "timestamp_str": "2026-12-01 00:39:42"
-    },
-    {
-      "agent": "opencode:ses-sessions-wave92",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: sessions period-1 spec +90.84%/+91.13% (6/6 each) and +84.87% (4/4) aggregate; transcripts identical; 4/4 gates",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-SESSIONS",
-      "timestamp": 1796074803.73169,
-      "timestamp_str": "2026-12-01 00:40:03"
-    },
     {
       "agent": "opencode:ses-sessions-wave92",
       "delivery": {
@@ -328,6 +295,36 @@
       "task_id": "TGE-PERIOD2FUSE",
       "timestamp": 1796077379.24683,
       "timestamp_str": "2026-12-01 01:22:59"
+    },
+    {
+      "agent": "opencode:ses-periodn-wave102",
+      "description": "[1/2] Generalize sessions speculation to periods 1-4",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Period-3 aggregate +119.67% with identical transcripts",
+        "mitigation": "Two-cycle detection, rotated fused state, A/B plus period-3/4 generate compare",
+        "risks": "contract: transcript parity; dependency: none; concurrency: per-session; state: rotated fused pattern",
+        "why": "Only period-1/2 were detected; Qwen seeds produce clean period-3/4 streams"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "31b14615ea77195adcb9811fb13432e7f88f0e3a6b712fdb48d68e7dfae3675e",
+      "status": "in_progress",
+      "task_id": "TGE-PERIODN",
+      "timestamp": 1796078054.70111,
+      "timestamp_str": "2026-12-01 01:34:14"
+    },
+    {
+      "agent": "opencode:ses-periodn-wave102",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: general-period sessions +119.67% period-3 (4/4), transcripts identical for periods 3/4; 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-PERIODN",
+      "timestamp": 1796078074.68674,
+      "timestamp_str": "2026-12-01 01:34:34"
     }
   ],
   "version": 1
