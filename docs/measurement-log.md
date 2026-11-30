@@ -10519,6 +10519,19 @@ Sixteen logical workers oversubscribe the 6P+4E topology (SMT contention); 14
 remains the measured optimum. Verdict: REJECTED, source reverted; no code
 ships. Raw: reports/ab-wave85-long16.txt. scripts/test.cmd passes 100%.
 
+## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
+
+Wave 86 tried a structural Q8 batch change: pre-multiply the four widened
+weight vectors by the block scale and accumulate each token's four FMA lanes
+directly, saving one vector operation per token. It changes the rounding from
+`scale * (w . x)` to `(scale * w) . x`, so the bit-exact Q8 batch oracles
+fail immediately.
+
+Verdict: REJECTED before A/B; source reverted, no code ships. scripts/test.cmd
+passes 100% on the reverted tree. This confirms the Q8 batch arithmetic is
+already at its cheapest exact form: any scale-folding shortcut breaks the
+oracle.
+
 ## 2026-11-30 - Three QK key ranges for 9-head block attention (KEPT)
 
 Wave 74. ADR-054's QK fan-out used ceil(2 * workers / heads) capped at 4,

@@ -16,18 +16,6 @@
   "checkpoints": [
     {
       "agent": "opencode:ses-keychunks-wave72",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: wider QK fan-out -3.97%/-2.82%/-6.72%/-5.74% attention time (21/26), ids identical; 4/4 gates",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KEYCHUNKS",
-      "timestamp": 1796068015.07929,
-      "timestamp_str": "2026-11-30 22:46:55"
-    },
-    {
-      "agent": "opencode:ses-keychunks-wave72",
       "delivery": {
         "forced": false,
         "ignore_reason": "reports and reforge state are local-only",
@@ -302,6 +290,17 @@
       "task_id": "chore-1796073033",
       "timestamp": 1796073033.58185,
       "timestamp_str": "2026-12-01 00:10:33"
+    },
+    {
+      "agent": "opencode:ses-q8fold-wave86",
+      "chore": true,
+      "description": "record Q8 scale-fold rejection",
+      "phase": "chore",
+      "phase_num": 1,
+      "status": "completed",
+      "task_id": "chore-1796073115",
+      "timestamp": 1796073115.89533,
+      "timestamp_str": "2026-12-01 00:11:55"
     }
   ],
   "version": 1
