@@ -10606,6 +10606,26 @@ too rare to move the mean. Verdict: REJECTED, source reverted; the six-row
 fusion condition stays. Raw: reports/ab-wave89-fuse2.txt,
 reports/ab-wave89-fuse2-b.txt. scripts/test.cmd passes 100%.
 
+## 2026-12-01 - Lower the continuous period-1 lock to three tokens (REJECTED, reverted)
+
+Wave 90 targeted aggregate decode in `bench continuous`: multi-slot
+speculation only engaged after four equal trailing tokens. The lock test was
+lowered to three equal tokens; the d0 pre-check still guarantees the first
+token, and every transcript stayed identical.
+
+Interleaved A/B, 32 requests / 32 tokens / auto slots / 6 threads, aggregate
+tokens/s:
+
+| sample | before (4-token lock) | after (3) | change | wins |
+|---|---|---|---|---|
+| batch 1 | 689.52 t/s | 690.75 t/s | +0.18% | 4/6 |
+| batch 2 | 738.10 | 729.83 | -1.12% | 2/6 |
+
+Combined 6/12, flat/slightly negative: the extra early lock attempts add rows
+without enough accepted tokens. Verdict: REJECTED, source reverted; the
+four-token lock stays. Raw: reports/ab-wave90-cont-lock3.txt,
+reports/ab-wave90-cont-lock3-b.txt. scripts/test.cmd passes 100%.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened
