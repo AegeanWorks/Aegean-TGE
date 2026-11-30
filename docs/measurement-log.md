@@ -9646,3 +9646,27 @@ Neither candidate clears the ~78% bar; the 64-token tier prefers 12 and the
 These were flag-only probes, which wave 35 showed can mispredict the hint
 path, but the negative/flat results give no reason to spend a source A/B.
 scripts/test.cmd remains 100% tests. Raw: reports/ab-wave44-boundary-*.txt.
+
+## 2026-11-30 - 128-row continuous budget (REJECTED, fully reverted)
+
+Wave 45 tested whether the continuous-batch 64-row budget (now shared by
+active decodes, admissions and speculative draft rows) should use the full
+128-row capacity of forward_batch's logits_batch_ and scores_ buffers. All
+three row-budget references and the auto guard were raised to 128; the build
+and unit tests stayed green.
+
+Interleaved A/B against a preserved pre-change binary
+(reports/baseline-wave45-cap128/tge.exe), ids and token counts identical in
+every pair, state: independent throughout:
+
+| config | before | after | paired change | wins |
+|---|---|---|---|---|
+| 32 requests, auto slots | 1019.69 t/s | 997.53 t/s | -2.17% | 7/12 |
+| 32 requests, 32 slots | 811.33 | 829.32 | +2.22% | 8/12 |
+| 8 requests, 8 slots | 403.53 | 415.91 | +3.07% | 6/8 |
+| 8 requests, 48-token prompt | 192.73 | 185.19 | -3.91% | 3/8 |
+
+Signs flip with configuration and no shape clears the ~78% pair-win bar
+(best 8/12). The extra rows add attention/output work faster than speculation
+can amortize it. Verdict: REJECTED, source reverted; scripts/test.cmd passes
+100% tests. Raw: reports/ab-wave45-cap128-*.txt.
