@@ -10586,6 +10586,26 @@ reports/ab-decode-regression-spec-arch.txt,
 reports/ab-decode-regression-nospec-2k.txt,
 reports/ab-decode-regression-spec-2k.txt.
 
+## 2026-12-01 - Fuse after a full two-row verifier accept (REJECTED, reverted)
+
+Wave 89 targeted a narrow speculative case: the fused steady-state path only
+engaged after a full six-row accept, so a full accept of an adaptive two-row
+verifier still paid the one-row correction forward. The condition was widened
+to `accepted == verify_rows`; output ids were identical.
+
+Interleaved A/B on docs/benchmarks.md (1430 tokens, greedy speculative,
+EOS-limited output):
+
+| sample | before | after | change | wins |
+|---|---|---|---|---|
+| batch 1 | 147.67 t/s | 148.64 t/s | +0.66% | 4/6 |
+| batch 2 | 145.88 | 145.48 | -0.28% | 1/6 |
+
+Combined 5/12, flat: full two-row accepts followed by another usable draft are
+too rare to move the mean. Verdict: REJECTED, source reverted; the six-row
+fusion condition stays. Raw: reports/ab-wave89-fuse2.txt,
+reports/ab-wave89-fuse2-b.txt. scripts/test.cmd passes 100%.
+
 ## 2026-12-01 - Fold Q8 block scale into widened weights (REJECTED, reverted)
 
 Wave 86 tried a structural Q8 batch change: pre-multiply the four widened
