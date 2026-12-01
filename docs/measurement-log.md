@@ -11350,3 +11350,52 @@ be. Real check, 16- vs 32-slot auto in the ramp regime (96 x 6): +2.18%
 noisy to price that regime, which is exactly the situation the gate exists to
 flag. From this wave on, every speed verdict runs through this harness and a
 gated result is recorded as unproven rather than as a win or a rejection.
+## 2026-12-02 - RIP sampling profile of the paired kq8 prefill kernel (diagnostic + three rejected restructures)
+
+Wave 119. The 2026-11-26 entry asked for a profiler sample of the paired
+kq8 prefill kernel instead of another layout guess. Delivered: a temporary
+in-process watchdog (env `TGE_PROF_RIP=1`, single-threaded kernel,
+SuspendThread/GetThreadContext over the calling thread, ~64k samples/s)
+saved as `reports/wave119-profiler.patch` (local-only; remove-before-commit
+precedent, like TGE_TRACE_PASSES). Raw RIP histogram:
+`reports/wave119-kq8-prefill-rips.txt`.
+
+Profile, 8960x1536 Q4_K x 2048 tokens, one thread, 364,273 samples,
+line-resolved via a `-g` profile build:
+
+| region | share |
+|---|---|
+| per-token bias-term chain, ending in the xmm `vfmadd` (hadd + extract + madd + cvt + broadcast + fmadd) | 26.7% fmadd alone, ~38% with its supporting ops |
+| `_mm256_madd_epi16` (scale multiply) | 12.1% |
+| `d0..dmin3` scalar block (8 multiplies + 8 `cvtsh` per block) | ~15% |
+| `maddubs` (nibble x q8) | 4.9% |
+| shuffles, and/srl, q8 loads, add_epi32 | ~7% |
+| x4 call site / prologue | ~10% |
+
+The integer MAC work is only ~20% of samples; the per-token bias chain and
+the per-block scalar float decode dominate. Disassembly also confirmed the
+four-token loop spills (31 ymm stores + 13 reloads per block).
+
+Three bit-exact restructures, each measured single-threaded
+(8960x1536x512, best-of-6, interleaved old/new):
+
+| variant | old mean GFLOPS | new mean | wins | verdict |
+|---|---:|---:|---|---|
+| A: two 2-token half-passes (spill-free, verified 0 stack traffic) | 587.5 | 572.0 | 2/6 | REJECTED |
+| B: hoist the 4x d/dmin half-float decode | 608.8 | 591.5 | 2/6 | REJECTED |
+| C: precompute the hadd'ed bsums (q8s) table once per matvec | 608.8 | 591.5 | 2/6 | REJECTED |
+
+All three land within the host's session drift and slightly negative.
+Interpretation: the per-block scalar/bias work is latency-exposed in a way
+that instruction-level reordering does not fix; the bsums bytes ride in the
+same cache lines as qs, so table precompute saves no bandwidth; and the
+x4 spills are not the limiter (x4 measured equal to the spill-free x2).
+
+Next candidate recorded for the next wave: a 2D kq8 kernel (2 weight rows x
+4 tokens per pass) that halves the per-row activation re-read traffic, the
+same pattern that gave the float tiled4 kernel +15-51% on wide shapes, with
+the register-pressure caveat (~19-21 live ymm). Source reverted; suite 203
+at HEAD. The profiler patch (env TGE_PROF_RIP=1, plus TGE_THREADS for
+single-thread benches) is preserved at `reports/wave119-profiler.patch`
+(local-only).
+

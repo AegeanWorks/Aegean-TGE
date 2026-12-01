@@ -67,8 +67,17 @@ Remaining for 0.1:
   packing with ggml's AVX2 8x8 GEMV, row-paired dots, token-outer loop order,
   four-token groups, wide-pool routing for K-quant heads, and per-32 activation
   scales feeding a VNNI dot. Kept: two tokens per weight pass for Q4_K and
-  Q6_K (+18.6% and +7.6% real prefill). Next step should be a profiler on the
-  paired kernel, not another layout guess.
+  Q6_K (+18.6% and +7.6% real prefill). Profiled (wave 119, in-process RIP
+  watchdog, 364k samples): the integer MAC work is under a quarter of the
+  kernel; the per-token bias-term chain (bsums load + phadd + madd + cvt +
+  xmm fmadd, ~27%) and the per-block scalar d/dmin decode (~15%) dominate,
+  and the four-token loop spills ~16 ymm per block. Three bit-exact
+  restructures (two half-passes; d/dmin hoist; pre-hadd'ed q8s table) all
+  measured flat to slightly negative single-threaded (2/6 wins each) and
+  were rejected. Next: a 2D kq8 kernel (2 weight rows x 4 tokens per pass)
+  that cuts the per-row activation re-read loads ~44%, the same direction
+  that gave the float tiled4 kernel +15-51% on wide shapes; register
+  pressure (~19-21 live ymm) is the known risk.
 - [ ] ~~Fuse QKV and gate/up into single parallel regions~~ — DROPPED, not
   deferred: a fork-join costs ~1–4 µs, so 72 fewer calls save under 0.3 ms
   per token against ~19 ms of weight streaming. Not worth the code.
