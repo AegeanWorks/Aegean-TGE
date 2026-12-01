@@ -1691,53 +1691,77 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
     }
     const int active_count = static_cast<int>(batch_tokens.size());
 
-    // Admit every free slot that fits the remaining prefill-row budget in
-    // this pass. The shipped scheduler admitted one slot per pass, so an
-    // N-slot run spent its first N-1 weight-stream passes on 1..N-1 rows.
-    // forward_batch is row-independent and float-only, so co-batching the
-    // admissions is bit-identical and removes those ramp passes.
-    admissions.clear();
-    int row_budget = kBatchRows - active_count;
-    if (row_budget < 0) {
-      row_budget = 0;
-    }
-    if (admitted < requests) {
-      for (int slot = 0; slot < sequences && row_budget > 0; ++slot) {
-        if (slots[static_cast<std::size_t>(slot)].active) {
-          continue;
-        }
-        // Stage-2 shared-prefix skip: when the full admission prompt is
-        // already cached, prime its K/V rows and admit only the trailing
-        // row (whose logits produce the first generated token). Earlier
-        // rows' logits are never read, and decode rows attend their own
-        // sequences only, so the shortened batch is bit-identical.
-        int prompt_skip = 0;
-        if (prompt_tokens >= 16 &&
-            model->shared_prefix_len(prompt.data(), prompt_tokens) >=
-                prompt_tokens &&
-            model->prime_cache_from_table(slot, prompt.data(),
-                                          prompt_tokens)) {
-          prompt_skip = prompt_tokens - 1;
-        }
-        const int rows = prompt_tokens - prompt_skip;
-        if (rows > row_budget) {
-          break;
-        }
-        // batch_tokens already holds the active decode rows, so its size
-        // is the index of the first row this admission will append.
-        const int first_row = static_cast<int>(batch_tokens.size());
-        for (int index = prompt_skip; index < prompt_tokens; ++index) {
-          batch_tokens.push_back(prompt[static_cast<std::size_t>(index)]);
-          batch_positions.push_back(index);
-          batch_sequences.push_back(slot);
-        }
-        admissions.push_back(
-            {slot, tge::cli::admission_last_row(first_row, rows)});
-        row_budget -= rows;
-        if (admitted + static_cast<int>(admissions.size()) >= requests) {
+    // Long prompts are admitted through the default prefill path. They keep
+    // the same arithmetic as `generate` (integer Q8_K prefill; the float-only
+    // decode rows are untouched) and reuse the shared-prefix table, so an
+    // identical prompt is prefilled once -- KV rows and final logits -- and
+    // copied for the rest instead of being recomputed as float batch rows.
+    // Short prompts stay on the co-batched float path: a one-row admission is
+    // cheaper there and the table (16-token minimum) cannot serve it anyway.
+    if (prompt_tokens >= 16) {
+      while (admitted < requests) {
+      int free_slot = -1;
+      for (int slot = 0; slot < sequences; ++slot) {
+        if (!slots[static_cast<std::size_t>(slot)].active) {
+          free_slot = slot;
           break;
         }
       }
+      if (free_slot < 0) {
+        break;
+      }
+      const float* first_logits =
+          model->prefill(prompt.data(), prompt_tokens, 0, free_slot);
+      const int first = tge::models::Qwen2::argmax(first_logits, vocab);
+      Slot& entry = slots[static_cast<std::size_t>(free_slot)];
+      entry.active = true;
+      entry.position = prompt_tokens;
+      entry.generated.assign(1, first);
+      ++admitted;
+      if (tokens <= 1 || model->config().is_end_token(first)) {
+        transcripts[static_cast<std::size_t>(finished)] = entry.generated;
+        ++finished;
+        entry.active = false;
+      }
+      }
+    } else {
+      // Admit every free slot that fits the remaining prefill-row budget in
+      // this pass. forward_batch is row-independent and float-only, so
+      // co-batching the admissions is bit-identical and removes the ramp.
+      admissions.clear();
+      int row_budget = kBatchRows - active_count;
+      if (row_budget < 0) {
+        row_budget = 0;
+      }
+      if (admitted < requests) {
+        for (int slot = 0; slot < sequences && row_budget > 0; ++slot) {
+          if (slots[static_cast<std::size_t>(slot)].active) {
+            continue;
+          }
+          const int rows = prompt_tokens;
+          if (rows > row_budget) {
+            break;
+          }
+          const int first_row = static_cast<int>(batch_tokens.size());
+          for (int index = 0; index < prompt_tokens; ++index) {
+            batch_tokens.push_back(prompt[static_cast<std::size_t>(index)]);
+            batch_positions.push_back(index);
+            batch_sequences.push_back(slot);
+          }
+          admissions.push_back(
+              {slot, tge::cli::admission_last_row(first_row, rows)});
+          row_budget -= rows;
+          if (admitted + static_cast<int>(admissions.size()) >= requests) {
+            break;
+          }
+        }
+      }
+    }
+    if (batch_tokens.empty()) {
+      if (finished >= requests) {
+        break;
+      }
+      continue;
     }
     // Multi-slot greedy speculation, gated on a proven period-1 lock (four
     // equal trailing tokens) and spare rows. Verification rows are ordinary

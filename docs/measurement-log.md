@@ -11173,3 +11173,37 @@ accumulator tile. The shipped dispatch stays: four-row tile for cols >= 4096,
 three-row/four-accumulator for the narrow shapes at tokens >= 96, row-pair
 below. Source reverted. scripts/test.cmd passes 100% tests (204 cases). Raw:
 reports/ab-wave111-gu4-*.txt.
+
+## 2026-12-01 - Prefill admissions with exact-hit logits for long prompts (KEPT)
+
+Wave 112 profiled longer prompts: at 16 slots the wall rose from 21.0 s with a
+one-token prompt to 27.1 s with a 64-token prompt, because every admission
+recomputed 64 prompt rows in the float batch (the shared-prefix table only
+served strictly longer prompts, and nothing populated it in the bench).
+
+Long prompts (>= 16 tokens) now admit through the model's default prefill path
+(integer Q8_K, the same arithmetic `generate` uses; decode rows stay
+float-only). Two changes make it pay:
+- the first admission populates the table, so identical prompts are KV-copied
+  instead of recomputed;
+- `MultiPrefix` stores the populating prefill's final-row logits, and an exact
+  prompt hit returns them verbatim. Copying all rows but the last and running
+  a trailing 1-row chunk diverges from the 64-row chunk by reduction order and
+  leaked slots in testing; the cached logits remove that.
+
+Short prompts (< 16) keep the co-batched float admission: the table cannot
+serve them (16-token minimum) and a one-row admission is cheaper.
+
+Interleaved A/B, 32 requests / 16 slots / 64 tokens, aggregate decode tokens/s:
+
+| prompt | before | after | change | wins | notes |
+|---|---|---|---|---|---|
+| 1 | 94.76 t/s | 95.50 t/s | +0.78% | 2/3 | transcripts identical (float path) |
+| 16 | 75.01 t/s | 76.26 t/s | +1.67% | 3/3 | slots independent |
+| 64 | 72.63 t/s | 93.10 t/s | +28.18% | 4/4 | slots independent; ids match `generate` |
+
+The 64-token continuous transcript matches `generate --tokens` (64 x 25) byte
+for byte, so the long-prompt path now uses the product's prefill arithmetic.
+Against the old float-admission binary its transcript changes on near ties;
+that is recorded and is not a slot leak (all slots still agree). scripts/
+test.cmd passes 100% tests (204 cases). Raw: reports/ab-wave112-hybrid-*.txt.

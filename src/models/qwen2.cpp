@@ -53,6 +53,12 @@ struct MultiPrefix {
   std::vector<int> tokens;
   std::vector<float> k;
   std::vector<float> v;
+  // Final-row logits from the populating prefill. An exact prompt hit can
+  // restore the KV rows and return these verbatim, so every slot consumes
+  // the byte-identical first-token logits the populating slot saw (a trailing
+  // 1-row chunk would otherwise differ from the 64-row chunk by reduction
+  // order and diverge on near ties).
+  std::vector<float> last_logits;
   // i8 KV snapshot: quantized rows and their per-32-block scales, copied
   // verbatim so a hit restores the exact stored bytes.
   std::vector<std::int8_t> k_q8;
@@ -73,6 +79,9 @@ struct MultiPrefix {
 };
 static MultiPrefix g_mprefix_table[4];
 static long g_mprefix_tick = 0;
+// Set by the populate block; the public prefill() stores the final-row
+// logits into that entry once prefill_run returns them.
+static int g_mprefix_pending_slot = -1;
 static long g_mprefix_hits = 0;
 static long g_mprefix_saved = 0;
 static long g_mprefix_populates = 0;
@@ -2664,7 +2673,15 @@ TGE_NOINLINE const float* Qwen2::forward_impl(int sequence, int token,
 
 const float* Qwen2::prefill(const int* tokens, int count, int start_position,
                             int sequence) {
-  return prefill_run(tokens, count, start_position, nullptr, sequence);
+  const float* logits =
+      prefill_run(tokens, count, start_position, nullptr, sequence);
+  if (g_mprefix_pending_slot >= 0) {
+    MultiPrefix& entry = g_mprefix_table[g_mprefix_pending_slot];
+    entry.last_logits.assign(logits,
+                             logits + static_cast<std::size_t>(config_.vocab_size));
+    g_mprefix_pending_slot = -1;
+  }
+  return logits;
 }
 
 const float* Qwen2::prefill_run(const int* tokens, int count, int start_position,
@@ -2784,10 +2801,17 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
           best_cached = cached;
         }
       }
-      if (best_slot >= 0 && best_run >= 16 && count > best_run) {
+      const bool exact_hit =
+          best_slot >= 0 && best_run >= 16 && count == best_run &&
+          static_cast<int>(g_mprefix_table[best_slot].last_logits.size()) ==
+              config_.vocab_size;
+      if (exact_hit || (best_slot >= 0 && best_run >= 16 && count > best_run)) {
+        // The cached rows are copied for both an exact prompt hit and a
+        // longer prompt that extends the cached prefix.
+        const int prefix_rows = best_run;
         const MultiPrefix& entry = g_mprefix_table[best_slot];
         for (int layer = 0; layer < config_.block_count; ++layer) {
-          for (int pos = 0; pos < best_run; ++pos) {
+          for (int pos = 0; pos < prefix_rows; ++pos) {
             const std::size_t dst =
                 (static_cast<std::size_t>(sequence) *
                      static_cast<std::size_t>(config_.block_count) +
@@ -2834,14 +2858,21 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
             }
           }
         }
-        consumed = best_run;
+        consumed = prefix_rows;
         g_mprefix_table[best_slot].last_use = ++g_mprefix_tick;
         ++g_mprefix_hits;
-        g_mprefix_saved += best_run;
+        g_mprefix_saved += prefix_rows;
         std::fprintf(stderr,
-                     "[cow-mp] HIT seq=%d C=%d hits=%ld saved_tok=%ld slot=%d\n",
-                     sequence, best_run, g_mprefix_hits, g_mprefix_saved,
-                     best_slot);
+                     "[cow-mp] HIT seq=%d C=%d rows=%d exact=%d hits=%ld "
+                     "saved_tok=%ld slot=%d\n",
+                     sequence, best_run, prefix_rows, exact_hit ? 1 : 0,
+                     g_mprefix_hits, g_mprefix_saved, best_slot);
+        if (exact_hit) {
+          std::memcpy(
+              logits_.data(), entry.last_logits.data(),
+              sizeof(float) * static_cast<std::size_t>(config_.vocab_size));
+          return logits_.data();
+        }
       } else {
         std::fprintf(stderr, "[cow-mp] MISS seq=%d best=%d slot=%d\n",
                      sequence, best_run, best_slot);
@@ -3056,6 +3087,7 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
         entry.v_q8.clear();
         entry.k_q8_scales.clear();
         entry.v_q8_scales.clear();
+        entry.last_logits.clear();
         if (kv_q8_) {
           entry.k_q8.assign(
               static_cast<std::size_t>(config_.block_count) * cap * kv_dim, 0);
@@ -3123,6 +3155,7 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
         }
         entry.last_use = ++g_mprefix_tick;
         entry.valid = true;
+        g_mprefix_pending_slot = slot;
         ++g_mprefix_populates;
         if (evict) {
           std::fprintf(stderr, "[cow-mp] EVICT slot=%d\n", slot);

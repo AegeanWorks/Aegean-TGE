@@ -565,3 +565,10 @@ scripts/test.cmd passed.
 - **Context**: The 128-row budget now produces ~124-row passes, but the narrow shapes still used the row-pair float kernel; the four-row tile regresses them.
 - **Decision**: Add a three-row tile with four accumulators per row (bit-identical per row) and dispatch it for `tokens >= 96` on `cols < 4096`; the down matrix keeps the four-row tile.
 - **Consequences**: Seed-25 p3 continuous: +2.86% (4 slots), +2.38% (8), +4.23% (16), transcripts identical. The isolated per-shape readings are noisy; the end-to-end A/B decides. scripts/test.cmd passes 204 cases.
+
+### ADR-074: Prefill admissions with exact-hit logits for long prompts
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: With 64-token prompts every admission recomputed 64 prompt rows in the float batch; the shared-prefix table only served strictly longer prompts and nothing populated it.
+- **Decision**: Admit prompts >= 16 tokens through the default prefill path (integer Q8_K, as generate does), populate the table on the first admission, and store the final-row logits so an exact prompt hit copies KV rows and returns the stored logits verbatim. Short prompts keep the float co-batched path.
+- **Consequences**: 16 slots x 64 tokens: 72.63 -> 93.10 t/s (+28.18%, 4/4), slots independent, continuous ids match generate; prompt 16 +1.67%; prompt 1 +0.78% with identical transcripts. Long-prompt continuous outputs now use generate's prefill arithmetic (near-tie changes vs the float-admission binary are recorded). scripts/test.cmd passes 204 cases.
