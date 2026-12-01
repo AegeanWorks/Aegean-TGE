@@ -11086,3 +11086,35 @@ positive in every measured shape, and it feeds the existing adaptive width
 (ADR-069) instead of adding a new mechanism. scripts/test.cmd passes 100%
 tests (204 cases). Raw: reports/ab-wave108-budget128-*.txt,
 reports/ab-wave108-confirm-*.txt, reports/ab-wave108-b128c62-*.txt.
+
+## 2026-12-01 - Four-row tile for the FFN down projection (KEPT)
+
+Wave 109 profiled the 128-row continuous pass at 16 slots: matvec 21.93 s of a
+22.74 s wall (96.4%), attention 231 ms (1.0%), norm 364 ms (1.6%). The batch
+matvec is the only meaningful target. The float row-pair tile dequantizes two
+rows and reuses one activation load; a four-row tile dequantizes four rows and
+reuses each 16-element activation load across all four dots (load:FMA 5:4
+instead of 3:2).
+
+In isolation the four-row tile is shape-dependent. The FFN down matrix
+(rows 1536, cols 8960) wins at every live row count: 32 tokens 3.588 -> 3.118
+ms, 64 tokens 8.130 -> 5.386 ms, 128 tokens 16.147 -> 12.328 ms. The gate/up
+matrix (rows 8960, cols 1536) and the head lose 6-15% at 32/64 tokens, so the
+dispatch keeps the row-pair kernel there and uses the four-row tile only when
+`weight.cols >= 4096` (the down projection).
+
+Qwen2-1.5B Q4_K_M, seed 25 (period 3), 64 tokens, interleaved A/B, aggregate
+decode tokens/s, transcripts identical in every pair:
+
+| shape | before | after | change | wins |
+|---|---|---|---|---|
+| 1 slot | 52.19 t/s | 52.66 t/s | +0.90% | 3/4 |
+| 2 slots | 65.00 t/s | 69.38 t/s | +6.74% | 4/4 |
+| 4 slots | 74.64 t/s | 77.83 t/s | +4.27% | 4/4 |
+| 8 slots | 82.35 t/s | 86.49 t/s | +5.02% | 4/4 |
+| 16 slots | 85.26 t/s | 90.04 t/s | +5.61% | 4/4 |
+
+Seed 11 (period 2), 8 slots: 86.58 -> 87.96 t/s (+1.60%, 3/4), also
+transcript-identical. `bench batch --kernel tiled|tiled4` now exposes both
+float kernels for isolation runs. scripts/test.cmd passes 100% tests (204
+cases). Raw: reports/ab-wave109-down4-*.txt.

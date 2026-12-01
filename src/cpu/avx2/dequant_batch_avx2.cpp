@@ -337,4 +337,132 @@ void gemv_dequant_batch_tiled_avx2(const DequantBatchArgs& args,
   });
 }
 
+namespace {
+
+/// Four weight rows against one activation row. The weights are dequantized
+/// once per quad and the activation vector is loaded once per 16-element
+/// block, so the load:FMA ratio drops from 3:2 (the row-pair kernel) to 5:4.
+inline void dot_quad_f32(const float* left0, const float* left1,
+                         const float* left2, const float* left3,
+                         const float* right, int count, float& result0,
+                         float& result1, float& result2, float& result3) {
+  __m256 a0 = _mm256_setzero_ps();
+  __m256 a1 = _mm256_setzero_ps();
+  __m256 b0 = _mm256_setzero_ps();
+  __m256 b1 = _mm256_setzero_ps();
+  __m256 c0 = _mm256_setzero_ps();
+  __m256 c1 = _mm256_setzero_ps();
+  __m256 d0 = _mm256_setzero_ps();
+  __m256 d1 = _mm256_setzero_ps();
+  int index = 0;
+  for (; index + 16 <= count; index += 16) {
+    const __m256 x0 = _mm256_loadu_ps(right + index);
+    const __m256 x1 = _mm256_loadu_ps(right + index + 8);
+    a0 = _mm256_fmadd_ps(_mm256_loadu_ps(left0 + index), x0, a0);
+    a1 = _mm256_fmadd_ps(_mm256_loadu_ps(left0 + index + 8), x1, a1);
+    b0 = _mm256_fmadd_ps(_mm256_loadu_ps(left1 + index), x0, b0);
+    b1 = _mm256_fmadd_ps(_mm256_loadu_ps(left1 + index + 8), x1, b1);
+    c0 = _mm256_fmadd_ps(_mm256_loadu_ps(left2 + index), x0, c0);
+    c1 = _mm256_fmadd_ps(_mm256_loadu_ps(left2 + index + 8), x1, c1);
+    d0 = _mm256_fmadd_ps(_mm256_loadu_ps(left3 + index), x0, d0);
+    d1 = _mm256_fmadd_ps(_mm256_loadu_ps(left3 + index + 8), x1, d1);
+  }
+  for (; index + 8 <= count; index += 8) {
+    const __m256 x = _mm256_loadu_ps(right + index);
+    a0 = _mm256_fmadd_ps(_mm256_loadu_ps(left0 + index), x, a0);
+    b0 = _mm256_fmadd_ps(_mm256_loadu_ps(left1 + index), x, b0);
+    c0 = _mm256_fmadd_ps(_mm256_loadu_ps(left2 + index), x, c0);
+    d0 = _mm256_fmadd_ps(_mm256_loadu_ps(left3 + index), x, d0);
+  }
+  const auto reduce = [](__m256 low, __m256 high) {
+    const __m256 sum = _mm256_add_ps(low, high);
+    __m128 total = _mm_add_ps(_mm256_castps256_ps128(sum),
+                              _mm256_extractf128_ps(sum, 1));
+    total = _mm_add_ps(total, _mm_movehl_ps(total, total));
+    total = _mm_add_ss(total, _mm_shuffle_ps(total, total, 1));
+    return _mm_cvtss_f32(total);
+  };
+  result0 = reduce(a0, a1);
+  result1 = reduce(b0, b1);
+  result2 = reduce(c0, c1);
+  result3 = reduce(d0, d1);
+  for (; index < count; ++index) {
+    const float x = right[index];
+    result0 += left0[index] * x;
+    result1 += left1[index] * x;
+    result2 += left2[index] * x;
+    result3 += left3[index] * x;
+  }
+}
+
+}  // namespace
+
+void gemv_dequant_batch_tiled4_avx2(const DequantBatchArgs& args,
+                                    const GemvConfig& config) {
+  if (args.rows <= 0 || args.cols <= 0 || args.tokens <= 0) {
+    return;
+  }
+  if (args.data == nullptr || args.input == nullptr || args.out == nullptr) {
+    throw std::invalid_argument("gemv_dequant_batch_tiled4: null data/input/out");
+  }
+  if (args.rows < 4 || args.rows % 4 != 0) {
+    gemv_dequant_batch_tiled_avx2(args, config);
+    return;
+  }
+  const std::size_t row_bytes = quant_row_bytes(args.kind, args.cols);
+  const int rows = args.rows;
+  const int cols = args.cols;
+  const int tokens = args.tokens;
+  const int threads = resolve_thread_count(config.threads);
+  core::ThreadPool& pool =
+      config.pool != nullptr ? *config.pool : core::acquire_pool(threads);
+  int band_rows = rows / (threads * 4);
+  if (band_rows < 4) {
+    band_rows = 4;
+  }
+  band_rows -= band_rows % 4;
+  const int bands = (rows + band_rows - 1) / band_rows;
+  pool.parallel_for(bands, 1, [&](int band) {
+    thread_local std::vector<float> scratch0;
+    thread_local std::vector<float> scratch1;
+    thread_local std::vector<float> scratch2;
+    thread_local std::vector<float> scratch3;
+    if (scratch0.size() < static_cast<std::size_t>(cols)) {
+      scratch0.resize(static_cast<std::size_t>(cols));
+      scratch1.resize(static_cast<std::size_t>(cols));
+      scratch2.resize(static_cast<std::size_t>(cols));
+      scratch3.resize(static_cast<std::size_t>(cols));
+    }
+    const int begin = band * band_rows;
+    const int end = std::min(rows, begin + band_rows);
+    const std::uint8_t* row0 =
+        args.data + static_cast<std::size_t>(begin) * row_bytes;
+    for (int row = begin; row + 3 < end; row += 4) {
+      const std::uint8_t* row1 = row0 + row_bytes;
+      const std::uint8_t* row2 = row1 + row_bytes;
+      const std::uint8_t* row3 = row2 + row_bytes;
+      dequantize_row_avx2(args.kind, row0, scratch0.data(), cols);
+      dequantize_row_avx2(args.kind, row1, scratch1.data(), cols);
+      dequantize_row_avx2(args.kind, row2, scratch2.data(), cols);
+      dequantize_row_avx2(args.kind, row3, scratch3.data(), cols);
+      for (int token = 0; token < tokens; ++token) {
+        const float* input =
+            args.input + static_cast<std::size_t>(token) * cols;
+        float value0 = 0.0F;
+        float value1 = 0.0F;
+        float value2 = 0.0F;
+        float value3 = 0.0F;
+        dot_quad_f32(scratch0.data(), scratch1.data(), scratch2.data(),
+                     scratch3.data(), input, cols, value0, value1, value2,
+                     value3);
+        args.out[static_cast<std::size_t>(token) * rows + row] = value0;
+        args.out[static_cast<std::size_t>(token) * rows + row + 1] = value1;
+        args.out[static_cast<std::size_t>(token) * rows + row + 2] = value2;
+        args.out[static_cast<std::size_t>(token) * rows + row + 3] = value3;
+      }
+      row0 = row3 + row_bytes;
+    }
+  });
+}
+
 }  // namespace tge::cpu

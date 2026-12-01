@@ -154,6 +154,7 @@ aegean-tge/
 | f16 block-prefill row hoist | 2048: attention 1.054x / prefill 1.068x (6 pairs); 4096: 1.123x / 1.109x (4 pairs); ids identical, fidelity unchanged |
 | Block-prefill value-accumulation tile | 2049: attention 1.69x f16 / 1.58x f32 (median, 3 pairs each); 4081: 2.09x / 2.01x (2 each); prefill median 1.14x / 1.31x; ids identical 10/10 |
 | Adaptive verifier width (sessions) | Seed-11 p2: +12.75% (1 session) / +18.53% (2) / +21.19% (4) / +24.77% (2x64), 3/3 each; seed-25 p3 +6.81%; transcripts identical to plain generate |
+| Four-row tile for the FFN down projection | Continuous seed-25: +6.74% (2 slots), +4.27% (4), +5.02% (8), +5.61% (16), transcripts identical; down matrix 64 tokens 8.13 -> 5.39 ms |
 | Full batch-row budget (continuous) | Seed-25 p3: +2.62% (1 slot, 6/6), +0.88% (8, 4/4), +1.60% (16, 5/5); uses forward_batch's 128 rows and a 62-row continuous width; transcripts identical |
 | Adaptive verifier width (continuous) | Seed-25 p3: +9.79% (2 slots) / +3.70% (4 slots); seed-11 p2 +3.40%; widens to the 64-row budget after two full accepts, resets on a partial; transcripts identical |
 | Integer batch decode, `bench continuous --kernel kq8` | Seed-25 period-3, 8x64x4 slots: 69.81 -> 102.74 t/s aggregate (+47.17%, 4/4), slots independent; changes near-tie logits (first token 16 -> 15), so opt-in; float default +0.17% with identical transcripts |

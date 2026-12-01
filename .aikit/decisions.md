@@ -551,3 +551,10 @@ scripts/test.cmd passed.
 - **Context**: forward_batch accepts 128 rows, but the continuous scheduler capped every pass at 64, starving the adaptive verifier at 8 and 16 slots (8 and 4 rows per slot).
 - **Decision**: Use the full 128-row budget for admissions, verifier extras and the auto-slots guard; let the continuous width use up to 62 rows per slot while sessions keeps 32.
 - **Consequences**: Seed-25 p3 A/B: +2.62% (1 slot, 6/6), +0.64% (4), +0.88% (8, 4/4), +1.60% (16, 5/5), +0.16% (2, 4/5); transcripts identical. Small because batches are dot-bound, but lossless and positive in every shape. scripts/test.cmd passes 204 cases.
+
+### ADR-072: Four-row tile for the FFN down projection
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: The 128-row continuous pass spends 96% of its wall clock in the batch matvec; the down matrix (cols 8960) is L3-resident and wins from a four-row tile, while the gate/up and head matrices lose.
+- **Decision**: Add `gemv_dequant_batch_tiled4_avx2` and dispatch it only for `weight.cols >= 4096`; `bench batch --kernel tiled|tiled4` exposes both float kernels.
+- **Consequences**: Seed-25 p3 continuous: +0.90% (1 slot), +6.74% (2), +4.27% (4), +5.02% (8), +5.61% (16), all transcript-identical; seed-11 p2 +1.60% at 8 slots. Down matrix isolation: 64 tokens 8.130 -> 5.386 ms. scripts/test.cmd passes 204 cases.
