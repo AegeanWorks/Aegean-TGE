@@ -11148,3 +11148,28 @@ order keeps each shape on its own measured kernel. `bench batch
 --kernel tiled|tiled4|tiled3x4` exposes all three float kernels.
 scripts/test.cmd passes 100% tests (204 cases). Raw:
 reports/ab-wave110-3x4b-*.txt, reports/ab-wave110-3x4-*.txt.
+
+## 2026-12-01 - Matvec shape profile and two rejected tiles (REJECTED)
+
+Wave 111 profiled the 16-slot, 32-request continuous run per shape. Of a 21 s
+wall, the gate/up matrix (8960 x 1536) is 8859 ms (~42%), the down matrix
+(1536 x 8960) 5639 ms (~27%), the head (151936 x 1536) 2676 ms (~13%), q/o
+(1536 x 1536) 1009 ms (~5%), and the 16-row warmup/admission calls the rest.
+The gate/up runs at 357 GFLOPS with the three-row tile, the down at 276, the
+head at 362, so the down remains the least efficient shape but already has its
+four-row tile.
+
+Two lossless kernels were tried on the largest shape and both lost:
+
+| change | scope | result |
+|---|---|---|
+| six-row tile (2 accumulators per row, same order) | gate/up/head/down, tokens 96/128 | gate/up -4% at 128, head -11%/-14%, down -6% in isolation |
+| four-row tile instead of three-row for the gate/up (rows 4096-65536) | 4/8/16 slots | -2.84% / -0.57% / -1.21%, 0/3 each, transcripts identical |
+
+Both are register/L1-pressure regressions: six rows of 6 KB scratch plus the
+activation leave no headroom once the compiler keeps twelve accumulators, and
+four rows with two accumulators lose the deeper ILP of the three-row/four-
+accumulator tile. The shipped dispatch stays: four-row tile for cols >= 4096,
+three-row/four-accumulator for the narrow shapes at tokens >= 96, row-pair
+below. Source reverted. scripts/test.cmd passes 100% tests (204 cases). Raw:
+reports/ab-wave111-gu4-*.txt.
