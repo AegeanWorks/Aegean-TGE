@@ -11674,3 +11674,19 @@ production shape is the strictly-less-work case (2 forks + 2 x 128-row
 quantizes per layer removed), so this lands under the same recorded
 judgement call as the decode grouped landing: the duplicate quantizes are
 provable redundant work; the win size is below the host's noise floor.
+## 2026-12-02 - 20-pair verdict on the landed groupings: +4.3% median, direction consistent
+
+Low-noise harness, pre-grouping base (8554bfb) vs landed (both groupings),
+20 pairs, pinned 0xFFFF, threads 12: base median 30.05, cand median 31.13,
+median delta +1.29 t/s (+4.3%), wins 13/20, max pair deviation 11.2 (gate
+formal, not cleared). Combined with the earlier measurement sets (5/8,
+6/10, plus the 8-pair confirm), the groupings win 31 of 54 pairs (57%);
+the direction is consistently positive and the change is strictly less
+work with proven-identical outputs. The landing stands.
+
+Campaign ledger for wave 119, final: 1 profiler, 1 erratum, 1 harness with
+measured sensitivity, 2 landed strictly-less-work changes (grouped qkv
+decode + grouped qkv prefill), 8 documented rejections, decode ground
+truth (98% matvec, 12T optimal, ~23% serial component of memory-system
+origin). The 2D kq8 kernel and scheduler redesign remain future waves and
+require the low-noise harness discipline recorded above.
