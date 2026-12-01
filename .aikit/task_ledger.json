@@ -3,66 +3,14 @@
     "active_phase": 4,
     "continuations": [],
     "last_phase": "verification",
-    "lease_until": 1796154458.19305,
+    "lease_until": 1796155384.32061,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
-    "task_id": "TGE-KQ8PROF",
-    "updated_at": 1796147258.19305
+    "task_id": "TGE-Q8KALIGN",
+    "updated_at": 1796148184.32061
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-prefilladmit-wave112",
-      "description": "[1/2] Admit long prompts through prefill with exact-hit logits",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "+28.18% at 64-token prompts (4/4), slots independent, ids match generate",
-        "mitigation": "Exact-hit logits avoid the 1-row chunk LEAK, short prompts keep the float path, interleaved A/B at prompt 1/16/64",
-        "risks": "contract: long-prompt arithmetic becomes generate's kq8 prefill; dependency: table logits cache 608 KB/entry; concurrency: global table; state: cleared per load",
-        "why": "64-token prompts recomputed every admission as float batch rows, adding 6 s to the 16-slot wall"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "a5df487bf63e838873b3f7393adf288ba637d5f9d7ae297072587de8d6ebacc1",
-      "status": "in_progress",
-      "task_id": "TGE-PREFILLADMIT",
-      "timestamp": 1796088956.49165,
-      "timestamp_str": "2026-12-01 04:35:56"
-    },
-    {
-      "agent": "opencode:ses-prefilladmit-wave112",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: prefill admissions +28.18% at 64-token prompts (4/4), slots independent, ids match generate; 4/4 gates",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-PREFILLADMIT",
-      "timestamp": 1796088968.89017,
-      "timestamp_str": "2026-12-01 04:36:08"
-    },
-    {
-      "agent": "opencode:ses-prefilladmit-wave112",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports and reforge state are local-only",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-PREFILLADMIT' completed successfully.",
-      "head": "ea154cc5dd4703a55b1854bd8555601fb350e8ad",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-PREFILLADMIT",
-      "timestamp": 1796088977.20016,
-      "timestamp_str": "2026-12-01 04:36:17"
-    },
     {
       "agent": "opencode:ses-benchsurf-wave113",
       "description": "[1/2] Label the float bench kernels, list kernel names in help, fix the README test count",
@@ -331,6 +279,53 @@
       "task_id": "TGE-KQ8PROF",
       "timestamp": 1796147258.19305,
       "timestamp_str": "2026-12-01 20:47:38"
+    },
+    {
+      "agent": "vibe:wave119",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-KQ8PROF' completed successfully.",
+      "head": "c33e18a7d2ff4d0cc4535c393f5dc52d39a6d15f",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-KQ8PROF",
+      "timestamp": 1796147283.27507,
+      "timestamp_str": "2026-12-01 20:48:03"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "[1/2] Align the Q8K activation scratch to 64B (stride 292->320, qs at +32) and measure",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Bit-exact by construction (layout only); removes cache-line splits on every 32B qs load and aligns the bsums load; if it works it lifts prefill GFLOPS on all K-quant shapes",
+        "mitigation": "pad is an explicit zeroed member so value-init still clears it; full 203-test differential suite plus dogfood gates before any measurement; interleaved A/B best-of-N with the noise gate; revert on any regression, bit-exactness checked by the existing bitwise differential",
+        "risks": "contract: Q8KBlock is internal to dequant_batch_kq8_avx2.cpp and only field-accessed, but the zero-block value-init comment assumes no padding; dependency: none (no new deps); concurrency: thread_local vector elements must stay aligned, guaranteed by C++17 over-aligned allocation; state: none (transient scratch)",
+        "why": "The wave-119 RIP profile shows the kq8 prefill kernel's hot qs/bsums ymm loads are unaligned (block stride 292 = 4*73, qs at +4), splitting cache lines; the 4096-token GFLOPS drop in the scaling probe points at memory behaviour, and 32B-aligned loads are the cheapest layout-only lever"
+      },
+      "phase": "planning",
+      "phase_num": 2,
+      "plan_digest": "22023cb08a3fcd37d39d64b33514dfdba5140498034510423cd3a0ecccf60955",
+      "status": "in_progress",
+      "task_id": "TGE-Q8KALIGN",
+      "timestamp": 1796147344.72857,
+      "timestamp_str": "2026-12-01 20:49:04"
+    },
+    {
+      "agent": "vibe:wave119",
+      "checklists": "passed",
+      "description": "[2/2] REJECTED: 64B-aligned Q8K scratch flat on all three benches (kq8x2 +0.7% 3/6, kq8d -1.9% 4/8, continuous -0.6% 2/4); source reverted, suite 203 at HEAD",
+      "files_affected": [],
+      "phase": "verification",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-Q8KALIGN",
+      "timestamp": 1796148184.32061,
+      "timestamp_str": "2026-12-01 21:03:04"
     }
   ],
   "version": 1

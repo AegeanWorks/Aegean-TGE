@@ -11399,3 +11399,31 @@ at HEAD. The profiler patch (env TGE_PROF_RIP=1, plus TGE_THREADS for
 single-thread benches) is preserved at `reports/wave119-profiler.patch`
 (local-only).
 
+## 2026-12-02 - Q8K activation scratch padded to a 64-byte stride (rejected)
+
+Wave 119, task TGE-Q8KALIGN. The wave-119 RIP profile noted that with the
+292-byte packed block the consecutive blocks' qs starts cycle mod 64, so a
+large share of the hot 32-byte qs loads split cache lines. Candidate fix:
+`alignas(64)` block, explicit 28-byte pad, qs at +32, bsums at +288, stride
+320 (bit-exact by construction, layout only, contained in
+dequant_batch_kq8_avx2.cpp). 203/203 tests including the bitwise
+differential.
+
+Three interleaved A/B measurements, all flat:
+
+| bench | base mean | cand mean | delta | wins | spread |
+|---|---:|---:|---:|---|---|
+| batch kq8x2 8960x1536x512, default threads, 6 pairs | 220.19 GFLOPS | 221.73 | +0.7% | 3/6 | 17.4 |
+| batch kq8d 8960x1536 x 1 token, 8 pairs | 72.39 GFLOPS | 70.99 | -1.9% | 4/8 | 18.4 |
+| continuous 32 req/64 tok (cold pair excluded) | 33.38 t/s | 33.16 | -0.6% | 2/4 | 3.0 |
+
+(The continuous run's headline +22.8% was a single cold model load in pair 1
+base, 17.9 s wall; excluded, the report at reports/ab-w119-q8kalign.json
+keeps the raw rows.)
+
+Interpretation: cache-line splits on the qs loads cost little on this host
+(Skylake-class misaligned loads that stay inside a line are cheap, and the
+line split rate at stride 292 is ~1 in 8 loads), while the pad grows every
+activation block 292 -> 320 bytes (+9.6% scratch traffic). Verdict REJECTED;
+source reverted, suite 203 at HEAD. The 2D kq8 kernel remains the next
+candidate.

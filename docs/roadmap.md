@@ -77,7 +77,10 @@ Remaining for 0.1:
   were rejected. Next: a 2D kq8 kernel (2 weight rows x 4 tokens per pass)
   that cuts the per-row activation re-read loads ~44%, the same direction
   that gave the float tiled4 kernel +15-51% on wide shapes; register
-  pressure (~19-21 live ymm) is the known risk.
+  pressure (~19-21 live ymm) is the known risk. The cheaper layout-only
+  lever (64B-aligned Q8K scratch, qs at +32, stride 320) was measured flat
+  on three benches (kq8x2 batch, kq8d single token, continuous) and
+  rejected: the line splits cost little, the pad adds 9.6% scratch bytes.
 - [ ] ~~Fuse QKV and gate/up into single parallel regions~~ — DROPPED, not
   deferred: a fork-join costs ~1–4 µs, so 72 fewer calls save under 0.3 ms
   per token against ~19 ms of weight streaming. Not worth the code.
