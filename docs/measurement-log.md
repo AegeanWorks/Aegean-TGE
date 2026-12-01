@@ -11202,8 +11202,10 @@ Interleaved A/B, 32 requests / 16 slots / 64 tokens, aggregate decode tokens/s:
 | 16 | 75.01 t/s | 76.26 t/s | +1.67% | 3/3 | slots independent |
 | 64 | 72.63 t/s | 93.10 t/s | +28.18% | 4/4 | slots independent; ids match `generate` |
 
-The 64-token continuous transcript matches `generate --tokens` (64 x 25) byte
-for byte, so the long-prompt path now uses the product's prefill arithmetic.
-Against the old float-admission binary its transcript changes on near ties;
-that is recorded and is not a slot leak (all slots still agree). scripts/
+The 64-token continuous transcript matches `generate --tokens` for the same
+prompt byte for byte (checked with both the seed-25 construction and the
+shipped seed), so the long-prompt path now uses the product's prefill
+arithmetic. Against the old float-admission binary its transcript changes on
+near ties; that is recorded and is not a slot leak (all slots still agree).
+scripts/
 test.cmd passes 100% tests (204 cases). Raw: reports/ab-wave112-hybrid-*.txt.
