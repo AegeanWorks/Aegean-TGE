@@ -11427,3 +11427,24 @@ line split rate at stride 292 is ~1 in 8 loads), while the pad grows every
 activation block 292 -> 320 bytes (+9.6% scratch traffic). Verdict REJECTED;
 source reverted, suite 203 at HEAD. The 2D kq8 kernel remains the next
 candidate.
+## 2026-12-02 - Token-tiled kq8 x2 batch loop (rejected; anomaly not activation L2)
+
+Wave 119, task TGE-KQ8TILE. Hypothesis: the 4096-token GFLOPS collapse is
+the activation scratch (7.2 MB) blowing past L2 under the rows-outer loop,
+which re-reads every token's q8 blocks per weight row. Candidate: token
+tiles of ~436 tokens (768 KiB, multiple of 4) kept L2-resident across each
+row band, quad/pair split re-derived per tile. 203/203 tests.
+
+| tokens | base mean GFLOPS | cand mean | delta | wins | verdict |
+|---|---:|---:|---:|---|---|
+| 512 | 226.65 | 228.34 | +0.7% | 3/4 | flat |
+| 2048 | 177.56 | 166.27 | -6.4% | 0/4 | WORSE |
+| 4096 | 101.78 | 103.49 | +1.7% | 3/4 | flat |
+
+REJECTED and reverted. The tile did not recover the 4096-token collapse and
+hurt 2048, so the limiter is not activation L2 residency. Revised diagnosis
+for the next wave: at 4096 tokens the strided output writes
+(out[token*rows + index], rows x tokens = 147 MB touched 4 bytes at a
+35 KB stride) and the associated TLB/RFO traffic are the better suspects,
+plus the possibility that the collapse is a bandwidth wall rather than a
+locality problem at all.
