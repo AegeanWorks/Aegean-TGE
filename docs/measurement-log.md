@@ -11332,3 +11332,21 @@ regime boundary cannot be priced on this host. Source reverted; the auto cap
 stays at the wave-114 value (32) and the boundary question stays open with
 both datasets recorded. scripts/test.cmd passes 100% tests (204 cases;
 the reverted helper's unit test was removed with it).
+
+## 2026-12-01 - Paired A/B harness with a noise gate (KEPT)
+
+Wave 118. The auto-slot rejection (wave 117) showed the host's absolute rate
+drifts between sessions while verdicts were being read off raw console
+numbers. `scripts/ab-continuous.ps1` makes the wave-115 protocol executable:
+interleaved base/candidate runs, output redirected to files, per-pair wins,
+and a gate that marks `noise_gate_ok=false` whenever the mean delta does not
+exceed the pooled spread. It also records slot independence and first-token
+parity per run and writes `reports/ab-<name>.json`.
+
+Self-check, same binary both sides (32 req / 16 tok / 16 slots / prompt 64):
+base 46.36 vs cand 46.14 (-0.48%), spread 2.88 -> gated as noise, as it must
+be. Real check, 16- vs 32-slot auto in the ramp regime (96 x 6): +2.18%
+(3/4) but spread 4.82 > delta 0.86 -> also gated; the host is currently too
+noisy to price that regime, which is exactly the situation the gate exists to
+flag. From this wave on, every speed verdict runs through this harness and a
+gated result is recorded as unproven rather than as a win or a rejection.
