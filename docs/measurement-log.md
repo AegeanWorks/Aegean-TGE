@@ -11484,3 +11484,41 @@ cost amortizes over more work (architecture change, needs an ADR);
 (c) revisit the 2D kq8 kernel with the corrected understanding that the
 prefill limiter at 12+ threads is not L2 activation residency. All source
 reverted; suite 203 at HEAD.
+## 2026-12-02 - ERRATUM and decode ground truth (correct --format flag); balanced banding rejected
+
+Wave 119, tasks TGE-BALANCE and an erratum on three earlier entries.
+
+ERRATUM: bench batch needs BOTH --format q4k AND --kernel kq8d/kq8x2 to run
+the integer K-quant kernels; --kernel alone silently measures the float
+Q8_0 batch kernel (k_format defaults to q8 and the K branch is skipped).
+Three entries above measured the wrong kernel for their kernel-level tables:
+the Q8K-align A/B (its kernel A/Bs hit the float kernel; the continuous
+end-to-end was real and the rejection stands on that), the token-tile A/B
+(the kernel table was the float kernel; the tile change was in the kq8 x2
+entry and was never exercised), and the decode MLP/spin probes (kernel
+tables hit the float kernel; the spin findings are pool-level and stand).
+Conclusions marked REJECTED there rest on the continuous run where noted;
+the tile and decode-kernel rejections need re-measurement before reuse.
+
+Correct-kernel ground truth, established this pass:
+- Real kq8d at 16 threads, 8960x1536, tokens 1: ~96-123 GFLOPS, 26-35 GB/s
+  (earlier float-kernel numbers said 70/38 - the real kernel is faster).
+- Rows scaling with the real kernel: 0.342 ms at 8960 rows, 0.571 ms at 4x,
+  1.181 ms at 8x -> steady-state 16 ns/row (54 GB/s, at the 58 GB/s bench-mem
+  ceiling) but 38 ns/row at the production shape: the 8960-row call runs in
+  a compute/SMT-limited regime, not a memory one. First-band latency ~1 us
+  (publish/wake is not the cost).
+- End-to-end decode phase shares (built-in timers): matvec 98%, attn 2%,
+  norm 1%. Thread sweep: 8 -> 22.9 t/s, 10 -> 29.2, 12 -> 34.5 (default,
+  optimal), 16 -> 16.7 (collapse).
+- Scaling 1/4/12 threads: 3.70/11.93/34.47 t/s -> ~23% serial component at
+  12 threads. Candidates left: per-call TLB misses (~1850 4 KiB weight pages
+  per 7.4 MB call, ~9 ms/step if ~100 cycles each) or residual fork-join
+  serial cost.
+
+Balanced banding (bands = threads*4 exact, index-scaled ranges) was
+implemented in gemv_dequant_kq8_row_avx2, 203/203 tests, and measured FLAT:
+kernel bench -2.7% 2/4 (that bench runs 16 threads, where 8960 divides 64
+bands evenly, so it never had the imbalance), generate end-to-end at 12
+threads +0.0% (34.67 vs 34.64 t/s, 3 interleaved pairs) - dynamic claiming
+already smooths the stub band. REJECTED, source reverted, suite 203 at HEAD.

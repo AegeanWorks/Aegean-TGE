@@ -3,66 +3,14 @@
     "active_phase": 4,
     "continuations": [],
     "last_phase": "verification",
-    "lease_until": 1796156813.6075,
+    "lease_until": 1796157977.71867,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
-    "task_id": "TGE-KQ8R2",
-    "updated_at": 1796149613.6075
+    "task_id": "TGE-BALANCE",
+    "updated_at": 1796150777.71867
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-autopolicy-wave117",
-      "description": "[1/2] Test the request-aware auto slot policy",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Would pick the measured winner per regime without a manual --sequences",
-        "mitigation": "Unit-tested helper; interleaved A/B in the slot-bound regime; revert on any loss",
-        "risks": "contract: transcript parity; dependency: none; concurrency: none; state: none",
-        "why": "Wave 116 found 16 slots 13-15% faster on slot-bound decode and pointed at a ratio-aware auto policy"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "a9e448d549cdb649f601e24d506194067b35062f26fa734d474b33f7ecf0abad",
-      "status": "in_progress",
-      "task_id": "TGE-AUTOPOLICY",
-      "timestamp": 1796116985.31716,
-      "timestamp_str": "2026-12-01 12:23:05"
-    },
-    {
-      "agent": "opencode:ses-autopolicy-wave117",
-      "checklists": "passed",
-      "description": "[2/2] REJECTED: 16-slot auto loses 2.7% (0/3) in the slot-bound A/B, contradicting the wave-116 sweep; boundary unstable on this host; source reverted",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-AUTOPOLICY",
-      "timestamp": 1796116991.99611,
-      "timestamp_str": "2026-12-01 12:23:11"
-    },
-    {
-      "agent": "opencode:ses-autopolicy-wave117",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports and reforge state are local-only",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-AUTOPOLICY' completed successfully.",
-      "head": "e9f9d8271b6ca00eebdfdf97ce2b1d0fa443bdb8",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-AUTOPOLICY",
-      "timestamp": 1796117074.29813,
-      "timestamp_str": "2026-12-01 12:24:34"
-    },
     {
       "agent": "opencode:ses-abharness-wave118",
       "description": "[1/2] Ship the paired A/B harness with a noise gate",
@@ -316,6 +264,53 @@
       "task_id": "TGE-KQ8R2",
       "timestamp": 1796149613.6075,
       "timestamp_str": "2026-12-01 21:26:53"
+    },
+    {
+      "agent": "vibe:wave119",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-KQ8R2' completed successfully.",
+      "head": "f0f30e8a76fbd9a067a78d47659e55aee234ac64",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-KQ8R2",
+      "timestamp": 1796149629.03319,
+      "timestamp_str": "2026-12-01 21:27:09"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "[1/2] Balanced band partitioning in the kq8 matvec entries (kill the uneven-tail per-call overhead)",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Bit-exact (rows independent, per-row dot unchanged); recovering the tail is worth up to +15-25% decode t/s and similar prefill; a handful of lines per entry",
+        "mitigation": "full 203-test suite (bitwise differentials cover decode ids); kq8d kernel A/B plus generate end-to-end at 12 threads interleaved; revert on any regression",
+        "risks": "contract: output values identical (same dots, same order per row) but row->band assignment changes, so any test asserting band boundaries would fail; dependency: none; concurrency: bands still disjoint, claim_chunks unchanged; state: none",
+        "why": "Thread-scaling shows a ~23% serial component at 12 threads (3.70/11.93/34.47 t/s at 1/4/12); band_rows = rows/(threads*4) integer division creates bands uneven by up to a full band (e.g. 49 bands, last 32 rows, at 8960 rows and 12 threads), and claim-order imbalance gives one claimer a 5th band -> a ~25% tail on each of the ~169 matvec calls per token"
+      },
+      "phase": "planning",
+      "phase_num": 2,
+      "plan_digest": "1f5aedfe29bde4ae2604d55af4669536aeaf56fee66f45aa2f75c753b286a5fe",
+      "status": "in_progress",
+      "task_id": "TGE-BALANCE",
+      "timestamp": 1796150632.01037,
+      "timestamp_str": "2026-12-01 21:43:52"
+    },
+    {
+      "agent": "vibe:wave119",
+      "checklists": "passed",
+      "description": "[2/2] REJECTED: balanced banding flat end-to-end (+0.0% at 12 threads); recorded the --format erratum (3 earlier kernel tables measured the float kernel) and the corrected decode ground truth (98% matvec, 12T optimal, ~23% serial component, TLB next suspect); suite 203 at HEAD",
+      "files_affected": [],
+      "phase": "verification",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-BALANCE",
+      "timestamp": 1796150777.71867,
+      "timestamp_str": "2026-12-01 21:46:17"
     }
   ],
   "version": 1
