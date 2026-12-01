@@ -1256,6 +1256,12 @@ void Qwen2::batch_matvec(const Matrix& weight, const float* input,
       // across four dequantized rows; measured +15% to +51% on that shape.
       cpu::gemv_dequant_batch_tiled4_avx2(args, config);
     } else if (!scalar_kernels_ && cpu::detect().features.avx2 &&
+               cpu::detect().features.fma && tokens >= 96 &&
+               weight.rows % 2 == 0) {
+      // Wide verifier passes on the narrow shapes share each activation load
+      // across three rows while keeping the row-pair accumulation order.
+      cpu::gemv_dequant_batch_tiled3x4_avx2(args, config);
+    } else if (!scalar_kernels_ && cpu::detect().features.avx2 &&
                cpu::detect().features.fma && weight.rows % 2 == 0 &&
                tokens > 1) {
       cpu::gemv_dequant_batch_tiled_avx2(args, config);

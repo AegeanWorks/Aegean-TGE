@@ -465,4 +465,158 @@ void gemv_dequant_batch_tiled4_avx2(const DequantBatchArgs& args,
   });
 }
 
+namespace {
+
+/// Four accumulators per row over 32-element blocks: the exact per-row
+/// accumulation order of the row-pair kernel (dot_pair_f32), so a row's
+/// result is bit-identical while the activation load is shared across three
+/// rows (load:FMA 4:3 instead of 3:2). Twelve accumulators plus four inputs
+/// fit the sixteen YMM registers.
+inline void dot_triple4_f32(const float* left0, const float* left1,
+                            const float* left2, const float* right, int count,
+                            float& result0, float& result1, float& result2) {
+  __m256 a0 = _mm256_setzero_ps();
+  __m256 a1 = _mm256_setzero_ps();
+  __m256 a2 = _mm256_setzero_ps();
+  __m256 a3 = _mm256_setzero_ps();
+  __m256 b0 = _mm256_setzero_ps();
+  __m256 b1 = _mm256_setzero_ps();
+  __m256 b2 = _mm256_setzero_ps();
+  __m256 b3 = _mm256_setzero_ps();
+  __m256 c0 = _mm256_setzero_ps();
+  __m256 c1 = _mm256_setzero_ps();
+  __m256 c2 = _mm256_setzero_ps();
+  __m256 c3 = _mm256_setzero_ps();
+  int index = 0;
+  for (; index + 32 <= count; index += 32) {
+    const __m256 x0 = _mm256_loadu_ps(right + index);
+    const __m256 x1 = _mm256_loadu_ps(right + index + 8);
+    const __m256 x2 = _mm256_loadu_ps(right + index + 16);
+    const __m256 x3 = _mm256_loadu_ps(right + index + 24);
+    a0 = _mm256_fmadd_ps(_mm256_loadu_ps(left0 + index), x0, a0);
+    a1 = _mm256_fmadd_ps(_mm256_loadu_ps(left0 + index + 8), x1, a1);
+    a2 = _mm256_fmadd_ps(_mm256_loadu_ps(left0 + index + 16), x2, a2);
+    a3 = _mm256_fmadd_ps(_mm256_loadu_ps(left0 + index + 24), x3, a3);
+    b0 = _mm256_fmadd_ps(_mm256_loadu_ps(left1 + index), x0, b0);
+    b1 = _mm256_fmadd_ps(_mm256_loadu_ps(left1 + index + 8), x1, b1);
+    b2 = _mm256_fmadd_ps(_mm256_loadu_ps(left1 + index + 16), x2, b2);
+    b3 = _mm256_fmadd_ps(_mm256_loadu_ps(left1 + index + 24), x3, b3);
+    c0 = _mm256_fmadd_ps(_mm256_loadu_ps(left2 + index), x0, c0);
+    c1 = _mm256_fmadd_ps(_mm256_loadu_ps(left2 + index + 8), x1, c1);
+    c2 = _mm256_fmadd_ps(_mm256_loadu_ps(left2 + index + 16), x2, c2);
+    c3 = _mm256_fmadd_ps(_mm256_loadu_ps(left2 + index + 24), x3, c3);
+  }
+  for (; index + 8 <= count; index += 8) {
+    const __m256 x = _mm256_loadu_ps(right + index);
+    a0 = _mm256_fmadd_ps(_mm256_loadu_ps(left0 + index), x, a0);
+    b0 = _mm256_fmadd_ps(_mm256_loadu_ps(left1 + index), x, b0);
+    c0 = _mm256_fmadd_ps(_mm256_loadu_ps(left2 + index), x, c0);
+  }
+  const auto reduce = [](__m256 r0, __m256 r1, __m256 r2, __m256 r3) {
+    const __m256 sum =
+        _mm256_add_ps(_mm256_add_ps(r0, r1), _mm256_add_ps(r2, r3));
+    __m128 total = _mm_add_ps(_mm256_castps256_ps128(sum),
+                              _mm256_extractf128_ps(sum, 1));
+    total = _mm_add_ps(total, _mm_movehl_ps(total, total));
+    total = _mm_add_ss(total, _mm_shuffle_ps(total, total, 1));
+    return _mm_cvtss_f32(total);
+  };
+  result0 = reduce(a0, a1, a2, a3);
+  result1 = reduce(b0, b1, b2, b3);
+  result2 = reduce(c0, c1, c2, c3);
+  for (; index < count; ++index) {
+    const float x = right[index];
+    result0 += left0[index] * x;
+    result1 += left1[index] * x;
+    result2 += left2[index] * x;
+  }
+}
+
+}  // namespace
+
+void gemv_dequant_batch_tiled3x4_avx2(const DequantBatchArgs& args,
+                                      const GemvConfig& config) {
+  if (args.rows <= 0 || args.cols <= 0 || args.tokens <= 0) {
+    return;
+  }
+  if (args.data == nullptr || args.input == nullptr || args.out == nullptr) {
+    throw std::invalid_argument("gemv_dequant_batch_tiled3x4: null data/input/out");
+  }
+  const std::size_t row_bytes = quant_row_bytes(args.kind, args.cols);
+  const int rows = args.rows;
+  const int cols = args.cols;
+  const int tokens = args.tokens;
+  const int threads = resolve_thread_count(config.threads);
+  core::ThreadPool& pool =
+      config.pool != nullptr ? *config.pool : core::acquire_pool(threads);
+  int band_rows = rows / (threads * 4);
+  if (band_rows < 6) {
+    band_rows = 6;
+  }
+  band_rows -= band_rows % 6;
+  const int bands = (rows + band_rows - 1) / band_rows;
+  pool.parallel_for(bands, 1, [&](int band) {
+    thread_local std::vector<float> scratch0;
+    thread_local std::vector<float> scratch1;
+    thread_local std::vector<float> scratch2;
+    if (scratch0.size() < static_cast<std::size_t>(cols)) {
+      scratch0.resize(static_cast<std::size_t>(cols));
+      scratch1.resize(static_cast<std::size_t>(cols));
+      scratch2.resize(static_cast<std::size_t>(cols));
+    }
+    const int begin = band * band_rows;
+    const int end = std::min(rows, begin + band_rows);
+    const std::uint8_t* row0 =
+        args.data + static_cast<std::size_t>(begin) * row_bytes;
+    int row = begin;
+    for (; row + 2 < end; row += 3) {
+      const std::uint8_t* row1 = row0 + row_bytes;
+      const std::uint8_t* row2 = row1 + row_bytes;
+      dequantize_row_avx2(args.kind, row0, scratch0.data(), cols);
+      dequantize_row_avx2(args.kind, row1, scratch1.data(), cols);
+      dequantize_row_avx2(args.kind, row2, scratch2.data(), cols);
+      for (int token = 0; token < tokens; ++token) {
+        const float* input =
+            args.input + static_cast<std::size_t>(token) * cols;
+        float value0 = 0.0F;
+        float value1 = 0.0F;
+        float value2 = 0.0F;
+        dot_triple4_f32(scratch0.data(), scratch1.data(), scratch2.data(),
+                        input, cols, value0, value1, value2);
+        args.out[static_cast<std::size_t>(token) * rows + row] = value0;
+        args.out[static_cast<std::size_t>(token) * rows + row + 1] = value1;
+        args.out[static_cast<std::size_t>(token) * rows + row + 2] = value2;
+      }
+      row0 = row2 + row_bytes;
+    }
+    // Tail rows (0-2) go through the row-pair kernel so every row keeps the
+    // same accumulation order.
+    if (row + 1 < end) {
+      dequantize_row_avx2(args.kind, row0, scratch0.data(), cols);
+      dequantize_row_avx2(args.kind, row0 + row_bytes, scratch1.data(), cols);
+      for (int token = 0; token < tokens; ++token) {
+        const float* input =
+            args.input + static_cast<std::size_t>(token) * cols;
+        float value0 = 0.0F;
+        float value1 = 0.0F;
+        dot_pair_f32(scratch0.data(), scratch1.data(), input, cols, value0,
+                     value1);
+        args.out[static_cast<std::size_t>(token) * rows + row] = value0;
+        args.out[static_cast<std::size_t>(token) * rows + row + 1] = value1;
+      }
+      row += 2;
+      row0 += 2 * row_bytes;
+    }
+    if (row < end) {
+      dequantize_row_avx2(args.kind, row0, scratch0.data(), cols);
+      for (int token = 0; token < tokens; ++token) {
+        const float* input =
+            args.input + static_cast<std::size_t>(token) * cols;
+        args.out[static_cast<std::size_t>(token) * rows + row] =
+            dot_f32(scratch0.data(), input, cols);
+      }
+    }
+  });
+}
+
 }  // namespace tge::cpu

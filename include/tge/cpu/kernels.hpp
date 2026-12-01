@@ -210,6 +210,12 @@ void gemv_dequant_batch_tiled_avx2(const DequantBatchArgs& args,
 void gemv_dequant_batch_tiled4_avx2(const DequantBatchArgs& args,
                                     const GemvConfig& config);
 
+/// Three-row, four-accumulator variant for the narrow (cols=1536) shapes: the
+/// activation load is shared across three rows and each row keeps the exact
+/// accumulation order of the row-pair kernel.
+void gemv_dequant_batch_tiled3x4_avx2(const DequantBatchArgs& args,
+                                      const GemvConfig& config);
+
 /// Single-row fused K-quant decode dots: dequantise in registers and FMA with
 /// the activation immediately, bit-identical to dequantise-then-dot. Decode
 /// only; `gemv_*_fused_avx2` falls back to the batch kernel for tokens > 1.

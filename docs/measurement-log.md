@@ -11118,3 +11118,33 @@ Seed 11 (period 2), 8 slots: 86.58 -> 87.96 t/s (+1.60%, 3/4), also
 transcript-identical. `bench batch --kernel tiled|tiled4` now exposes both
 float kernels for isolation runs. scripts/test.cmd passes 100% tests (204
 cases). Raw: reports/ab-wave109-down4-*.txt.
+
+## 2026-12-01 - Three-row four-accumulator tile for wide verifier passes (KEPT)
+
+Wave 110. The four-row tile (ADR-072) serves the FFN down matrix, but the
+narrow shapes (gate/up, q/o, k/v, head) still used the row-pair kernel on the
+~124-row passes the 128-row budget now produces. A three-row tile with four
+accumulators per row shares each activation load across three rows (load:FMA
+4:3 instead of 3:2) and keeps the row-pair kernel's exact accumulation order,
+so every row is bit-identical: 32-element blocks map to four accumulators in
+the same order, the same reduction tree, and the 8-element and scalar tails go
+through the pair helper. It runs for `tokens >= 96` on `cols < 4096`; the down
+matrix keeps the proven four-row tile.
+
+Isolated per-shape readings are noisy on this box at these sizes (the same
+kernel measured 10.0 and 13.5 ms at 124/128 tokens across runs), so the
+decision rests on the interleaved end-to-end A/B. Qwen2-1.5B Q4_K_M, seed 25
+(period 3), 64 tokens, aggregate decode tokens/s, transcripts identical:
+
+| shape | before | after | change | wins |
+|---|---|---|---|---|
+| 4 slots | 79.91 t/s | 82.19 t/s | +2.86% | 3/3 |
+| 8 slots | 85.73 t/s | 87.77 t/s | +2.38% | 3/3 |
+| 16 slots | 90.86 t/s | 94.70 t/s | +4.23% | 3/3 |
+
+An earlier dispatch that let the three-row tile also cover the down matrix
+(before the four-row check) measured +4.31% / +1.52% / +1.62%; the shipped
+order keeps each shape on its own measured kernel. `bench batch
+--kernel tiled|tiled4|tiled3x4` exposes all three float kernels.
+scripts/test.cmd passes 100% tests (204 cases). Raw:
+reports/ab-wave110-3x4b-*.txt, reports/ab-wave110-3x4-*.txt.

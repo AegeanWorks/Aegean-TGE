@@ -558,3 +558,10 @@ scripts/test.cmd passed.
 - **Context**: The 128-row continuous pass spends 96% of its wall clock in the batch matvec; the down matrix (cols 8960) is L3-resident and wins from a four-row tile, while the gate/up and head matrices lose.
 - **Decision**: Add `gemv_dequant_batch_tiled4_avx2` and dispatch it only for `weight.cols >= 4096`; `bench batch --kernel tiled|tiled4` exposes both float kernels.
 - **Consequences**: Seed-25 p3 continuous: +0.90% (1 slot), +6.74% (2), +4.27% (4), +5.02% (8), +5.61% (16), all transcript-identical; seed-11 p2 +1.60% at 8 slots. Down matrix isolation: 64 tokens 8.130 -> 5.386 ms. scripts/test.cmd passes 204 cases.
+
+### ADR-073: Three-row four-accumulator tile for wide verifier passes
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: The 128-row budget now produces ~124-row passes, but the narrow shapes still used the row-pair float kernel; the four-row tile regresses them.
+- **Decision**: Add a three-row tile with four accumulators per row (bit-identical per row) and dispatch it for `tokens >= 96` on `cols < 4096`; the down matrix keeps the four-row tile.
+- **Consequences**: Seed-25 p3 continuous: +2.86% (4 slots), +2.38% (8), +4.23% (16), transcripts identical. The isolated per-shape readings are noisy; the end-to-end A/B decides. scripts/test.cmd passes 204 cases.
