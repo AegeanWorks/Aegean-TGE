@@ -2541,6 +2541,45 @@ TGE_NOINLINE bool Qwen2::grouped_q8_matvec(const Matrix* const* matrices,
 #define TGE_NOINLINE
 #endif
 
+// Grouped integer K-quant decode: one fork-join and one activation quantize
+// serve wq/wk/wv (all fed by the same hidden state). Returns false for any
+// type/shape the grouped kernel does not take; the caller then runs the
+// per-matrix matvec calls, so outputs are identical either way.
+bool Qwen2::grouped_kq8_matvec(const Matrix* const* matrices,
+                               const float* input, float* const* outputs,
+                               int count) const {
+  if (count < 2 || count > 3) {
+    return false;
+  }
+  cpu::DequantBatchArgs args[3];
+  for (int item = 0; item < count; ++item) {
+    const Matrix& matrix = *matrices[item];
+    cpu::QuantKind kind;
+    if (!to_quant_kind(matrix.type, kind)) {
+      return false;
+    }
+    if (kind != cpu::QuantKind::Q4_K && kind != cpu::QuantKind::Q6_K) {
+      return false;
+    }
+    if (matrix.rows <= 0 || matrix.cols != matrices[0]->cols) {
+      return false;
+    }
+    args[item].data = matrix.data;
+    args[item].kind = kind;
+    args[item].rows = matrix.rows;
+    args[item].cols = matrix.cols;
+    args[item].input = input;
+    args[item].tokens = 1;
+    args[item].out = outputs[item];
+  }
+  const cpu::GemvConfig config{decode_threads(), &decode_pool()};
+  const std::uint64_t start = clock_ns();
+  cpu::gemv_dequant_kq8_row_grouped_avx2(
+      args, static_cast<std::size_t>(count), config);
+  phase_matvec_ns_ += clock_ns() - start;
+  return true;
+}
+
 const float* Qwen2::forward(int token, int position) {
   return forward(0, token, position);
 }
@@ -2590,7 +2629,15 @@ TGE_NOINLINE const float* Qwen2::forward_impl(int sequence, int token,
     if constexpr (Grouped) {
       const Matrix* qkv_matrices[] = {&layer.wq, &layer.wk, &layer.wv};
       float* qkv_outputs[] = {q_.data(), k_.data(), v_.data()};
-      grouped = grouped_q8_matvec(qkv_matrices, h_.data(), qkv_outputs, 3);
+      // Integer K-quant decode first: one fork and one quantize for the
+      // triple. Falls through to the Q8_0 group and then the per-matrix
+      // calls, which produce identical outputs on their own paths.
+      if (kq8d_attn_ && !scalar_kernels_ && cpu::detect().features.avx2) {
+        grouped = grouped_kq8_matvec(qkv_matrices, h_.data(), qkv_outputs, 3);
+      }
+      if (!grouped) {
+        grouped = grouped_q8_matvec(qkv_matrices, h_.data(), qkv_outputs, 3);
+      }
     }
     if (!grouped) {
       matvec(layer.wq, h_.data(), q_.data(), q_attn_in_ptr, kq8d_attn_);

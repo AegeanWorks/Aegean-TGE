@@ -425,6 +425,12 @@ class Qwen2 {
               int threads_override = 0) const;
   bool grouped_q8_matvec(const Matrix* const* matrices, const float* input,
                         float* const* outputs, int count) const;
+  /// Grouped integer K-quant decode (wq/wk/wv share one fork and one
+  /// activation quantize). False when any matrix is not Q4_K/Q6_K, sizes
+  /// disagree, or count is outside 2..3; callers fall back to per-matrix
+  /// matvec, so the outputs are identical either way.
+  bool grouped_kq8_matvec(const Matrix* const* matrices, const float* input,
+                          float* const* outputs, int count) const;
   void batch_matvec(const Matrix& weight, const float* input, float* output,
                     int tokens, const cpu::Q8Quantized* quantized = nullptr,
                     bool float_only = false, bool prefill = false) const;

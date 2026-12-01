@@ -1,6 +1,7 @@
 #include "tge/cpu/kernels.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -868,6 +869,137 @@ void gemv_dequant_kq8_row_avx2(const DequantBatchArgs& args,
                  : dot_q6k_q8k(reinterpret_cast<const Q6KBlock*>(row), q8,
                                blocks);
       row += row_bytes;
+    }
+  });
+}
+
+// Grouped single-row decode: one fork-join and one activation quantize for
+// several same-input matrices. Task list mirrors gemv_q8_0_group_avx2 (stack
+// array, heap fallback); each row runs the exact gemv_dequant_kq8_row_avx2
+// dot, so outputs are bit-identical to per-matrix calls.
+void gemv_dequant_kq8_row_grouped_avx2(const DequantBatchArgs* args,
+                                       std::size_t count,
+                                       const GemvConfig& config) {
+  if (count == 0) {
+    return;
+  }
+  if (args == nullptr) {
+    throw std::invalid_argument("gemv_dequant_kq8_row_grouped: null arguments");
+  }
+  const float* input = nullptr;
+  int blocks = 0;
+  for (std::size_t group = 0; group < count; ++group) {
+    const DequantBatchArgs& item = args[group];
+    if (item.rows <= 0 || item.cols <= 0) {
+      continue;
+    }
+    if (item.kind != QuantKind::Q4_K && item.kind != QuantKind::Q6_K) {
+      throw std::invalid_argument(
+          "gemv_dequant_kq8_row_grouped: kind needs Q4_K/Q6_K");
+    }
+    if (item.tokens != 1) {
+      throw std::invalid_argument("gemv_dequant_kq8_row_grouped: tokens != 1");
+    }
+    if (item.data == nullptr || item.out == nullptr) {
+      throw std::invalid_argument(
+          "gemv_dequant_kq8_row_grouped: null data/out");
+    }
+    if (input == nullptr) {
+      input = item.input;
+      blocks = item.cols / 256;
+    } else if (item.input != input || item.cols / 256 != blocks) {
+      throw std::invalid_argument(
+          "gemv_dequant_kq8_row_grouped: groups must share one input");
+    }
+  }
+  if (input == nullptr) {
+    return;
+  }
+
+  const int threads = resolve_thread_count(config.threads);
+  core::ThreadPool& pool =
+      config.pool != nullptr ? *config.pool : core::acquire_pool(threads);
+
+  // One quantize for the whole group; every dot below reads the same scratch
+  // the per-matrix entry would have built.
+  thread_local std::vector<Q8KBlock> quantized;
+  if (quantized.size() < static_cast<std::size_t>(blocks)) {
+    quantized.resize(static_cast<std::size_t>(blocks));
+  }
+  quantize_row_q8k(input, quantized.data(), blocks * 256);
+  const Q8KBlock* q8 = quantized.data();
+
+  struct Task {
+    const std::uint8_t* row;
+    float* out;
+    std::size_t row_bytes;
+    int rows;
+    QuantKind kind;
+  };
+  constexpr std::size_t kStackTasks = 512;
+  std::array<Task, kStackTasks> stack_tasks;
+  std::vector<Task> heap_tasks;
+  bool use_stack = true;
+  std::size_t task_count = 0;
+  auto append_task = [&](const Task& task) {
+    if (use_stack && task_count < kStackTasks) {
+      stack_tasks[task_count] = task;
+      ++task_count;
+      return;
+    }
+    if (use_stack) {
+      heap_tasks.assign(stack_tasks.begin(),
+                        stack_tasks.begin() +
+                            static_cast<std::ptrdiff_t>(task_count));
+      use_stack = false;
+    }
+    heap_tasks.push_back(task);
+    ++task_count;
+  };
+
+  for (std::size_t group = 0; group < count; ++group) {
+    const DequantBatchArgs& item = args[group];
+    if (item.rows <= 0 || item.cols <= 0) {
+      continue;
+    }
+    const int rows = item.rows;
+    int band_rows = rows / (threads * 4);
+    if (band_rows < 1) {
+      band_rows = 1;
+    }
+    const std::size_t row_bytes = quant_row_bytes(item.kind, item.cols);
+    const std::uint8_t* row = item.data;
+    for (int begin = 0; begin < rows; begin += band_rows) {
+      const int end = std::min(rows, begin + band_rows);
+      const int span = end - begin;
+      append_task(Task{row, item.out + begin, row_bytes, span, item.kind});
+      row += static_cast<std::size_t>(span) * row_bytes;
+    }
+  }
+  if (task_count == 0) {
+    return;
+  }
+
+  const Task* tasks = stack_tasks.data();
+  if (!use_stack) {
+    tasks = heap_tasks.data();
+  }
+  pool.parallel_for(static_cast<int>(task_count), 1, [&](int task) {
+    const Task& t = tasks[task];
+    const std::uint8_t* row = t.row;
+    const int band_rows = t.rows;
+    if (t.kind == QuantKind::Q4_K) {
+      for (int r = 0; r < band_rows; ++r) {
+        t.out[r] =
+            dot_q4k_q8k(reinterpret_cast<const Q4KBlock*>(row), q8, blocks);
+        row += t.row_bytes;
+      }
+    } else {
+      for (int r = 0; r < band_rows; ++r) {
+        t.out[r] =
+            dot_q6k_q8k(reinterpret_cast<const Q6KBlock*>(row), q8, blocks);
+        row += t.row_bytes;
+      }
     }
   });
 }

@@ -256,6 +256,16 @@ void gemv_dequant_batch_kq8_avx2(const DequantBatchArgs& args,
 void gemv_dequant_kq8_row_avx2(const DequantBatchArgs& args,
                                const GemvConfig& config);
 
+/// Grouped single-row integer decode: one fork-join and one activation
+/// quantize serve several same-input matrices (decode wq/wk/wv share the
+/// hidden state). Every row keeps the exact `gemv_dequant_kq8_row_avx2` dot
+/// sequence, so outputs are bit-identical to calling that entry per matrix.
+/// All groups must share one input pointer, tokens == 1 and Q4_K/Q6_K kinds
+/// (mixed kinds allowed; cols must agree). Zero-row groups are skipped.
+void gemv_dequant_kq8_row_grouped_avx2(const DequantBatchArgs* args,
+                                       std::size_t count,
+                                       const GemvConfig& config);
+
 /// Two-token variant of the integer prefill kernel: each Q4_K weight block is
 /// decoded once and applied to two activation rows. Bit-identical per output
 /// to the single-token entry; Q6_K falls back to it.
