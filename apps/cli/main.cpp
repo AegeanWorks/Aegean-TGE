@@ -1562,12 +1562,12 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
     // measured 24 slots: +26% at 24 requests but -2% at 32, so the measured
     // ceiling stays at 16. Lower-headroom hosts self-limit via the quotient.
     constexpr int kAutoSlots = 16;
-    constexpr int kPrefillRows = 64;
+    constexpr int kPrefillRows = 128;
     if (sequences > kAutoSlots) {
       sequences = kAutoSlots;
     }
-    // Never pick a count the shared 64-row prefill guard would reject: auto
-    // must stay usable for long prompts instead of failing after selection.
+    // Never pick a count the shared batch-row guard would reject: auto must
+    // stay usable for long prompts instead of failing after selection.
     const int guard_slots = kPrefillRows - prompt_tokens;
     if (sequences > guard_slots) {
       sequences = guard_slots;
@@ -1587,11 +1587,14 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
                 static_cast<double>(plan.kv_bytes_per_session) /
                     (1024.0 * 1024.0));
   }
+  // forward_batch accepts up to kPrefillChunk (128) rows; the scheduler used
+  // half of that, so an 8- or 16-slot run was budget-starved.
+  constexpr int kBatchRows = 128;
   if (sequences > 64 ||
-      tge::cli::positive_sum_exceeds(prompt_tokens, sequences, 64)) {
+      tge::cli::positive_sum_exceeds(prompt_tokens, sequences, kBatchRows)) {
     std::fprintf(stderr,
-                 "bench continuous: prompt-tokens + sequences must fit the 64 "
-                 "prefill rows\n");
+                 "bench continuous: prompt-tokens + sequences must fit the "
+                 "128-row batch\n");
     return 2;
   }
   const tge::cpu::CpuInfo cpu = tge::cpu::detect();
@@ -1688,7 +1691,7 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
     // forward_batch is row-independent and float-only, so co-batching the
     // admissions is bit-identical and removes those ramp passes.
     admissions.clear();
-    int row_budget = 64 - active_count;
+    int row_budget = kBatchRows - active_count;
     if (row_budget < 0) {
       row_budget = 0;
     }
@@ -1741,7 +1744,7 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
     std::vector<int> spec_period(static_cast<std::size_t>(active_count), 1);
     std::vector<int> spec_rows(static_cast<std::size_t>(active_count), 1);
     if (active_count > 0) {
-      int extra_budget = 64 - static_cast<int>(batch_tokens.size());
+      int extra_budget = kBatchRows - static_cast<int>(batch_tokens.size());
       std::vector<int> eligible;
       std::vector<int> caps(static_cast<std::size_t>(active_count), 0);
       std::vector<int> locked_token(static_cast<std::size_t>(active_count), -1);
@@ -1770,10 +1773,11 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
         // A verified slot emits accepted drafts plus one bonus token, so its
         // row count must leave one position for that bonus. The previous cap
         // of (tokens - n) emitted one token too many.
-        // A confirmed periodic run widens to the whole 64-row budget; the
+        // A confirmed periodic run widens to the whole batch budget; the
         // first two verified passes stay at six rows so a false lock never
-        // pays a wide pass.
-        const int width = entry.spec_streak >= 2 ? 32 : 6;
+        // pays a wide pass. The row budget itself bounds the width, so a
+        // single-slot run may use up to 62 rows.
+        const int width = entry.spec_streak >= 2 ? 62 : 6;
         int cap = std::min(width, tokens - n - 1);
         cap = std::min(cap, model->max_context() - entry.position);
         if (cap < 2) {

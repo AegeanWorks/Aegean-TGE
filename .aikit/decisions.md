@@ -544,3 +544,10 @@ scripts/test.cmd passed.
 - **Context**: The sessions decoder verified a fixed six rows per pass; widening is safe because every draft row is checked, and the continuous path already proved the two-full-accept gate.
 - **Decision**: Share `verifier_width` / `spec_streak` with the sessions loop; `verify_draft` accepts up to `kVerifierMaxRows` (32) and grows its logits scratch lazily.
 - **Consequences**: Seed-11 p2: +12.75% (1 session) / +18.53% (2) / +21.19% (4) / +24.77% (2 sessions x 64), 3/3 each, transcripts identical to plain generate; 5-pair confirmation +17.51%. Seed-25 p3 +6.81% (4/4). Startup memory is unchanged until a wide pass runs (~19 MB per model at 151,936 vocab). scripts/test.cmd passes 204 cases.
+
+### ADR-071: Full batch-row budget for continuous batching
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: forward_batch accepts 128 rows, but the continuous scheduler capped every pass at 64, starving the adaptive verifier at 8 and 16 slots (8 and 4 rows per slot).
+- **Decision**: Use the full 128-row budget for admissions, verifier extras and the auto-slots guard; let the continuous width use up to 62 rows per slot while sessions keeps 32.
+- **Consequences**: Seed-25 p3 A/B: +2.62% (1 slot, 6/6), +0.64% (4), +0.88% (8, 4/4), +1.60% (16, 5/5), +0.16% (2, 4/5); transcripts identical. Small because batches are dot-bound, but lossless and positive in every shape. scripts/test.cmd passes 204 cases.

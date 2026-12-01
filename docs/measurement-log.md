@@ -11058,3 +11058,31 @@ state stays. Raw: reports/ab-wave107-generate-n64.txt,
 reports/ab-wave107-generate-n128.txt, reports/ab-wave107-generate-cap12.txt,
 reports/ab-wave107-generate-early2.txt. scripts/test.cmd passes 100% tests
 (204 cases).
+
+## 2026-12-01 - Full batch-row budget for continuous (KEPT, small)
+
+Wave 108. The continuous scheduler capped a pass at 64 rows even though
+`forward_batch` accepts up to kPrefillChunk (128), so at 8 and 16 slots the
+adaptive verifier was budget-starved (8 and 4 rows per slot). The budget is now
+128 everywhere the scheduler counts rows (admissions, verifier extras, the
+auto-slots guard), and the continuous width may use up to 62 rows per slot.
+Drafts stay verified row by row, so transcript parity is unchanged.
+
+Qwen2-1.5B Q4_K_M, seed 25 (period 3), 64 tokens, interleaved A/B, aggregate
+decode tokens/s, transcripts identical in every pair:
+
+| shape | before | after | change | wins |
+|---|---|---|---|---|
+| 1 slot | 43.82 t/s | 44.97 t/s | +2.62% | 6/6 |
+| 2 slots | 60.25 t/s | 60.34 t/s | +0.16% | 4/5 |
+| 4 slots | 70.32 t/s | 70.77 t/s | +0.64% | 3/4 |
+| 8 slots | 77.74 t/s | 78.42 t/s | +0.88% | 4/4 |
+| 16 slots | 82.42 t/s | 83.74 t/s | +1.60% | 5/5 |
+
+The gains are small because these batches are dot-bound per row: doubling the
+rows per pass only removes fixed weight-stream passes, which are a minority at
+64+ rows. The budget change is kept because it is lossless, monotonically
+positive in every measured shape, and it feeds the existing adaptive width
+(ADR-069) instead of adding a new mechanism. scripts/test.cmd passes 100%
+tests (204 cases). Raw: reports/ab-wave108-budget128-*.txt,
+reports/ab-wave108-confirm-*.txt, reports/ab-wave108-b128c62-*.txt.
