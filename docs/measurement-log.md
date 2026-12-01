@@ -11557,3 +11557,54 @@ follow-up is architectural: raising the prefill row budget (memory trade -
 batch_x_/q/k/v/attention buffers scale with rows, and the wave-112 logits
 table already costs 608 KB/entry) would unlock this measured +10-17% for
 long prompts. Needs an ADR before any change.
+## 2026-12-02 - Prefill row budget raise investigated and closed (no)
+
+Wave 119, follow-up to the tile entry. The production prefill regime is
+128-token x2 calls (kPrefillChunk=128, the scheduler's kBatchRows guard, the
+128-row batch buffer). Measured kq8x2 at exactly that shape (8960x1536,
+tokens 128, 16 threads): 480-508 GFLOPS across four runs - already at the
+kernel's fast-regime ceiling (the L2-resident band of the scaling curve).
+
+Raising kPrefillChunk to reach the shapes where the tile won (+10.4% at
+2048, +9-17% at 4096) needs a 16-32x row budget: logits_batch_ alone is
+608 KB/row and scores_ ~196 KB/row at context 4096 (115 MB total at 128
+rows -> 1.8-3.6 GB at 2048-4096). The shapes reachable at 256-512 rows
+measure 459-508 GFLOPS, i.e. no better than today's 128-row shape. Verdict:
+the budget raise buys nothing measurable and costs gigabytes - CLOSED, no
+ADR. The tile stays rejected; the 2048+ token per-pass shapes do not occur
+in production.
+
+Remaining decode lead (unchanged): the ~23% serial component at 12 threads
+(3.70/11.93/34.47 t/s at 1/4/12). Next candidate in line: fuse the q/k/v
+matvec calls (3 -> 1 per layer) and gate/up (2 -> 1), cutting the ~169
+fork-joins per token step by ~43%; rows are independent so it is bit-exact
+if each row keeps its own dot sequence. Requires a multi-matrix kernel
+entry (wq/wk/wv are separate Matrix allocations).
+## 2026-12-02 - Budget raise closed; grouped qkv kq8 decode measured and rejected
+
+Wave 119, tasks TGE-REMEASURE (part 2) and the budget closure.
+
+Prefill budget raise: CLOSED with evidence. The production prefill shape
+(kq8x2, 128-token chunks) measures 480-508 GFLOPS - already the kernel's
+fast regime - while the 256/512-row shapes reachable at a sane budget
+measure 459-508. Only 2048+ tokens/pass beat it (+10-17%), and reaching
+those shapes costs 1.8-3.6 GB of row-scaled buffers (logits_batch_ 608 KB/
+row, scores_ ~196 KB/row at context 4096). No ADR: the trade does not clear.
+
+Grouped kq8 qkv decode (one fork-join + one quantize for wq/wk/wv instead of
+three): implemented as gemv_dequant_kq8_row_grouped_avx2 (task-list design
+mirroring gemv_q8_0_group_avx2) plus Qwen2::grouped_kq8_matvec wired into
+the Grouped template path ahead of grouped_q8_matvec. Bit-exact (each row
+keeps the exact kq8d dot; quantize is deterministic), 203/203 tests,
+generate transcripts identical to base. Interleaved A/B, 8 pairs,
+12 threads, 96 tokens: base 34.36 t/s, cand 34.76 (+1.2%, 5/8) - below the
+host's noise gate. REJECTED per the standing rule (same tier as the 2/6 and
+3/6 variants rejected earlier); all source reverted, suite 203 at HEAD.
+
+Where this leaves the decode serial component: fork-join count reduction
+probed at the margin (grouping), band shape (flat), spin tuning (SMT-harmful),
+prefetch (flat). What remains unprobed is architectural only: the 2D kq8
+kernel rewrite and a token-step scheduler redesign. Both are large changes
+whose expected effect (~5-25%) sits at the edge of this host's noise floor;
+they need a purpose-built low-noise harness (pinned affinity, many pairs,
+median-of-pairs verdict) before implementation is worth the risk.

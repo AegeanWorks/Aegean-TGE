@@ -3,42 +3,14 @@
     "active_phase": 4,
     "continuations": [],
     "last_phase": "verification",
-    "lease_until": 1796158474.25893,
+    "lease_until": 1796159048.31307,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
-    "task_id": "TGE-REMEASURE",
-    "updated_at": 1796151274.25893
+    "task_id": "TGE-REMEASURE2",
+    "updated_at": 1796151848.31307
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "description": "[1/3] Profile the paired K-quant prefill kernel and act on the sample",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "A profiler-guided fix could close part of a 40% prefill gap on the models where TGE is behind",
-        "mitigation": "Bitwise differential plus transcript-identical A/B through the wave-118 harness; revert on any loss or gated result",
-        "risks": "contract: generated ids and fidelity unchanged; dependency: AVX2+FMA only; concurrency: per-worker scratch unchanged; state: none",
-        "why": "The 1.5B/3B K-quant prefill runs at 0.60-0.73x of llama.cpp; the kernel is compute-bound on dequant and two layout guesses already failed"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "d444592f498ef771fda37eb527d6d4d8423c2d2bc323f40c0bbc82cb2f36be0e",
-      "status": "in_progress",
-      "task_id": "TGE-KQ8PROF",
-      "timestamp": 1796132618.64769,
-      "timestamp_str": "2026-12-01 16:43:38"
-    },
-    {
-      "agent": "vibe:wave119",
-      "description": "Superseded by '3' without --complete or --reset",
-      "phase": "superseded",
-      "phase_num": 2,
-      "status": "superseded",
-      "task_id": "TGE-KQ8PROF",
-      "timestamp": 1796147203.54154,
-      "timestamp_str": "2026-12-01 20:46:43"
-    },
     {
       "agent": "vibe:wave119",
       "description": "RIP profile of kq8 prefill kernel done; 3 bit-exact restructures measured and rejected; artifacts in reports/wave119-*; docs+ledger are the deliverable",
@@ -306,6 +278,35 @@
       "task_id": "TGE-REMEASURE",
       "timestamp": 1796151274.25893,
       "timestamp_str": "2026-12-01 21:54:34"
+    },
+    {
+      "agent": "vibe:wave119",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-REMEASURE' completed successfully.",
+      "head": "595f3d602c0ad0cc4f089bc55c1af25b820c97ad",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-REMEASURE",
+      "timestamp": 1796151283.46319,
+      "timestamp_str": "2026-12-01 21:54:43"
+    },
+    {
+      "agent": "vibe:wave119",
+      "checklists": "passed",
+      "description": "[1/1] Budget raise CLOSED (production 128-token shape already 480-508 GFLOPS; tile shapes unreachable without GB-scale buffers); grouped kq8 qkv decode implemented, bit-exact, +1.2% 5/8 below the noise gate, REJECTED; source reverted, suite 203 at HEAD",
+      "files_affected": [],
+      "phase": "verification",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-REMEASURE2",
+      "timestamp": 1796151848.31307,
+      "timestamp_str": "2026-12-01 22:04:08"
     }
   ],
   "version": 1
