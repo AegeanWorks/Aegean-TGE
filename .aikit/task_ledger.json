@@ -1,51 +1,19 @@
 {
   "active_task": {
-    "active_phase": 2,
+    "active_phase": 5,
+    "completed_at": 1796156052.64349,
+    "completed_head": "8554bfb3865285a30ac26c064a08b696f3bd1e56",
+    "completed_tree": "411d794baaa56970615ed361343d1b906cfa8227",
     "continuations": [],
-    "impact_assessment": {
-      "benefits": "Estimated +2-8% decode t/s from removing 56 of 169 fork-joins per token step plus 56 redundant quantizes; bit-exact by construction (each row keeps the exact kq8d dot)",
-      "mitigation": "203-test suite including decode-id differentials; generate transcript identity base-vs-cand; low-noise harness A/B at 10+ pairs with --threads 12; revert unless the median clears the harness's measured ~3% floor",
-      "risks": "contract: outputs bit-identical per row (same dot, deterministic quantize), different fork structure; dependency: new kernel entry in kernels.hpp; concurrency: tasks claim atomically as before, scratch read-only; state: none",
-      "why": "Decode is 98% matvec with a ~23% serial component at 12 threads; the qkv triple forks three times with three redundant quantizes of the same hidden state, and the grouped infrastructure already exists for Q8_0 (gemv_q8_0_group_avx2) but was never built for the K-quant integer path"
-    },
-    "last_phase": "planning",
-    "lease_until": 1796159995.61923,
+    "last_phase": "verification",
+    "lease_until": 1796163251.68992,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-QKVGROUP",
-    "updated_at": 1796152795.61923
+    "updated_at": 1796156051.68992
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "checklists": "passed",
-      "description": "[2/2] REJECTED: 64B-aligned Q8K scratch flat on all three benches (kq8x2 +0.7% 3/6, kq8d -1.9% 4/8, continuous -0.6% 2/4); source reverted, suite 203 at HEAD",
-      "files_affected": [],
-      "phase": "verification",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-Q8KALIGN",
-      "timestamp": 1796148184.32061,
-      "timestamp_str": "2026-12-01 21:03:04"
-    },
-    {
-      "agent": "vibe:wave119",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-Q8KALIGN' completed successfully.",
-      "head": "5cd6c4c8503a3b00c23d84c18d99279e482c8234",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-Q8KALIGN",
-      "timestamp": 1796148202.98211,
-      "timestamp_str": "2026-12-01 21:03:22"
-    },
     {
       "agent": "vibe:wave119",
       "description": "[1/2] Token-tile the kq8 x2 batch loop (L2-resident activation tile across each row band)",
@@ -327,6 +295,35 @@
       "task_id": "TGE-QKVGROUP",
       "timestamp": 1796152795.61923,
       "timestamp_str": "2026-12-01 22:19:55"
+    },
+    {
+      "agent": "vibe:wave119",
+      "checklists": "passed",
+      "description": "[2/2] REJECTED: 44 pairs across three runs, 21/44 wins, median ~+1% - no effect above the noise floor; bit-exact and preserved in reports/w119-qkvgroup-*; source reverted, suite 203 at HEAD",
+      "files_affected": [],
+      "phase": "verification",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-QKVGROUP",
+      "timestamp": 1796156051.68992,
+      "timestamp_str": "2026-12-01 23:14:11"
+    },
+    {
+      "agent": "vibe:wave119",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-QKVGROUP' completed successfully.",
+      "head": "8554bfb3865285a30ac26c064a08b696f3bd1e56",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-QKVGROUP",
+      "timestamp": 1796156052.64349,
+      "timestamp_str": "2026-12-01 23:14:12"
     }
   ],
   "version": 1
