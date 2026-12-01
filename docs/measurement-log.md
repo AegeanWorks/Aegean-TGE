@@ -11033,3 +11033,28 @@ box: one earlier 3-pair sample taken under background load showed +7.48%
 50.74 -> 54.20 t/s (+6.81%, 4/4); its transcript also matches `generate`.
 The session transcripts stayed identical to each other in every run. Raw:
 reports/ab-wave106-*.txt. scripts/test.cmd passes 100% tests (204 cases).
+
+## 2026-12-01 - Wide verifier for single-stream generate (REJECTED)
+
+Wave 107 tried to port the batch-path adaptive verifier width to the
+single-stream `generate` speculative loop (the fused steady state and the
+prompt-lookup path still verify six rows). A confirmed period filled up to 32
+rows after two full accepts, the fused feed widened the same way, and the ids
+stayed identical to `--no-speculative` in every run. Speed did not follow:
+
+| variant | workload | before | after | change | wins |
+|---|---|---|---|---|---|
+| 32-row adaptive (fused) | 16x `11` prompt, n=64 | 60.00 t/s | 59.20 t/s | -1.33% | 1/5 |
+| 32-row adaptive (fused) | same prompt, n=128 | 61.15 t/s | 60.55 t/s | -0.98% | 2/4 |
+| 12-row cap (fused) | n=64 | 59.48 t/s | 58.18 t/s | -2.19% | 1/4 |
+| 2 rows before 4 generated tokens | n=64 | 57.34 t/s | 57.46 t/s | +0.21% | 3/5 |
+
+Why the batch wins do not transfer: a single-stream pass is dot-bound per row,
+and six rows already amortize the weight stream, so halving the pass count
+from 12 to 6 changed the wall time by about 1% (12 steps / 72 verifier rows ->
+6 steps / 70 rows). The batch paths gained because their fixed per-pass cost is
+a large share at 24-64 rows. Source reverted; the fixed six-row fused steady
+state stays. Raw: reports/ab-wave107-generate-n64.txt,
+reports/ab-wave107-generate-n128.txt, reports/ab-wave107-generate-cap12.txt,
+reports/ab-wave107-generate-early2.txt. scripts/test.cmd passes 100% tests
+(204 cases).
