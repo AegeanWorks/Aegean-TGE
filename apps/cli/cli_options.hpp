@@ -281,7 +281,8 @@ inline std::string bench_subcommand_usage(std::string_view subcommand) {
   }
   if (subcommand == "batch") {
     return "usage: tge bench batch [--rows N] [--cols N] [--tokens N] "
-           "[--repeat N] [--format F] [--kernel K]\n";
+           "[--repeat N] [--format F] "
+           "[--kernel vnni|kq8|kq8d|kq8x2|tiled|tiled4|tiled3x4]\n";
   }
   if (subcommand == "sessions") {
     return "usage: tge bench sessions --model PATH [--sessions N] [--tokens N] "

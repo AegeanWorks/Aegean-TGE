@@ -1456,6 +1456,15 @@ int command_batch_bench(int rows, int cols, int tokens, int repeat,
       std::printf("  kernel kq8 (integer Q4_K/Q6_K x Q8_K)\n");
     } else if (use_kq8d) {
       std::printf("  kernel kq8d (integer Q4_K/Q6_K x Q8_K, single row)\n");
+    } else if (use_tiled3x4) {
+      std::printf("  kernel tiled3x4 (float dequant, three rows, four "
+                  "accumulators per row)\n");
+    } else if (use_tiled4) {
+      std::printf("  kernel tiled4 (float dequant, four rows per weight "
+                  "pass)\n");
+    } else if (use_tiled) {
+      std::printf("  kernel tiled (float dequant, row pair per weight "
+                  "pass)\n");
     }
     std::printf("  %.3f ms  %.2f GFLOPS  %.2f GB/s\n", best * 1e3,
                 flops / best / 1e9,

@@ -94,6 +94,10 @@ TGE_TEST(bench_help_reaches_each_subcommand) {
   const std::string gemm = tge::cli::bench_subcommand_usage("gemm");
   TGE_CHECK(gemm.find("--m N") != std::string::npos);
   TGE_CHECK(gemm.find("--model PATH") == std::string::npos);
+  // The float batch kernels must stay discoverable from the focused help.
+  const std::string batch = tge::cli::bench_subcommand_usage("batch");
+  TGE_CHECK(batch.find("--kernel") != std::string::npos);
+  TGE_CHECK(batch.find("tiled") != std::string::npos);
 }
 
 TGE_TEST(verifier_width_widens_only_after_two_full_accepts) {

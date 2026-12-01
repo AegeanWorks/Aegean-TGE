@@ -11209,3 +11209,24 @@ arithmetic. Against the old float-admission binary its transcript changes on
 near ties; that is recorded and is not a slot leak (all slots still agree).
 scripts/
 test.cmd passes 100% tests (204 cases). Raw: reports/ab-wave112-hybrid-*.txt.
+
+## 2026-12-01 - Bench kernel labels, help names and a blocked slot sweep
+
+Wave 113. Two small surface fixes, then a measurement that had to be called
+off:
+
+- `bench batch --kernel tiled|tiled4|tiled3x4` printed the timing but no
+  kernel line; all three now label themselves, and the focused help lists the
+  full kernel set (`vnni|kq8|kq8d|kq8x2|tiled|tiled4|tiled3x4`) instead of a
+  bare `K`. A CLI-options test asserts the names stay in the help.
+- README's test row said 198 cases; it is 204.
+
+The slot-scaling sweep (auto cap 16 -> 24/32 slots, motivated by wave 39's
+pre-adaptive-verifier ceiling) could not be measured: the identical wave-112
+binary, same config (32 requests / 16 slots / 64 tokens, seed 25), fell from
+94.76 t/s to 34.14 t/s with no code change, while the host reported other
+active processes and the CPU at its 2.5 GHz base clock. Under that drift any
+A/B of a few percent is noise, so the sweep is deferred until the host is
+quiet. Evidence: the same binary measured both values in this session.
+
+scripts/test.cmd passes 100% tests (204 cases).
