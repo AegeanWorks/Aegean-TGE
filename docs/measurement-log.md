@@ -11608,3 +11608,20 @@ kernel rewrite and a token-step scheduler redesign. Both are large changes
 whose expected effect (~5-25%) sits at the edge of this host's noise floor;
 they need a purpose-built low-noise harness (pinned affinity, many pairs,
 median-of-pairs verdict) before implementation is worth the risk.
+## 2026-12-02 - Low-noise A/B harness (scripts/ab-lownoise.ps1) and its measured sensitivity
+
+Wave 119, task TGE-HARNESS. Adds to the wave-115 harness: a warmup pass per
+binary (kills the page-cache cold outlier seen in the align A/B), optional
+affinity pinning applied to both binaries (-AffinityMask hex), median-of-pairs
+verdict, and a noise gate on the paired deviations around the median.
+
+Null test (same binary as both sides, 6 pairs, pinned 0xFFFF, default
+continuous args): median delta -0.66 t/s (-1.95%), max pair deviation
+2.52 t/s (7.5%), gate correctly refused, states and firsts clean.
+Measured sensitivity on this host: per-pair noise +-7.5%, median bias ~2%.
+A candidate needs a median effect above ~3% to be worth measuring and
+above ~8% to clear the gate at 6 pairs. This bounds the whole campaign:
+the qkv fusion estimate (+2-7%) sits at or below the floor and may be
+unprovable here; the 2D kq8 kernel (~5-25% hoped) is provable only at the
+top of that range. Larger effects or a quieter host are prerequisites for
+further kernel work.

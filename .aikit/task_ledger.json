@@ -1,37 +1,22 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 2,
     "continuations": [],
-    "last_phase": "verification",
-    "lease_until": 1796159048.31307,
+    "impact_assessment": {
+      "benefits": "A pinned, warmup-ed, median-of-pairs harness with a measured null-test sensitivity bounds what future experiments can detect; every later candidate (qkv fusion, 2D kernel) depends on it",
+      "mitigation": "null test (base vs base) must show a near-zero median delta before the harness is trusted; production code untouched",
+      "risks": "contract: new script only, no production code touched; dependency: none; concurrency: pinning both sides to the same core set keeps A/B fair; state: reports/ json as before",
+      "why": "Six candidates this session were rejected on results inside the host's +-20% drift; sub-10% effects (the qkv fusion estimate, the 2D kernel) are unprovable with the current mean-based harness, and run-to-run drift from unpinned scheduling hides real wins"
+    },
+    "last_phase": "planning",
+    "lease_until": 1796159106.25844,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
-    "task_id": "TGE-REMEASURE2",
-    "updated_at": 1796151848.31307
+    "task_id": "TGE-HARNESS",
+    "updated_at": 1796151906.25844
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "description": "RIP profile of kq8 prefill kernel done; 3 bit-exact restructures measured and rejected; artifacts in reports/wave119-*; docs+ledger are the deliverable",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 1,
-      "status": "in_progress",
-      "task_id": "3",
-      "timestamp": 1796147203.54154,
-      "timestamp_str": "2026-12-01 20:46:43"
-    },
-    {
-      "agent": "vibe:wave119",
-      "description": "Task '3' abandoned: checkpoint 3 was a CLI-arg mistake: 3 was meant as a checkpoint count on TGE-KQ8PROF, not a task id",
-      "phase": "abandoned",
-      "phase_num": 1,
-      "status": "abandoned",
-      "task_id": "3",
-      "timestamp": 1796147252.64702,
-      "timestamp_str": "2026-12-01 20:47:32"
-    },
     {
       "agent": "vibe:wave119",
       "checklists": "passed",
@@ -307,6 +292,41 @@
       "task_id": "TGE-REMEASURE2",
       "timestamp": 1796151848.31307,
       "timestamp_str": "2026-12-01 22:04:08"
+    },
+    {
+      "agent": "vibe:wave119",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-REMEASURE2' completed successfully.",
+      "head": "3c6610eb41d230d4d24e923f475ef3416913aa69",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-REMEASURE2",
+      "timestamp": 1796151900.90009,
+      "timestamp_str": "2026-12-01 22:05:00"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "[1/1] Low-noise A/B harness: affinity pinning, warmup pass, median-of-pairs verdict; validated by a null test",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "A pinned, warmup-ed, median-of-pairs harness with a measured null-test sensitivity bounds what future experiments can detect; every later candidate (qkv fusion, 2D kernel) depends on it",
+        "mitigation": "null test (base vs base) must show a near-zero median delta before the harness is trusted; production code untouched",
+        "risks": "contract: new script only, no production code touched; dependency: none; concurrency: pinning both sides to the same core set keeps A/B fair; state: reports/ json as before",
+        "why": "Six candidates this session were rejected on results inside the host's +-20% drift; sub-10% effects (the qkv fusion estimate, the 2D kernel) are unprovable with the current mean-based harness, and run-to-run drift from unpinned scheduling hides real wins"
+      },
+      "phase": "planning",
+      "phase_num": 2,
+      "plan_digest": "2d1bcaf0a93f5e3df059b17e25ed2852df5e23c1de19bd4f79a80164a0c9edc5",
+      "status": "in_progress",
+      "task_id": "TGE-HARNESS",
+      "timestamp": 1796151906.25844,
+      "timestamp_str": "2026-12-01 22:05:06"
     }
   ],
   "version": 1
