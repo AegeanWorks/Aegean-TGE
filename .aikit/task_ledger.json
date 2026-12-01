@@ -1,66 +1,19 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1796156052.64349,
-    "completed_head": "8554bfb3865285a30ac26c064a08b696f3bd1e56",
-    "completed_tree": "411d794baaa56970615ed361343d1b906cfa8227",
+    "completed_at": 1796159949.22917,
+    "completed_head": "e915f2035cced1803b80e86f0a594f0ca55cad35",
+    "completed_tree": "c5f0859d53e46f63499a1b6f4809378851e1e0ec",
     "continuations": [],
     "last_phase": "verification",
-    "lease_until": 1796163251.68992,
+    "lease_until": 1796167108.74651,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "completed",
-    "task_id": "TGE-QKVGROUP",
-    "updated_at": 1796156051.68992
+    "task_id": "TGE-QKVGRP2",
+    "updated_at": 1796159908.74651
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "description": "[1/2] Token-tile the kq8 x2 batch loop (L2-resident activation tile across each row band)",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Bit-exact loop-order change, no kernel edits; at 4096 tokens and 12 threads it cuts per-band activation re-reads from ~1.3 GB of L3/DRAM traffic to a few MB of L2-resident tile reads; decode path (1 token) untouched",
-        "mitigation": "tile size multiple of 4 so the quad/pair structure is preserved per tile; 203-test bitwise differential; kernel A/B at 512/2048/4096 tokens plus continuous end-to-end with the noise gate; revert on any regression",
-        "risks": "contract: outputs identical, only iteration order changes, but the quad/pair/single split must be re-applied per tile; dependency: none; concurrency: bands stay independent and the scratch stays shared read-only; state: none (transient scratch)",
-        "why": "The wave-119 tokens-scaling probe shows kernel GFLOPS collapse from 62 to 34 between 1024 and 4096 tokens (scratch 1.8 to 7.2 MB, past L2): the rows-outer loop re-reads every token's q8 blocks per weight row, so at long prompts activation traffic streams from L3/DRAM for every row"
-      },
-      "phase": "planning",
-      "phase_num": 2,
-      "plan_digest": "2a4aecbd233fc993d75862f6c5d0bce9eb79a588546be1a01c43f89126879e8c",
-      "status": "in_progress",
-      "task_id": "TGE-KQ8TILE",
-      "timestamp": 1796148278.90678,
-      "timestamp_str": "2026-12-01 21:04:38"
-    },
-    {
-      "agent": "vibe:wave119",
-      "checklists": "passed",
-      "description": "[2/2] REJECTED: token-tiled kq8 x2 loop flat at 512/4096 tokens and -6.4% at 2048; activation L2 residency ruled out as the collapse limiter; source reverted, suite 203 at HEAD",
-      "files_affected": [],
-      "phase": "verification",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQ8TILE",
-      "timestamp": 1796148596.30327,
-      "timestamp_str": "2026-12-01 21:09:56"
-    },
-    {
-      "agent": "vibe:wave119",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-KQ8TILE' completed successfully.",
-      "head": "f80faece35a6df0ae94ea9dfe7b844e253a09ea8",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-KQ8TILE",
-      "timestamp": 1796148605.1971,
-      "timestamp_str": "2026-12-01 21:10:05"
-    },
     {
       "agent": "vibe:wave119",
       "description": "[1/2] Raise decode matvec memory-level parallelism: prefetch first, then a 2-rows-per-pass kq8d kernel if needed",
@@ -324,6 +277,53 @@
       "task_id": "TGE-QKVGROUP",
       "timestamp": 1796156052.64349,
       "timestamp_str": "2026-12-01 23:14:12"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "[1/2] Grouped kq8 x2 prefill: one quantize + one fork for the wq/wk/wv batch calls",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Bit-exact, strictly less work (2 forks + 2 x 128-row quantizes per layer removed); prefill speed feeds prompt processing and time-to-first-token",
+        "mitigation": "203-test suite incl. bitwise differentials; prefill transcript identity via bench continuous first-lines; kernel A/B at the production shape (8960x1536 x 128 tokens x 3 groups); revert on any regression",
+        "risks": "contract: outputs identical per (row, token) - same dots, same order; dependency: extends the x2 entry with a grouped sibling; concurrency: one fork, tasks claim atomically, scratch read-only; state: none",
+        "why": "The prefill path calls the x2 kernel once per matrix; each call re-quantizes the same 128-token activation (3x per layer), and the decode landing showed the grouped pattern is sound; at 128-token chunks the duplicate quantizes cost an estimated 3-5% of prefill"
+      },
+      "phase": "planning",
+      "phase_num": 2,
+      "plan_digest": "775598562faecbb68e6bdecfa9bb54a9d75ad9f7bddecafa46aeb69e1c7f5ec0",
+      "status": "in_progress",
+      "task_id": "TGE-QKVGRP2",
+      "timestamp": 1796158902.86292,
+      "timestamp_str": "2026-12-02 00:01:42"
+    },
+    {
+      "agent": "vibe:wave119",
+      "checklists": "passed",
+      "description": "[2/2] LANDED: grouped x2 prefill (one quantize + one fork for wq/wk/wv); bit-exact (203/203, identical firsts); end-to-end flat within noise, landed as strictly-less-work; log entry records the A/B",
+      "files_affected": [],
+      "phase": "verification",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-QKVGRP2",
+      "timestamp": 1796159908.74651,
+      "timestamp_str": "2026-12-02 00:18:28"
+    },
+    {
+      "agent": "vibe:wave119",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-QKVGRP2' completed successfully.",
+      "head": "e915f2035cced1803b80e86f0a594f0ca55cad35",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-QKVGRP2",
+      "timestamp": 1796159949.22917,
+      "timestamp_str": "2026-12-02 00:19:09"
     }
   ],
   "version": 1
