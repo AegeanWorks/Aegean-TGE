@@ -1134,14 +1134,10 @@ void Qwen2::matvec(const Matrix& weight, const float* input,
   throw std::runtime_error("matvec: unsupported weight type");
 }
 
-void Qwen2::batch_matvec(const Matrix& weight, const float* input,
-                         float* output, int tokens,
-                         const cpu::Q8Quantized* quantized,
-                         bool float_only, bool prefill) const {
-  if (tokens <= 0) {
-    return;
-  }
-  const std::uint64_t t0 = clock_ns();
+// Shared prefill batch config: pool width and pool selection for batch
+// matvecs. Extracted so the grouped x2 path picks exactly the same
+// workers/pool the per-matrix batch_matvec path would pick.
+cpu::GemvConfig Qwen2::prefill_batch_config(int tokens, bool prefill) const {
   // Prompt processing is usually compute-bound and takes every logical
   // processor. Measured exception: on a small-width model with a short chunk,
   // 16-way bands are slower than the caller's explicit thread count (pp16
@@ -1174,7 +1170,62 @@ void Qwen2::batch_matvec(const Matrix& weight, const float* input,
       pool = &mid_prefill_pool();
     }
   }
-  const cpu::GemvConfig config{workers, pool};
+  return cpu::GemvConfig{workers, pool};
+}
+
+// Grouped integer K-quant prefill: one activation quantize and one fork-join
+// serve wq/wk/wv (all fed by the same hidden state). Returns false for any
+// type/shape the grouped kernel does not take; the caller then runs the
+// per-matrix batch_matvec calls, so outputs are identical either way.
+bool Qwen2::grouped_kq8_batch_matvec(const Matrix* const* matrices,
+                                     const float* input,
+                                     float* const* outputs, int tokens,
+                                     bool float_only) const {
+  if (tokens <= 1 || matrices == nullptr || outputs == nullptr) {
+    return false;
+  }
+  cpu::DequantBatchArgs args[3];
+  int count = 0;
+  for (int item = 0; item < 3; ++item) {
+    const Matrix& matrix = *matrices[item];
+    cpu::QuantKind kind;
+    if (!to_quant_kind(matrix.type, kind)) {
+      return false;
+    }
+    if (kind != cpu::QuantKind::Q4_K && kind != cpu::QuantKind::Q6_K) {
+      return false;
+    }
+    if (matrix.rows <= 0 || matrix.cols != matrices[0]->cols) {
+      return false;
+    }
+    args[count].data = matrix.data;
+    args[count].kind = kind;
+    args[count].rows = matrix.rows;
+    args[count].cols = matrix.cols;
+    args[count].input = input;
+    args[count].tokens = tokens;
+    args[count].out = outputs[item];
+    ++count;
+  }
+  if (!kq8_effective() || scalar_kernels_ || float_only) {
+    return false;
+  }
+  const std::uint64_t start = clock_ns();
+  cpu::gemv_dequant_batch_kq8_x2_grouped_avx2(
+      args, static_cast<std::size_t>(count), prefill_batch_config(tokens, true));
+  phase_matvec_ns_ += clock_ns() - start;
+  return true;
+}
+
+void Qwen2::batch_matvec(const Matrix& weight, const float* input,
+                         float* output, int tokens,
+                         const cpu::Q8Quantized* quantized,
+                         bool float_only, bool prefill) const {
+  if (tokens <= 0) {
+    return;
+  }
+  const std::uint64_t t0 = clock_ns();
+  const cpu::GemvConfig config = prefill_batch_config(tokens, prefill);
 
   // Batch offload: one H2D (activations) + one dispatch + one D2H per mat.
   // Q8_0 rides the device today (F32 twin unwritten, K-quants stay CPU by
@@ -2056,12 +2107,23 @@ const float* Qwen2::forward_batch(const int* tokens, const int* positions,
         vnni_ ? quantize_activations(batch_h_.data(), count, dim)
               : cpu::Q8Quantized{};
     const cpu::Q8Quantized* q_attn_in_ptr = vnni_ ? &q_attn_in : nullptr;
-    batch_matvec(layer.wq, batch_h_.data(), batch_q_.data(), count,
-                 q_attn_in_ptr, !batch_integer_);
-    batch_matvec(layer.wk, batch_h_.data(), batch_k_.data(), count,
-                 q_attn_in_ptr, !batch_integer_);
-    batch_matvec(layer.wv, batch_h_.data(), batch_v_.data(), count,
-                 q_attn_in_ptr, !batch_integer_);
+    {
+      // Integer K-quant prefill first: one quantize and one fork for the
+      // triple. Falls back to the per-matrix batch_matvec calls, which
+      // produce identical outputs on their own paths.
+      const Matrix* qkv_matrices[] = {&layer.wq, &layer.wk, &layer.wv};
+      float* qkv_outputs[] = {batch_q_.data(), batch_k_.data(),
+                              batch_v_.data()};
+      if (!grouped_kq8_batch_matvec(qkv_matrices, batch_h_.data(),
+                                    qkv_outputs, count, !batch_integer_)) {
+        batch_matvec(layer.wq, batch_h_.data(), batch_q_.data(), count,
+                     q_attn_in_ptr, !batch_integer_);
+        batch_matvec(layer.wk, batch_h_.data(), batch_k_.data(), count,
+                     q_attn_in_ptr, !batch_integer_);
+        batch_matvec(layer.wv, batch_h_.data(), batch_v_.data(), count,
+                     q_attn_in_ptr, !batch_integer_);
+      }
+    }
 
     for (int token = 0; token < count; ++token) {
       const int position = positions[token];

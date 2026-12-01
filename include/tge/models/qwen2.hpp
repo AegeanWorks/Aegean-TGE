@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "tge/core/thread_pool.hpp"
+#include "tge/cpu/kernels.hpp"
 #include "tge/models/gguf.hpp"
 
 namespace tge::cpu {
@@ -431,6 +432,16 @@ class Qwen2 {
   /// matvec, so the outputs are identical either way.
   bool grouped_kq8_matvec(const Matrix* const* matrices, const float* input,
                           float* const* outputs, int count) const;
+  /// Pool/pool-width selection shared by batch_matvec and the grouped x2
+  /// path, so both pick the same workers for a given token count.
+  cpu::GemvConfig prefill_batch_config(int tokens, bool prefill) const;
+  /// Grouped integer K-quant prefill (wq/wk/wv share one quantize and one
+  /// fork). False when any matrix is not Q4_K/Q6_K, sizes disagree, tokens
+  /// <= 1, or the kq8 gate is off; callers fall back to per-matrix
+  /// batch_matvec, so outputs are identical either way.
+  bool grouped_kq8_batch_matvec(const Matrix* const* matrices,
+                                const float* input, float* const* outputs,
+                                int tokens, bool float_only) const;
   void batch_matvec(const Matrix& weight, const float* input, float* output,
                     int tokens, const cpu::Q8Quantized* quantized = nullptr,
                     bool float_only = false, bool prefill = false) const;

@@ -272,6 +272,16 @@ void gemv_dequant_kq8_row_grouped_avx2(const DequantBatchArgs* args,
 void gemv_dequant_batch_kq8_x2_avx2(const DequantBatchArgs& args,
                                     const GemvConfig& config);
 
+/// Grouped x2 prefill: one activation quantize and one fork-join serve
+/// several same-input matrices (prefill wq/wk/wv share the hidden state).
+/// Every band runs the exact single-matrix x2 body, so outputs are
+/// bit-identical to calling that entry per matrix. All groups must share
+/// one input pointer, equal tokens and Q4_K/Q6_K kinds (mixed allowed);
+/// empty groups are skipped.
+void gemv_dequant_batch_kq8_x2_grouped_avx2(const DequantBatchArgs* args,
+                                            std::size_t count,
+                                            const GemvConfig& config);
+
 /// One query head's attention against its key/value cache.
 ///
 /// The kernel vectorises the query-key dot products, the softmax exponential

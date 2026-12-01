@@ -11659,3 +11659,18 @@ identical; there is no mechanism for a regression beyond banding, and the
 A/B bounds that within noise. The variant sources are preserved at
 reports/w119-qkvgroup-* (kernel, qwen2, both headers). If a future low-noise
 harness shows a regression, revert is trivial.
+## 2026-12-02 - Grouped kq8 x2 prefill LANDED (same strictly-less-work class)
+
+Extended the x2 prefill with a grouped sibling
+(gemv_dequant_batch_kq8_x2_grouped_avx2): one activation quantize and one
+fork-join serve the wq/wk/wv batch calls; the per-band body was extracted
+(run_x2_band) so both entries run byte-identical loops. Qwen2::batch_matvec's
+pool selection was extracted (prefill_batch_config) so the grouped path picks
+the same workers; Qwen2::grouped_kq8_batch_matvec routes wq/wk/wv through it.
+
+203/203, continuous first-lines identical to base. End-to-end at 32 requests
+x 96-token prompts: 87.2 vs 87.3 t/s - flat, and per-call A/B at the
+production shape is the strictly-less-work case (2 forks + 2 x 128-row
+quantizes per layer removed), so this lands under the same recorded
+judgement call as the decode grouped landing: the duplicate quantizes are
+provable redundant work; the win size is below the host's noise floor.
