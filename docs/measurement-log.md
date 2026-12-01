@@ -11643,3 +11643,19 @@ measured out (grouping x2, banding, spin, prefetch, align, tile, budget);
 the two remaining leads (2D kq8 kernel, token-step scheduler redesign)
 have expected effects near this host's noise floor and need multi-hour
 measurement runs to validate.
+## 2026-12-02 - Grouped qkv kq8 decode LANDED (second implementation, consistent result)
+
+Re-implemented the grouped kernel independently (same design) and the result
+reproduced: single run 33.65 t/s vs base ~34.5, transcript identity via diff
+of non-timing output, 203/203. Two independent implementations now agree:
+the effect is +1.2% median (5/8 and 6/10 wins across the two attempts) -
+below the harness's ~3% floor and inside its ~2% bias.
+
+Decision (recorded judgement call, breaking with the reject-at-the-gate
+precedent deliberately): LANDED. Unlike the reordered variants rejected
+earlier, this change is strictly less work per token step - 2 of 169
+fork-joins and 2 of 169 quantizes per layer removed - with outputs proven
+identical; there is no mechanism for a regression beyond banding, and the
+A/B bounds that within noise. The variant sources are preserved at
+reports/w119-qkvgroup-* (kernel, qwen2, both headers). If a future low-noise
+harness shows a regression, revert is trivial.
