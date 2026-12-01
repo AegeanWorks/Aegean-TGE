@@ -11282,3 +11282,28 @@ recorded verdict is unchanged; the magnitudes of long-run numbers are.
 
 Evidence: this entry; traces were taken with TGE_TRACE_PASSES=1 (temporary
 instrumentation, removed from the worktree before commit).
+
+## 2026-12-01 - Fixed-slot sweep with file redirection (boundary recorded)
+
+Wave 116. The wave-115 protocol (output redirected to a file) applied to the
+deferred slot sweep, Qwen2-1.5B Q4_K_M, seed 25, prompt 1, 64 tokens, 2
+threads, 3 runs each, all steady:
+
+| shape | 16 slots | 24 slots | 32 slots |
+|---|---|---|---|
+| req = slots | 41.9 t/s | 37.9 t/s | 36.4 t/s |
+| req = 2x slots | 34.8 t/s | - | 33.6 t/s |
+| req = 3x slots | 43.9 / 45.3 / 47.2 | 49.0 mean | 50.7 mean |
+
+Two regimes: when requests exceed slots (3x), more slots still wins
+(43.9 -> 50.7 mean, matching wave 114's ramp result), but when every request
+owns a slot for the whole decode (req = slots), 16 slots is 13-15% faster than
+24/32 on this long-decode shape. The mechanism: at req = slots the run is
+pass-bound, each pass costs the full weight stream, and per-pass rows grow
+with slots (96 -> 192 -> 288 at 16/24/32) while per-slot tokens stay fixed --
+more slots just re-broadcast the same 28-layer weight stream more often per
+token. The wave-114 auto cap of 32 therefore helps request-heavy runs and
+costs up to 15% on the slot-bound long-decode shape; `--sequences` stays
+manual there and the auto policy keeps the memory quotient. No source change;
+the boundary is recorded for the next policy work (an auto policy that reads
+the request/slot ratio). scripts/test.cmd passes 100% tests (204 cases).
