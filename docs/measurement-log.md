@@ -11448,3 +11448,39 @@ for the next wave: at 4096 tokens the strided output writes
 35 KB stride) and the associated TLB/RFO traffic are the better suspects,
 plus the possibility that the collapse is a bandwidth wall rather than a
 locality problem at all.
+## 2026-12-02 - Decode kq8d: MLP and spin-wait probes (all rejected; pool fixed cost isolated)
+
+Wave 119, task TGE-KQ8R2. Motivation: bench mem reads 58 GB/s on this host
+but the decode kernel streams weights at 33-41 GB/s at the production shape
+(8960x1536, tokens 1). Probes, all interleaved A/B, 203/203 tests each:
+
+| variant | base mean | cand mean | delta | wins | verdict |
+|---|---:|---:|---:|---|---|
+| software prefetch, 2 rows ahead (512B/iter) | 69.49 | 66.78 | -3.9% | 2/4 | REJECTED |
+| two independent dots per iteration | 71.23 | 70.09 | -1.6% | 2/4 | flat |
+| bands = threads (16) instead of threads*4 (64) | 70.54 | 66.19 | -6.2% | 1/6 | flat (first pass gave +10.4% 3/4, did not reproduce) |
+| kSpinAttempts 2048 -> 65536 (workers + caller) | 69.9 | 8.6 | -87% | 0/6 | CATASTROPHIC |
+| caller-only spin 65536, workers keep 2048 | 72.17 | 67.53 | -6.4% | 0/6 | REJECTED |
+
+Two durable findings:
+
+1. Rows-scaling probe (one process per run, best-of-32): 0.435 ms at 8960
+   rows, 1.207 ms at 4x rows, 2.575 ms at 8x rows — a fixed ~0.18 ms cost
+   per parallel_for call on top of linear work. At 8960 rows that is ~30-40%
+   of the call. Per-band dispatch and caller spin tuning do NOT recover it
+   (probes 3 and 5), so the cost is most plausibly the caller's
+   finished_-condvar park/wake on Windows, which spin tuning cannot remove
+   without starving the workers (probe 4: SMT pause contention during spin
+   strangles the finishing tail, 7.5x collapse).
+2. Spin-wait tuning on this host is SMT-fragile: any spinning thread sharing
+   a physical core with a computing worker (pause ~140 cycles under
+   contention) slows the tail more than the parking it avoids.
+
+Next-wave candidates, in order: (a) RIP-profile the pool handoff itself
+(reuse the wave-119 profiler patch on the calling thread around a
+parallel_for) to confirm the park/wake attribution; (b) fuse the ~169
+per-layer matvec calls per token into fewer parallel regions so the fixed
+cost amortizes over more work (architecture change, needs an ADR);
+(c) revisit the 2D kq8 kernel with the corrected understanding that the
+prefill limiter at 12+ threads is not L2 activation residency. All source
+reverted; suite 203 at HEAD.

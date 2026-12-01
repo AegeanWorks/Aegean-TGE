@@ -3,66 +3,14 @@
     "active_phase": 4,
     "continuations": [],
     "last_phase": "verification",
-    "lease_until": 1796155796.30327,
+    "lease_until": 1796156813.6075,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
-    "task_id": "TGE-KQ8TILE",
-    "updated_at": 1796148596.30327
+    "task_id": "TGE-KQ8R2",
+    "updated_at": 1796149613.6075
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-auto32-wave114",
-      "description": "[1/2] Raise the auto slot cap from 16 to 32",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "48x6 auto +7.6% (3/3), 64x4 +28.6% (3/3), transcripts identical",
-        "mitigation": "Interleaved pairs during a noisy window, generate parity check, memory quotient unchanged",
-        "risks": "contract: transcript parity; dependency: 32 x 224 MiB KV (7 GiB) -- memory quotient self-limits; concurrency: per-slot; state: none",
-        "why": "Wave 39 capped auto at 16 before the adaptive verifier; 16 slots starves wide passes of the 128-row budget"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "361dead62f93fb4fa7de2eb94184496ccbb64eb96b050c44415f81ba7779974e",
-      "status": "in_progress",
-      "task_id": "TGE-AUTO32",
-      "timestamp": 1796111599.09717,
-      "timestamp_str": "2026-12-01 10:53:19"
-    },
-    {
-      "agent": "opencode:ses-auto32-wave114",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: auto 32 slots, 48x6 +7.6% (3/3), 64x4 +28.6% (3/3), transcripts identical; 4/4 gates",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-AUTO32",
-      "timestamp": 1796111617.68041,
-      "timestamp_str": "2026-12-01 10:53:37"
-    },
-    {
-      "agent": "opencode:ses-auto32-wave114",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports and reforge state are local-only",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-AUTO32' completed successfully.",
-      "head": "21cbb709ecf9a2da64076d89f54be2ff7efcafa2",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-AUTO32",
-      "timestamp": 1796111629.33149,
-      "timestamp_str": "2026-12-01 10:53:49"
-    },
     {
       "agent": "opencode:ses-autopolicy-wave117",
       "description": "[1/2] Test the request-aware auto slot policy",
@@ -321,6 +269,53 @@
       "task_id": "TGE-KQ8TILE",
       "timestamp": 1796148596.30327,
       "timestamp_str": "2026-12-01 21:09:56"
+    },
+    {
+      "agent": "vibe:wave119",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-KQ8TILE' completed successfully.",
+      "head": "f80faece35a6df0ae94ea9dfe7b844e253a09ea8",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-KQ8TILE",
+      "timestamp": 1796148605.1971,
+      "timestamp_str": "2026-12-01 21:10:05"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "[1/2] Raise decode matvec memory-level parallelism: prefetch first, then a 2-rows-per-pass kq8d kernel if needed",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Decode t/s scales with weight streaming; closing 38.6 to ~50 GB/s is worth up to +25% on the kq8d proxy and similar end-to-end; prefetch variant is a 2-line change",
+        "mitigation": "203-test bitwise differential (decode ids must match); kernel A/B on bench batch kq8d 8960x1536 interleaved best-of-N with the noise gate; continuous end-to-end before any wiring; revert on any regression or flat result",
+        "risks": "contract: outputs must stay bit-exact (row-pair accumulation must keep each row's dot order identical); dependency: none; concurrency: bands unchanged, scratch read-only; state: none",
+        "why": "bench mem shows a 58 GB/s read ceiling but the production decode kernel (gemv_dequant_kq8_row, one sequential dot per row per thread) streams weights at only 38.6 GB/s (66%); each row dot is a serial chain so per-thread MLP is likely the limiter on the decode hot path"
+      },
+      "phase": "planning",
+      "phase_num": 2,
+      "plan_digest": "1a2eca39fbabc159e85b2fe42fc2a4e80824677c83a3d246319e7a850bd34e86",
+      "status": "in_progress",
+      "task_id": "TGE-KQ8R2",
+      "timestamp": 1796148731.209,
+      "timestamp_str": "2026-12-01 21:12:11"
+    },
+    {
+      "agent": "vibe:wave119",
+      "checklists": "passed",
+      "description": "[2/2] REJECTED: prefetch, 2-dot unroll, band-grain and spin-wait variants all flat or negative on kq8d; isolated a ~0.18 ms fixed per-parallel_for cost that spin tuning cannot recover (SMT pause contention); source reverted, suite 203 at HEAD",
+      "files_affected": [],
+      "phase": "verification",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-KQ8R2",
+      "timestamp": 1796149613.6075,
+      "timestamp_str": "2026-12-01 21:26:53"
     }
   ],
   "version": 1
