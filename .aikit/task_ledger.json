@@ -3,66 +3,14 @@
     "active_phase": 4,
     "continuations": [],
     "last_phase": "verification",
-    "lease_until": 1796157977.71867,
+    "lease_until": 1796158474.25893,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
-    "task_id": "TGE-BALANCE",
-    "updated_at": 1796150777.71867
+    "task_id": "TGE-REMEASURE",
+    "updated_at": 1796151274.25893
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-abharness-wave118",
-      "description": "[1/2] Ship the paired A/B harness with a noise gate",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Same-binary self-check gates correctly; real A/Bs are flagged unproven when spread exceeds delta",
-        "mitigation": "Self-check same-binary and a known-different run both behave; docs record the policy",
-        "risks": "contract: none (tooling); dependency: PowerShell 5; concurrency: none; state: writes reports/ab-*.json",
-        "why": "Waves 116-117 flipped verdicts on host drift; verdicts need a gate, not raw numbers"
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "3c6f99ca36b78b78baa3c822d83995170d722dfb705770a8fec5f132710ccabd",
-      "status": "in_progress",
-      "task_id": "TGE-ABHARNESS",
-      "timestamp": 1796118159.53066,
-      "timestamp_str": "2026-12-01 12:42:39"
-    },
-    {
-      "agent": "opencode:ses-abharness-wave118",
-      "checklists": "passed",
-      "description": "[2/2] KEPT: A/B harness shipped; self-check gates (-0.48% vs spread 2.88); ramp-regime re-check gated as noise (+2.18%, spread 4.82); 4/4 gates",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-ABHARNESS",
-      "timestamp": 1796118186.23872,
-      "timestamp_str": "2026-12-01 12:43:06"
-    },
-    {
-      "agent": "opencode:ses-abharness-wave118",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports and reforge state are local-only",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-ABHARNESS' completed successfully.",
-      "head": "db9a301aab68840682b321dc75eeaa620a636da2",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-ABHARNESS",
-      "timestamp": 1796118217.07901,
-      "timestamp_str": "2026-12-01 12:43:37"
-    },
     {
       "agent": "vibe:wave119",
       "description": "[1/3] Profile the paired K-quant prefill kernel and act on the sample",
@@ -311,6 +259,53 @@
       "task_id": "TGE-BALANCE",
       "timestamp": 1796150777.71867,
       "timestamp_str": "2026-12-01 21:46:17"
+    },
+    {
+      "agent": "vibe:wave119",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-BALANCE' completed successfully.",
+      "head": "90fd56e1026e7bd52419721d156935a96ddda21f",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-BALANCE",
+      "timestamp": 1796150792.68145,
+      "timestamp_str": "2026-12-01 21:46:32"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "[1/2] Re-measure the aligned Q8K scratch and token-tiled x2 loop with the correct --format q4k flags (both were silently measured on the float kernel)",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Either a real prefill/decode win lands in the tree, or the rejections are re-established with valid evidence; both are bit-exact changes",
+        "mitigation": "interleaved A/B with --format q4k --kernel kq8d (tokens 1) and kq8x2 (tokens 512), plus generate/continuous end-to-end with the noise gate; revert any variant that does not clear the gate",
+        "risks": "contract: bit-exact layout/loop-order changes, 203-test bitwise differential gates; dependency: none; concurrency: scratch stays read-only shared, bands disjoint; state: none",
+        "why": "The 2026-12-02 erratum showed bench batch without --format q4k measures the float Q8_0 kernel, so the aligned-scratch and token-tile candidates were never exercised on the integer kernel they modify; their rejections are unsupported"
+      },
+      "phase": "planning",
+      "phase_num": 2,
+      "plan_digest": "e866fd82f1c64948a096c68c628a96e9b961136342015b434622996754cfc316",
+      "status": "in_progress",
+      "task_id": "TGE-REMEASURE",
+      "timestamp": 1796150815.40815,
+      "timestamp_str": "2026-12-01 21:46:55"
+    },
+    {
+      "agent": "vibe:wave119",
+      "checklists": "passed",
+      "description": "[2/2] Both re-measured on the correct kernel: align REJECTED (prefill-only +6.6% not reaching end-to-end, decode -5.8%), tile REJECTED as dead code at kPrefillRows=128 but +10-17% at 2048-4096 tokens/pass - raising the prefill row budget is the ADR-gated follow-up; source reverted, suite 203 at HEAD",
+      "files_affected": [],
+      "phase": "verification",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-REMEASURE",
+      "timestamp": 1796151274.25893,
+      "timestamp_str": "2026-12-01 21:54:34"
     }
   ],
   "version": 1

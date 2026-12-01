@@ -11522,3 +11522,38 @@ kernel bench -2.7% 2/4 (that bench runs 16 threads, where 8960 divides 64
 bands evenly, so it never had the imbalance), generate end-to-end at 12
 threads +0.0% (34.67 vs 34.64 t/s, 3 interleaved pairs) - dynamic claiming
 already smooths the stub band. REJECTED, source reverted, suite 203 at HEAD.
+## 2026-12-02 - Re-measured aligned scratch and token tile on the correct kernel
+
+Wave 119, task TGE-REMEASURE. Both candidates re-measured with
+--format q4k (the erratum above), 203/203 tests per variant, interleaved A/B.
+
+Aligned Q8K scratch (320B stride, qs at +32), correct kernel this time:
+| bench | base mean | cand mean | delta | wins |
+|---|---:|---:|---:|---|
+| kq8d tokens 1, 6 pairs | 107.2 | 101.0 | -5.8% | 2/6 |
+| kq8x2 tokens 512, 8 pairs | 467.9 | 498.7 | +6.6% | 6/8 |
+| kq8x2 tokens 2048, 3 pairs | 374.0 | 377.5 | +0.9% | 2/3 |
+| continuous 32 req (end-to-end) | 33.96 | 33.28 | -2% | 2/6 |
+
+A real prefill win at 512 tokens/call that never reaches end-to-end, and a
+weak negative on decode. Verdict: REJECTED (kept out of the tree), now with
+valid evidence.
+
+Token-tiled x2 loop (768 KiB tiles), correct kernel, first real measurement:
+| tokens | base mean | cand mean | delta | wins |
+|---|---:|---:|---:|---|
+| 512 | 459.4 | 465.6 | +1.3% | 3/4 |
+| 2048 | 389.7 | 430.3 | +10.4% | 4/4 |
+| 4096 | 330.7 (356 excl. cold) | 387.7 | +9..17% | 3/3 |
+| continuous --prompt-tokens 96 | 87.9 t/s | 88.0 | +0.1% | flat |
+
+The large-token win is real and recovers a big part of the 4096-token
+collapse (the tile also flattens the scaling curve). BUT production prefill
+is capped at kPrefillRows = 128 rows per forward pass (the 128-row batch
+budget), so the x2 entry never sees more than 128 tokens and the tile is a
+single-tile no-op end-to-end - confirmed by the flat continuous run.
+Verdict: REJECTED as dead code at the production shape. The actionable
+follow-up is architectural: raising the prefill row budget (memory trade -
+batch_x_/q/k/v/attention buffers scale with rows, and the wave-112 logits
+table already costs 608 KB/entry) would unlock this measured +10-17% for
+long prompts. Needs an ADR before any change.
