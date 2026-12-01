@@ -11307,3 +11307,28 @@ costs up to 15% on the slot-bound long-decode shape; `--sequences` stays
 manual there and the auto policy keeps the memory quotient. No source change;
 the boundary is recorded for the next policy work (an auto policy that reads
 the request/slot ratio). scripts/test.cmd passes 100% tests (204 cases).
+
+## 2026-12-01 - Request-aware auto slots (REJECTED, unstable boundary)
+
+Wave 117 implemented the wave-116 pointer: `auto_slot_count` returns 16 slots
+when requests <= memory slots (slot-bound decode) and the full 32-slot pool
+otherwise, unit-tested, wired into `--sequences auto`.
+
+The slot-bound A/B then contradicted the sweep it was built on. Same shape
+(32 requests, 64 tokens, seed 25, prompt 1), interleaved, file-redirected:
+
+| pair | old auto (32 slots) | new auto (16 slots) |
+|---|---|---|
+| 1 | 36.42 t/s | 35.29 t/s |
+| 2 | 36.06 t/s | 35.28 t/s |
+| 3 | 35.68 t/s | 34.63 t/s |
+
+0/3: the 16-slot policy loses 2.7%, the opposite of the wave-116 fixed sweep
+(16 slots 41.9 vs 32 slots 36.4, 3/3). Both sweeps were steady and
+file-redirected; between them the host's absolute ceiling moved (the same
+32-slot shape measured 36.4 then ~35.7, and a 96 t/s shape earlier). With the
+sign of the delta flipping between sessions on an unchanged binary pair, the
+regime boundary cannot be priced on this host. Source reverted; the auto cap
+stays at the wave-114 value (32) and the boundary question stays open with
+both datasets recorded. scripts/test.cmd passes 100% tests (204 cases;
+the reverted helper's unit test was removed with it).
