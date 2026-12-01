@@ -572,3 +572,10 @@ scripts/test.cmd passed.
 - **Context**: With 64-token prompts every admission recomputed 64 prompt rows in the float batch; the shared-prefix table only served strictly longer prompts and nothing populated it.
 - **Decision**: Admit prompts >= 16 tokens through the default prefill path (integer Q8_K, as generate does), populate the table on the first admission, and store the final-row logits so an exact prompt hit copies KV rows and returns the stored logits verbatim. Short prompts keep the float co-batched path.
 - **Consequences**: 16 slots x 64 tokens: 72.63 -> 93.10 t/s (+28.18%, 4/4), slots independent, continuous ids match generate for the same prompt; prompt 16 +1.67%; prompt 1 +0.78% with identical transcripts. Long-prompt continuous outputs now use generate's prefill arithmetic (near-tie changes vs the float-admission binary are recorded). scripts/test.cmd passes 204 cases.
+
+### ADR-075: Auto slot cap 16 -> 32
+- **Date**: 2026-12-01
+- **Status**: Accepted
+- **Context**: Wave 39 capped `--sequences auto` at 16 slots before the adaptive verifier; at 16 slots the 128-row budget allows at most 8 verifier rows per slot and the ramp passes dominate short-request runs.
+- **Decision**: Raise the cap to 32 slots (4 verifier rows per slot at the full budget), keeping the memory quotient as the lower-headroom limiter.
+- **Consequences**: 48 requests x 6 tokens auto: 48.4 -> 52.6 t/s mean (+7.6%, 3/3); 64 x 4: +28.6% mean (3/3); transcripts identical to generate. Host noise was severe; only interleaved pairs decided. Fixed-slot sweeps stay deferred.

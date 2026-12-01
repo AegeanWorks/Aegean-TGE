@@ -11230,3 +11230,29 @@ A/B of a few percent is noise, so the sweep is deferred until the host is
 quiet. Evidence: the same binary measured both values in this session.
 
 scripts/test.cmd passes 100% tests (204 cases).
+
+## 2026-12-01 - Auto slot cap 16 -> 32 (KEPT)
+
+Wave 114. Wave 39 set the `--sequences auto` ceiling to 16 slots because 24
+measured +26% but 32 measured -2% -- before the adaptive verifier existed. With
+ADR-069's widening, 16 slots gave each slot at most 8 verifier rows of the
+128-row budget; 32 slots halve the number of ramp passes and still leave 4
+rows per slot, so the cap now follows the row budget (32 slots, guarded by the
+same memory quotient; lower-headroom hosts self-limit).
+
+Host noise was severe during this wave (the same binary/config swung 94.76 ->
+33.3 t/s earlier), so the decision uses interleaved pairs taken minutes apart.
+48 requests, 6 tokens, `--sequences auto` (old picks 16 slots, new picks 32):
+
+| pair | old (16 slots) | new (32 slots) |
+|---|---|---|
+| 1 | 48.04 t/s | 52.37 t/s |
+| 2 | 48.72 t/s | 51.73 t/s |
+| 3 | 48.61 t/s | 53.55 t/s |
+
+3/3 wins, +7.6% mean. 64 requests x 4 tokens: 56.16/44.92/46.40 vs
+64.51/65.18/65.67 -- 3/3, +28.6% mean against a noisy old set. Transcripts
+identical to `generate` (`16 16 25 16` for seed 25). Fixed-slot counts above
+16 remain manually selectable (`--sequences 24/32`) and are not part of this
+change; the fixed-slot sweep stays deferred until the host is quiet.
+scripts/test.cmd passes 100% tests (204 cases).

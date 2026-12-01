@@ -1574,9 +1574,11 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
       sequences = 1;
     }
     // Multi-admission (wave 35) removed the one-slot-per-pass ramp. Wave 39
-    // measured 24 slots: +26% at 24 requests but -2% at 32, so the measured
-    // ceiling stays at 16. Lower-headroom hosts self-limit via the quotient.
-    constexpr int kAutoSlots = 16;
+    // measured 24 slots at +26%/24 requests before the adaptive verifier; the
+    // 128-row budget then starved wide passes at 16 slots (8 rows each). The
+    // cap follows the row budget: 32 slots still leave 4 verifier rows per
+    // slot, and lower-headroom hosts self-limit via the memory quotient.
+    constexpr int kAutoSlots = 32;
     constexpr int kPrefillRows = 128;
     if (sequences > kAutoSlots) {
       sequences = kAutoSlots;

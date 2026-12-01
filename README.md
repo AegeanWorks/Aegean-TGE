@@ -161,6 +161,7 @@ aegean-tge/
 | Adaptive verifier width (continuous) | Seed-25 p3: +9.79% (2 slots) / +3.70% (4 slots); seed-11 p2 +3.40%; widens to the 64-row budget after two full accepts, resets on a partial; transcripts identical |
 | Integer batch decode, `bench continuous --kernel kq8` | Seed-25 period-3, 8x64x4 slots: 69.81 -> 102.74 t/s aggregate (+47.17%, 4/4), slots independent; changes near-tie logits (first token 16 -> 15), so opt-in; float default +0.17% with identical transcripts |
 | Continuous batching, `bench continuous` | 8 × 32: 69.0 t/s at an 8-token prompt vs 62.3 at 1 and 42.2 sessions; ids identical; 4 slots, mixed prompt+decode |
+| Auto slot cap 32 (continuous bench) | 48 x 6 auto: 48.4 -> 52.6 t/s mean (+7.6%, 3/3); 64 x 4: +28.6% mean (3/3); transcripts identical |
 | `--sequences auto` (continuous bench) | 8 × 32: 8 slots at 9.0-9.1 GiB usable; 1.10x median over fixed 4 (3/3 pairs); transcripts identical |
 | i8 KV prefix snapshot (continuous bench) | 8 × 32, 48-token shared prompt: wall 2.36 -> 1.29 s, 106.1 -> 192.3 t/s aggregate (1.81x); 1 populate + 7 primes; transcripts identical |
 | Heap BPE encode (long pre-tokens) | `a`×8192 single pre-token: prompt ids and generated ids identical; end-to-end wall median 3.89 -> 3.37 s (4096-char run: 141 -> 0.7 ms in the tokenizer phase); prose unchanged |

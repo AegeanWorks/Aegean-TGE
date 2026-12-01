@@ -1,53 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796104509.11614,
-    "completed_head": "572715900d9390045fd4cee5da2e76739b31564c",
-    "completed_tree": "ba8c8cec1d4a04a6534c6b255cda8f2aa78bdd8a",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796111688.71744,
-    "owner": "opencode:ses-benchsurf-wave113",
-    "started_by": "opencode:ses-benchsurf-wave113",
-    "status": "completed",
-    "task_id": "TGE-BENCHSURF",
-    "updated_at": 1796104488.71744
+    "lease_until": 1796118817.68041,
+    "owner": "opencode:ses-auto32-wave114",
+    "started_by": "opencode:ses-auto32-wave114",
+    "status": "in_progress",
+    "task_id": "TGE-AUTO32",
+    "updated_at": 1796111617.68041
   },
   "checkpoints": [
-    {
-      "agent": "opencode:ses-genwide-wave107",
-      "checklists": "passed",
-      "description": "[2/2] REJECTED: wide generate verifier -1.33% (1/5) at 32 rows, -2.19% at 12 rows, ids identical; source reverted; 4/4 gates",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-GENWIDE",
-      "timestamp": 1796083201.48303,
-      "timestamp_str": "2026-12-01 03:00:01"
-    },
-    {
-      "agent": "opencode:ses-genwide-wave107",
-      "delivery": {
-        "forced": false,
-        "ignore_reason": "reports and reforge state are local-only",
-        "ignored": [
-          ".aikit/reforge.json",
-          ".aikit/reforge.reviews/"
-        ],
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-GENWIDE' completed successfully.",
-      "head": "b9a5f2d1f662e868f9955de96a42b5f9835ff74b",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-GENWIDE",
-      "timestamp": 1796083209.05988,
-      "timestamp_str": "2026-12-01 03:00:09"
-    },
     {
       "agent": "opencode:ses-batchbudget-wave108",
       "description": "[1/2] Use the full 128-row batch budget for continuous batching",
@@ -359,6 +322,36 @@
       "task_id": "TGE-BENCHSURF",
       "timestamp": 1796104509.11614,
       "timestamp_str": "2026-12-01 08:55:09"
+    },
+    {
+      "agent": "opencode:ses-auto32-wave114",
+      "description": "[1/2] Raise the auto slot cap from 16 to 32",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "48x6 auto +7.6% (3/3), 64x4 +28.6% (3/3), transcripts identical",
+        "mitigation": "Interleaved pairs during a noisy window, generate parity check, memory quotient unchanged",
+        "risks": "contract: transcript parity; dependency: 32 x 224 MiB KV (7 GiB) -- memory quotient self-limits; concurrency: per-slot; state: none",
+        "why": "Wave 39 capped auto at 16 before the adaptive verifier; 16 slots starves wide passes of the 128-row budget"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "361dead62f93fb4fa7de2eb94184496ccbb64eb96b050c44415f81ba7779974e",
+      "status": "in_progress",
+      "task_id": "TGE-AUTO32",
+      "timestamp": 1796111599.09717,
+      "timestamp_str": "2026-12-01 10:53:19"
+    },
+    {
+      "agent": "opencode:ses-auto32-wave114",
+      "checklists": "passed",
+      "description": "[2/2] KEPT: auto 32 slots, 48x6 +7.6% (3/3), 64x4 +28.6% (3/3), transcripts identical; 4/4 gates",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-AUTO32",
+      "timestamp": 1796111617.68041,
+      "timestamp_str": "2026-12-01 10:53:37"
     }
   ],
   "version": 1
