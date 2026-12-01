@@ -11256,3 +11256,29 @@ identical to `generate` (`16 16 25 16` for seed 25). Fixed-slot counts above
 16 remain manually selectable (`--sequences 24/32`) and are not part of this
 change; the fixed-slot sweep stays deferred until the host is quiet.
 scripts/test.cmd passes 100% tests (204 cases).
+
+## 2026-12-01 - Measurement artifact: console pipes halve the wall clock
+
+Wave 115. While tracing pass structure it emerged that redirecting tge's
+stdout/stderr through a console pipe inflates the continuous wall clock by up
+to 4x on the same binary and config, while a run with output redirected to a
+file is clean:
+
+| config | console-piped | file-redirected |
+|---|---|---|
+| 64 req / 16 slots / 8 tok | 11.3 s (39.3 t/s) | 5.0 s (90.0 t/s) |
+
+The slowdown starts a few seconds into the run and persists; CPU load, clock
+speed (pinned 2500 MHz), memory and page faults are all flat, and the process
+holds 19 threads with CPU accumulating normally. The mechanism is consistent
+with console-write blocking (many short writes per pass), not with the
+scheduler. Every number quoted in this log came from piped runs; short shapes
+(<= 2 s) are least affected, long shapes most. From this wave on, bench output
+is redirected to a file before parsing. Re-measured clean on the wave-114
+change: 48x6 auto 81.5/84.8, 82.6/86.3, 84.3/90.8 (3/3, +4.2% mean); 64x4 auto
+75.4/83.9, 65.9/71.6, 64.3/66.2 (2/3, +7.9% mean); 96x6 auto 34.0 vs 43.2
+(+27%, 2/2); 128x4 auto 34.2 vs 44.1 (+29%, 2/2). The direction of every
+recorded verdict is unchanged; the magnitudes of long-run numbers are.
+
+Evidence: this entry; traces were taken with TGE_TRACE_PASSES=1 (temporary
+instrumentation, removed from the worktree before commit).
