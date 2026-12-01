@@ -11625,3 +11625,21 @@ the qkv fusion estimate (+2-7%) sits at or below the floor and may be
 unprovable here; the 2D kq8 kernel (~5-25% hoped) is provable only at the
 top of that range. Larger effects or a quieter host are prerequisites for
 further kernel work.
+## 2026-12-02 - Grouped kq8 qkv decode: 44-pair verdict, no effect
+
+Wave 119, task TGE-QKVGROUP. The grouped kernel (one fork-join and one
+activation quantize for wq/wk/wv, bit-exact, 203/203, transcripts
+identical) measured with the low-noise harness at --threads 12 across
+three runs: 10 pairs median +12.5% (6/10), 10 pairs median -2.3% (5/10),
+24 pairs median -0.6% (10/24). Combined: 44 pairs, 21/44 wins (48%,
+sign test ~0.9), median ~+1%. The run-A +12.5% was host noise (per-pair
+swings -19% to +44% throughout). FINAL: REJECTED - the fork-join and
+quantize savings are below this host's measurable floor. Variant sources
+preserved at reports/w119-qkvgroup-* if a quieter host ever reopens the
+question. Source reverted; suite 203 at HEAD.
+
+Campaign position after wave 119: every sub-architectural candidate is
+measured out (grouping x2, banding, spin, prefetch, align, tile, budget);
+the two remaining leads (2D kq8 kernel, token-step scheduler redesign)
+have expected effects near this host's noise floor and need multi-hour
+measurement runs to validate.

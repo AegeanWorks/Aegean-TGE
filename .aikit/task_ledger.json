@@ -1,37 +1,22 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796152771.48806,
-    "completed_head": "e54449b5e36d1f753559ac7768fdef3933beb55e",
-    "completed_tree": "4a7f81aa5bb1d2f68e56d893c6debee147be55e8",
+    "active_phase": 2,
     "continuations": [],
-    "last_phase": "verification",
-    "lease_until": 1796159970.5811,
+    "impact_assessment": {
+      "benefits": "Estimated +2-8% decode t/s from removing 56 of 169 fork-joins per token step plus 56 redundant quantizes; bit-exact by construction (each row keeps the exact kq8d dot)",
+      "mitigation": "203-test suite including decode-id differentials; generate transcript identity base-vs-cand; low-noise harness A/B at 10+ pairs with --threads 12; revert unless the median clears the harness's measured ~3% floor",
+      "risks": "contract: outputs bit-identical per row (same dot, deterministic quantize), different fork structure; dependency: new kernel entry in kernels.hpp; concurrency: tasks claim atomically as before, scratch read-only; state: none",
+      "why": "Decode is 98% matvec with a ~23% serial component at 12 threads; the qkv triple forks three times with three redundant quantizes of the same hidden state, and the grouped infrastructure already exists for Q8_0 (gemv_q8_0_group_avx2) but was never built for the K-quant integer path"
+    },
+    "last_phase": "planning",
+    "lease_until": 1796159995.61923,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
-    "status": "completed",
-    "task_id": "TGE-HARNESS",
-    "updated_at": 1796152770.5811
+    "status": "in_progress",
+    "task_id": "TGE-QKVGROUP",
+    "updated_at": 1796152795.61923
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "description": "[1/2] Align the Q8K activation scratch to 64B (stride 292->320, qs at +32) and measure",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Bit-exact by construction (layout only); removes cache-line splits on every 32B qs load and aligns the bsums load; if it works it lifts prefill GFLOPS on all K-quant shapes",
-        "mitigation": "pad is an explicit zeroed member so value-init still clears it; full 203-test differential suite plus dogfood gates before any measurement; interleaved A/B best-of-N with the noise gate; revert on any regression, bit-exactness checked by the existing bitwise differential",
-        "risks": "contract: Q8KBlock is internal to dequant_batch_kq8_avx2.cpp and only field-accessed, but the zero-block value-init comment assumes no padding; dependency: none (no new deps); concurrency: thread_local vector elements must stay aligned, guaranteed by C++17 over-aligned allocation; state: none (transient scratch)",
-        "why": "The wave-119 RIP profile shows the kq8 prefill kernel's hot qs/bsums ymm loads are unaligned (block stride 292 = 4*73, qs at +4), splitting cache lines; the 4096-token GFLOPS drop in the scaling probe points at memory behaviour, and 32B-aligned loads are the cheapest layout-only lever"
-      },
-      "phase": "planning",
-      "phase_num": 2,
-      "plan_digest": "22023cb08a3fcd37d39d64b33514dfdba5140498034510423cd3a0ecccf60955",
-      "status": "in_progress",
-      "task_id": "TGE-Q8KALIGN",
-      "timestamp": 1796147344.72857,
-      "timestamp_str": "2026-12-01 20:49:04"
-    },
     {
       "agent": "vibe:wave119",
       "checklists": "passed",
@@ -324,6 +309,24 @@
       "task_id": "TGE-HARNESS",
       "timestamp": 1796152771.48806,
       "timestamp_str": "2026-12-01 22:19:31"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "[1/2] Grouped kq8 decode kernel: one fork-join and one quantize for wq/wk/wv; measure with the low-noise harness at 10+ pairs",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Estimated +2-8% decode t/s from removing 56 of 169 fork-joins per token step plus 56 redundant quantizes; bit-exact by construction (each row keeps the exact kq8d dot)",
+        "mitigation": "203-test suite including decode-id differentials; generate transcript identity base-vs-cand; low-noise harness A/B at 10+ pairs with --threads 12; revert unless the median clears the harness's measured ~3% floor",
+        "risks": "contract: outputs bit-identical per row (same dot, deterministic quantize), different fork structure; dependency: new kernel entry in kernels.hpp; concurrency: tasks claim atomically as before, scratch read-only; state: none",
+        "why": "Decode is 98% matvec with a ~23% serial component at 12 threads; the qkv triple forks three times with three redundant quantizes of the same hidden state, and the grouped infrastructure already exists for Q8_0 (gemv_q8_0_group_avx2) but was never built for the K-quant integer path"
+      },
+      "phase": "planning",
+      "phase_num": 2,
+      "plan_digest": "5d3f25ca45dd11ffc15b65e81ede5014bf64eb54b5d49a20d98082d2b7e31284",
+      "status": "in_progress",
+      "task_id": "TGE-QKVGROUP",
+      "timestamp": 1796152795.61923,
+      "timestamp_str": "2026-12-01 22:19:55"
     }
   ],
   "version": 1
