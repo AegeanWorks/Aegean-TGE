@@ -1,51 +1,22 @@
 {
   "active_task": {
-    "active_phase": 1,
+    "active_phase": 2,
     "continuations": [],
+    "impact_assessment": {
+      "benefits": "+25-30% continuous aggregate t/s at 8-16 slots if the few-row kernel reaches the 128-row compute rate; single-row generate stays DRAM-bound at the 41 t/s ceiling (unchanged)",
+      "mitigation": "bit-exact gate: 2D outputs byte-identical to the shipped per-row kq8 kernel (unit test first); suite 203 gate before any landing; A/B verdict only on a <20% window with ab-lownoise pairs; land only on median +3% with winning sign test",
+      "risks": "contract: kernel must stay bit-identical to the shipped per-row kq8 dot sequence or the transcripts split; dependency: grouped-qkv landings (2d53d95/e915f20) own the wq/wk/wv grouping - the 2D variant extends, never forks, them; concurrency: shared batch_h_/batch-out buffers must keep per-row isolation; state: thread-local quantized buffers shared per band - the 2D variant must keep per-row quantize isolation",
+      "why": "continuous-bench 8/16-row passes are row-bound at 400-485 GFLOPS while the 128-row kernel reaches 612; closing the gap is the only quantified engine headroom left (slots flat idle, admission path exonerated, generate DRAM-bound at the 41 t/s bandwidth ceiling)"
+    },
     "last_phase": "in_progress",
-    "lease_until": 1796209084.67865,
+    "lease_until": 1796209211.15014,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
-    "task_id": "TGE-ROOFLINE",
-    "updated_at": 1796201884.67865
+    "task_id": "TGE-2DKQ8",
+    "updated_at": 1796202011.15014
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-REMEASURE2' completed successfully.",
-      "head": "3c6610eb41d230d4d24e923f475ef3416913aa69",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-REMEASURE2",
-      "timestamp": 1796151900.90009,
-      "timestamp_str": "2026-12-01 22:05:00"
-    },
-    {
-      "agent": "vibe:wave119",
-      "description": "[1/1] Low-noise A/B harness: affinity pinning, warmup pass, median-of-pairs verdict; validated by a null test",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "A pinned, warmup-ed, median-of-pairs harness with a measured null-test sensitivity bounds what future experiments can detect; every later candidate (qkv fusion, 2D kernel) depends on it",
-        "mitigation": "null test (base vs base) must show a near-zero median delta before the harness is trusted; production code untouched",
-        "risks": "contract: new script only, no production code touched; dependency: none; concurrency: pinning both sides to the same core set keeps A/B fair; state: reports/ json as before",
-        "why": "Six candidates this session were rejected on results inside the host's +-20% drift; sub-10% effects (the qkv fusion estimate, the 2D kernel) are unprovable with the current mean-based harness, and run-to-run drift from unpinned scheduling hides real wins"
-      },
-      "phase": "planning",
-      "phase_num": 2,
-      "plan_digest": "2d1bcaf0a93f5e3df059b17e25ed2852df5e23c1de19bd4f79a80164a0c9edc5",
-      "status": "in_progress",
-      "task_id": "TGE-HARNESS",
-      "timestamp": 1796151906.25844,
-      "timestamp_str": "2026-12-01 22:05:06"
-    },
     {
       "agent": "vibe:wave119",
       "checklists": "passed",
@@ -298,6 +269,34 @@
       "task_id": "TGE-ADMIT",
       "timestamp": 1796201884.67865,
       "timestamp_str": "2026-12-02 11:58:04"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "[1/3] 2D kq8 kernel: raise few-row batch passes (8-16 rows) from ~400-485 GFLOPS toward the 612 GFLOPS 128-row rate; +25-30% continuous aggregate potential",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "+25-30% continuous aggregate t/s at 8-16 slots if the few-row kernel reaches the 128-row compute rate; single-row generate stays DRAM-bound at the 41 t/s ceiling (unchanged)",
+        "mitigation": "bit-exact gate: 2D outputs byte-identical to the shipped per-row kq8 kernel (unit test first); suite 203 gate before any landing; A/B verdict only on a <20% window with ab-lownoise pairs; land only on median +3% with winning sign test",
+        "risks": "contract: kernel must stay bit-identical to the shipped per-row kq8 dot sequence or the transcripts split; dependency: grouped-qkv landings (2d53d95/e915f20) own the wq/wk/wv grouping - the 2D variant extends, never forks, them; concurrency: shared batch_h_/batch-out buffers must keep per-row isolation; state: thread-local quantized buffers shared per band - the 2D variant must keep per-row quantize isolation",
+        "why": "continuous-bench 8/16-row passes are row-bound at 400-485 GFLOPS while the 128-row kernel reaches 612; closing the gap is the only quantified engine headroom left (slots flat idle, admission path exonerated, generate DRAM-bound at the 41 t/s bandwidth ceiling)"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "1de212c4d4bf64c53db48c330baa263f1050752407f864159eff558d22efb7de",
+      "status": "in_progress",
+      "task_id": "TGE-2DKQ8",
+      "timestamp": 1796202011.15014,
+      "timestamp_str": "2026-12-02 12:00:11"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "Superseded by 'TGE-2DKQ8' without --complete or --reset",
+      "phase": "superseded",
+      "phase_num": 1,
+      "status": "superseded",
+      "task_id": "TGE-ROOFLINE",
+      "timestamp": 1796202011.15014,
+      "timestamp_str": "2026-12-02 12:00:11"
     }
   ],
   "version": 1
