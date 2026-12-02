@@ -1,51 +1,16 @@
 {
   "active_task": {
-    "active_phase": 3,
+    "active_phase": 1,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796209680.82151,
+    "lease_until": 1796218152.00254,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
-    "task_id": "TGE-2DKQ8",
-    "updated_at": 1796202480.82151
+    "task_id": "TGE-IDLEBASE",
+    "updated_at": 1796210952.00254
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-HARNESS' completed successfully.",
-      "head": "e54449b5e36d1f753559ac7768fdef3933beb55e",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-HARNESS",
-      "timestamp": 1796152771.48806,
-      "timestamp_str": "2026-12-01 22:19:31"
-    },
-    {
-      "agent": "vibe:wave119",
-      "description": "[1/2] Grouped kq8 decode kernel: one fork-join and one quantize for wq/wk/wv; measure with the low-noise harness at 10+ pairs",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Estimated +2-8% decode t/s from removing 56 of 169 fork-joins per token step plus 56 redundant quantizes; bit-exact by construction (each row keeps the exact kq8d dot)",
-        "mitigation": "203-test suite including decode-id differentials; generate transcript identity base-vs-cand; low-noise harness A/B at 10+ pairs with --threads 12; revert unless the median clears the harness's measured ~3% floor",
-        "risks": "contract: outputs bit-identical per row (same dot, deterministic quantize), different fork structure; dependency: new kernel entry in kernels.hpp; concurrency: tasks claim atomically as before, scratch read-only; state: none",
-        "why": "Decode is 98% matvec with a ~23% serial component at 12 threads; the qkv triple forks three times with three redundant quantizes of the same hidden state, and the grouped infrastructure already exists for Q8_0 (gemv_q8_0_group_avx2) but was never built for the K-quant integer path"
-      },
-      "phase": "planning",
-      "phase_num": 2,
-      "plan_digest": "5d3f25ca45dd11ffc15b65e81ede5014bf64eb54b5d49a20d98082d2b7e31284",
-      "status": "in_progress",
-      "task_id": "TGE-QKVGROUP",
-      "timestamp": 1796152795.61923,
-      "timestamp_str": "2026-12-01 22:19:55"
-    },
     {
       "agent": "vibe:wave119",
       "checklists": "passed",
@@ -290,6 +255,27 @@
       "task_id": "TGE-2DKQ8",
       "timestamp": 1796202480.82151,
       "timestamp_str": "2026-12-02 12:08:00"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "idle baselines confirmed within 5%; page-cache cliff documented",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 1,
+      "status": "in_progress",
+      "task_id": "TGE-IDLEBASE",
+      "timestamp": 1796210952.00254,
+      "timestamp_str": "2026-12-02 14:29:12"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "Superseded by 'TGE-IDLEBASE' without --complete or --reset",
+      "phase": "superseded",
+      "phase_num": 3,
+      "status": "superseded",
+      "task_id": "TGE-2DKQ8",
+      "timestamp": 1796210952.00254,
+      "timestamp_str": "2026-12-02 14:29:12"
     }
   ],
   "version": 1
