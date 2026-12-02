@@ -11690,3 +11690,26 @@ decode + grouped qkv prefill), 8 documented rejections, decode ground
 truth (98% matvec, 12T optimal, ~23% serial component of memory-system
 origin). The 2D kq8 kernel and scheduler redesign remain future waves and
 require the low-noise harness discipline recorded above.
+## 2026-12-02 - ROOT CAUSE of the noise floor: 76% ambient CPU load
+
+Wave 119, final entry. Re-running the CPU-time probe on the correct integer
+kq8d kernel showed apparent parallelism of only ~5.6 of 16 threads; checking
+the host directly measured 76% CPU load from other processes. This explains
+the whole measurement picture of the session:
+
+- the +-7.5% (and up to +-11%) per-pair noise in the harness;
+- the -2% median bias in the null test;
+- the ~12-optimal-threads sweep (16 threads collapse under competing load);
+- the kq8d kernel's apparent 26-35 GB/s at 16 threads (the bench's threads
+  effectively get 4-6 cores).
+
+Every A/B this session - including the rejections - ran against this
+uncontrolled ambient load; the landed strictly-less-work changes (grouped
+qkv decode + prefill) are safe under it because their outputs are
+proven-identical and they remove work unconditionally, but their measured
+magnitudes (+1.2% to +4.3% median) carry that uncertainty. The rejected
+candidates with small measured deficits (prefetch -3.9%, fusion +1.2%)
+should be re-measured on an idle machine before being considered final.
+
+Measurement protocol addition: `Get-CimInstance Win32_Processor` load must
+read under ~10% before trusting any A/B verdict on this host.
