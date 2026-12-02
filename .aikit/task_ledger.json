@@ -1,28 +1,16 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796207894.10809,
+    "lease_until": 1796208028.73184,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
     "task_id": "TGE-ADMIT",
-    "updated_at": 1796200694.10809
+    "updated_at": 1796200828.73184
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "checklists": "passed",
-      "description": "[2/2] Both re-measured on the correct kernel: align REJECTED (prefill-only +6.6% not reaching end-to-end, decode -5.8%), tile REJECTED as dead code at kPrefillRows=128 but +10-17% at 2048-4096 tokens/pass - raising the prefill row budget is the ADR-gated follow-up; source reverted, suite 203 at HEAD",
-      "files_affected": [],
-      "phase": "verification",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-REMEASURE",
-      "timestamp": 1796151274.25893,
-      "timestamp_str": "2026-12-01 21:54:34"
-    },
     {
       "agent": "vibe:wave119",
       "delivery": {
@@ -307,6 +295,17 @@
       "task_id": "TGE-ADMIT",
       "timestamp": 1796200694.10809,
       "timestamp_str": "2026-12-02 11:38:14"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 5,
+      "status": "in_progress",
+      "task_id": "TGE-ADMIT",
+      "timestamp": 1796200828.73184,
+      "timestamp_str": "2026-12-02 11:40:28"
     }
   ],
   "version": 1
