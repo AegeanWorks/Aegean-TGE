@@ -11949,3 +11949,31 @@ scaling is flat idle and re-admissions are free-ish either way.
 
 TGE-ADMIT closes phase 5: refuted-as-framed, mechanism documented, no
 fix to land. Tree at HEAD, suite passing, temp instrumentation reverted.
+
+## 2026-12-04 - Traced wave-2 4x step: time-aligned, ambient; TGE-ADMIT closes exonerated
+
+Wave 119, TGE-ADMIT phase 4. Follow-up to the same-day idle matrix and the
+pass-trace runs; fb field added (temp, reverted) to time forward_batch
+itself.
+
+Traced C runs (16 req/8 slots/prompt 1, two independent runs): wave-1 fb
+57-75 ms (rows=8), wave-2 fb 233-270 ms (rows=8). D (prompt 16): wave-1 fb
+62-77 ms, wave-2 fb 241-294 ms (same rows=8); wide passes 259-518-1703 ms.
+B (16 slots): 98 ms early, 410 ms late. The step lands at wall 2.5-3.2 s in
+EVERY run regardless of config, position or wave (ctx-64 moved wave-1's own
+tail earlier at n=29; the runs' transitions sit at wall 2.5-3.2 s, not at a
+fixed n). Not clocks: the L3-resident kernel bench held 486-612 GFLOPS
+across sustained reps (no decay), and the kq8d 16384-repeat run's best got
+FASTER with sustained length (137 vs 127 GFLOPS, 38.8 vs 38.6 GB/s) -
+bandwidth-limited at one row, no step. Attribution: ambient host pressure
+on DRAM-streaming passes (the 8960x1536 stream misses L3 by 250x while the
+bench's 7.4 MiB matrix stays L3-resident; host load rose 22->47% during
+the window). fwd batch itself contains the whole slowdown (fb == dt).
+
+**Verdict: TGE-ADMIT closes with no engine fix to land.** The C-D delta is
+speculation engagement (prompt-content), the mechanism is documented above
+and in the tracing note; the wave-2 step is ambient. Remaining genuine
+leads stay (a) the 2D kq8 kernel and (b) idle scaling (flat: A 124 vs B
+121 t/s aggregate at idle).
+
+Tree at HEAD (temp instrumentation reverted, gate 203/203 via tge_tests).
