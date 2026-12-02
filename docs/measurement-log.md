@@ -12122,3 +12122,26 @@ README if the first-request latency matters.
 The pending wave-119 re-measurements (prefetch, 2-dot unroll) were already
 validly re-measured and rejected on the correct kernel at 0617c94; nothing
 re-run this window. Tree at HEAD; suite passing.
+
+## 2026-12-04 - Grouped gate/up fork-join: +3.45% (5/6), bit-exact, noise gate not cleared
+
+Wave 119, TGE-2DKQ8 phase 3 implementation. Landed the rows-x2 grouped
+dispatch for the gate/up pair: `run_tiled_band` extracted (the exact tiled
+band body shared byte-identical), new `gemv_dequant_tiled_grouped_avx2`
+(same-input matrices in ONE fork-join; groups must share input/shape, even
+rows), wired via `grouped_matvec_pair` with the per-matrix fallback.
+Fork-joins per pass: 140 -> 112.
+
+Suite 203/203 including the kq8_x2 bit-parity cases. A/B (ab-lownoise,
+6 pairs, affinity 0xFFFF, 16 slots/48 tokens/12 threads) at ~25% ambient:
+base median 39.01 t/s, cand 40.16 (+3.45%), wins 5/6, transcripts
+identical, firsts identical - but `noise_gate_ok: false` (median 1.34 vs
+max pair deviation 2.55): NOT trusted at this noise level. Revised
+mechanism note: the fork-join cost is ~30-50 us each, so 28 saved forks =
+1-2 ms/pass = +3-4% - matching the measurement; the earlier 100-250 us
+estimate was too high.
+
+Landing deferred until a true <20% window clears the noise gate (10
+pairs). The change sits uncommitted in the working tree; the candidate
+exe is saved at %TEMP%/tge-ab-gateup.exe, baseline at
+%TEMP%/tge-ab-base.exe.
