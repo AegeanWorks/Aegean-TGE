@@ -1,34 +1,16 @@
 {
   "active_task": {
-    "active_phase": 3,
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796207230.78412,
+    "lease_until": 1796207894.10809,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
     "task_id": "TGE-ADMIT",
-    "updated_at": 1796200030.78412
+    "updated_at": 1796200694.10809
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "description": "[1/2] Re-measure the aligned Q8K scratch and token-tiled x2 loop with the correct --format q4k flags (both were silently measured on the float kernel)",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Either a real prefill/decode win lands in the tree, or the rejections are re-established with valid evidence; both are bit-exact changes",
-        "mitigation": "interleaved A/B with --format q4k --kernel kq8d (tokens 1) and kq8x2 (tokens 512), plus generate/continuous end-to-end with the noise gate; revert any variant that does not clear the gate",
-        "risks": "contract: bit-exact layout/loop-order changes, 203-test bitwise differential gates; dependency: none; concurrency: scratch stays read-only shared, bands disjoint; state: none",
-        "why": "The 2026-12-02 erratum showed bench batch without --format q4k measures the float Q8_0 kernel, so the aligned-scratch and token-tile candidates were never exercised on the integer kernel they modify; their rejections are unsupported"
-      },
-      "phase": "planning",
-      "phase_num": 2,
-      "plan_digest": "e866fd82f1c64948a096c68c628a96e9b961136342015b434622996754cfc316",
-      "status": "in_progress",
-      "task_id": "TGE-REMEASURE",
-      "timestamp": 1796150815.40815,
-      "timestamp_str": "2026-12-01 21:46:55"
-    },
     {
       "agent": "vibe:wave119",
       "checklists": "passed",
@@ -314,6 +296,17 @@
       "task_id": "TGE-ADMIT",
       "timestamp": 1796200030.78412,
       "timestamp_str": "2026-12-02 11:27:10"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-ADMIT",
+      "timestamp": 1796200694.10809,
+      "timestamp_str": "2026-12-02 11:38:14"
     }
   ],
   "version": 1
