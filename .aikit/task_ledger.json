@@ -1,45 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
+    "active_phase": 1,
     "continuations": [],
     "last_phase": "in_progress",
-    "lease_until": 1796208028.73184,
+    "lease_until": 1796209084.67865,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
-    "task_id": "TGE-ADMIT",
-    "updated_at": 1796200828.73184
+    "task_id": "TGE-ROOFLINE",
+    "updated_at": 1796201884.67865
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-REMEASURE' completed successfully.",
-      "head": "595f3d602c0ad0cc4f089bc55c1af25b820c97ad",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-REMEASURE",
-      "timestamp": 1796151283.46319,
-      "timestamp_str": "2026-12-01 21:54:43"
-    },
-    {
-      "agent": "vibe:wave119",
-      "checklists": "passed",
-      "description": "[1/1] Budget raise CLOSED (production 128-token shape already 480-508 GFLOPS; tile shapes unreachable without GB-scale buffers); grouped kq8 qkv decode implemented, bit-exact, +1.2% 5/8 below the noise gate, REJECTED; source reverted, suite 203 at HEAD",
-      "files_affected": [],
-      "phase": "verification",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-REMEASURE2",
-      "timestamp": 1796151848.31307,
-      "timestamp_str": "2026-12-01 22:04:08"
-    },
     {
       "agent": "vibe:wave119",
       "delivery": {
@@ -306,6 +277,27 @@
       "task_id": "TGE-ADMIT",
       "timestamp": 1796200828.73184,
       "timestamp_str": "2026-12-02 11:40:28"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "roofline closure: engine at roofline; kv-i8 A/B queued",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 1,
+      "status": "in_progress",
+      "task_id": "TGE-ROOFLINE",
+      "timestamp": 1796201884.67865,
+      "timestamp_str": "2026-12-02 11:58:04"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "Superseded by 'TGE-ROOFLINE' without --complete or --reset",
+      "phase": "superseded",
+      "phase_num": 5,
+      "status": "superseded",
+      "task_id": "TGE-ADMIT",
+      "timestamp": 1796201884.67865,
+      "timestamp_str": "2026-12-02 11:58:04"
     }
   ],
   "version": 1
