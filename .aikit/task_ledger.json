@@ -1,66 +1,19 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1796159949.22917,
-    "completed_head": "e915f2035cced1803b80e86f0a594f0ca55cad35",
-    "completed_tree": "c5f0859d53e46f63499a1b6f4809378851e1e0ec",
+    "completed_at": 1796197905.05411,
+    "completed_head": "0a5b49f23f21504aa46d727793b8299e10e5152c",
+    "completed_tree": "9cdf88bc4845b9299b3299e9065b7cdc351e5b9e",
     "continuations": [],
     "last_phase": "verification",
-    "lease_until": 1796167108.74651,
+    "lease_until": 1796205104.81939,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "completed",
-    "task_id": "TGE-QKVGRP2",
-    "updated_at": 1796159908.74651
+    "task_id": "TGE-IDLEAB",
+    "updated_at": 1796197904.81939
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "description": "[1/2] Raise decode matvec memory-level parallelism: prefetch first, then a 2-rows-per-pass kq8d kernel if needed",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Decode t/s scales with weight streaming; closing 38.6 to ~50 GB/s is worth up to +25% on the kq8d proxy and similar end-to-end; prefetch variant is a 2-line change",
-        "mitigation": "203-test bitwise differential (decode ids must match); kernel A/B on bench batch kq8d 8960x1536 interleaved best-of-N with the noise gate; continuous end-to-end before any wiring; revert on any regression or flat result",
-        "risks": "contract: outputs must stay bit-exact (row-pair accumulation must keep each row's dot order identical); dependency: none; concurrency: bands unchanged, scratch read-only; state: none",
-        "why": "bench mem shows a 58 GB/s read ceiling but the production decode kernel (gemv_dequant_kq8_row, one sequential dot per row per thread) streams weights at only 38.6 GB/s (66%); each row dot is a serial chain so per-thread MLP is likely the limiter on the decode hot path"
-      },
-      "phase": "planning",
-      "phase_num": 2,
-      "plan_digest": "1a2eca39fbabc159e85b2fe42fc2a4e80824677c83a3d246319e7a850bd34e86",
-      "status": "in_progress",
-      "task_id": "TGE-KQ8R2",
-      "timestamp": 1796148731.209,
-      "timestamp_str": "2026-12-01 21:12:11"
-    },
-    {
-      "agent": "vibe:wave119",
-      "checklists": "passed",
-      "description": "[2/2] REJECTED: prefetch, 2-dot unroll, band-grain and spin-wait variants all flat or negative on kq8d; isolated a ~0.18 ms fixed per-parallel_for cost that spin tuning cannot recover (SMT pause contention); source reverted, suite 203 at HEAD",
-      "files_affected": [],
-      "phase": "verification",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQ8R2",
-      "timestamp": 1796149613.6075,
-      "timestamp_str": "2026-12-01 21:26:53"
-    },
-    {
-      "agent": "vibe:wave119",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-KQ8R2' completed successfully.",
-      "head": "f0f30e8a76fbd9a067a78d47659e55aee234ac64",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-KQ8R2",
-      "timestamp": 1796149629.03319,
-      "timestamp_str": "2026-12-01 21:27:09"
-    },
     {
       "agent": "vibe:wave119",
       "description": "[1/2] Balanced band partitioning in the kq8 matvec entries (kill the uneven-tail per-call overhead)",
@@ -324,6 +277,53 @@
       "task_id": "TGE-QKVGRP2",
       "timestamp": 1796159949.22917,
       "timestamp_str": "2026-12-02 00:19:09"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "[1/2] Idle-window re-measurement of the two candidates the erratum invalidated: prefetch and 2-dot unroll on the integer kq8d path",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Either a real decode win lands (prefetch or MLP unroll), or the rejections are re-established with valid idle evidence",
+        "mitigation": "203-test suite; transcript identity; ab-lownoise 6 pairs at 12 threads paired against HEAD; land only if median clears +3% with a winning sign test; revert otherwise",
+        "risks": "contract: bit-exact changes only (prefetch is advisory; the unroll keeps per-row dot sequences); dependency: none; concurrency: banding unchanged; state: none",
+        "why": "The 2026-12-02 erratum proved those two experiments measured the float kernel; on the idle machine the integer kernel now measures 124.8 GFLOPS/35 GB/s and the loaded-session rejections are unsupported"
+      },
+      "phase": "planning",
+      "phase_num": 2,
+      "plan_digest": "464d72f0e54e10410f0af48f7147d148d39ff5047badae3cc8b67b3aaea24f9b",
+      "status": "in_progress",
+      "task_id": "TGE-IDLEAB",
+      "timestamp": 1796197341.46529,
+      "timestamp_str": "2026-12-02 10:42:21"
+    },
+    {
+      "agent": "vibe:wave119",
+      "checklists": "passed",
+      "description": "[2/2] Completed: idle re-measurements (prefetch -2.2% 2/6, unroll -1.6% 3/6, both validly REJECTED) plus pinning under load (-30% 0/4, default 0 confirmed); source at HEAD, suite 203",
+      "files_affected": [],
+      "phase": "verification",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-IDLEAB",
+      "timestamp": 1796197904.81939,
+      "timestamp_str": "2026-12-02 10:51:44"
+    },
+    {
+      "agent": "vibe:wave119",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-IDLEAB' completed successfully.",
+      "head": "0a5b49f23f21504aa46d727793b8299e10e5152c",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-IDLEAB",
+      "timestamp": 1796197905.05411,
+      "timestamp_str": "2026-12-02 10:51:45"
     }
   ],
   "version": 1
