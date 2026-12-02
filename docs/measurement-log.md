@@ -12096,3 +12096,29 @@ shipped per-row kernel), suite 203, then the idle ab-lownoise A/B (base =
 default float rows, cand = the 2D kernel; +3% median + winning sign to
 land). The wave-2 4x step attribution (ambient vs accumulator) rides the
 same window.
+
+## 2026-12-04 - Idle-window baselines confirmed; page-cache cliff found (6.6x cold)
+
+Scheduled loop window (load 19-20% at start, 7% at end). All three
+baselines confirm the 2026-12-03 idle entry within ~5%:
+
+| bench | this window | 2026-12-03 idle | delta |
+|---|---:|---:|---:|
+| kq8d 8960x1536 x1, best of 512 | 0.218 ms / 126.32 GFLOPS / 35.53 GB/s | 0.221 / 124.77 / 35.09 | +1.2% |
+| kq8x2 8960x1536 x128, best of 16 | 5.994 ms / 587.81 GFLOPS | 617.95 | -4.9% |
+| generate 96 tokens, 12 threads | 41.41 tok/s | 41.03 | +0.9% |
+
+NEW FINDING - page-cache cliff: the FIRST generate after the machine has
+been idle/pressured ran the 2-token prefill in 15.32 s (6.26 tok/s decode)
+- the 1 GB model file had been evicted from the Windows page cache (the
+desktop holds 2-4 GB free of 16) and was re-read from disk at ~65 MB/s;
+70x slower prefill, 6.6x slower decode than warm. The immediate re-run
+(warm) reproduced the baseline exactly (prefill 221 ms, 41.41 tok/s).
+User-facing takeaway: the first request after idle pays ~15 s of disk
+read on this host; the bench numbers are unaffected (kernels do not
+touch the model file). Consider an mmap-warm or pre-touch note in the
+README if the first-request latency matters.
+
+The pending wave-119 re-measurements (prefetch, 2-dot unroll) were already
+validly re-measured and rejected on the correct kernel at 0617c94; nothing
+re-run this window. Tree at HEAD; suite passing.
