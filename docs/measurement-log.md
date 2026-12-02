@@ -11776,3 +11776,33 @@ without reserving cores, and reserving cores is not available to a
 non-admin process. The unpinned default (0) is confirmed correct under
 realistic load; the historical unpinned-better measurement from the quiet
 2026-11-21 window also holds.
+## 2026-12-03 - Continuous default short-admission path costs ~400 ms/admission (top next-wave lead)
+
+Wave 119 discovery, task TGE-IDLEAB (part 3). Slot sweep at 32 requests /
+tokens 32 / 12 threads / --kernel kq8 showed slots 4/8/16 scaling normally
+(40.4/45.1/50.8 t/s aggregate) but an 8-request 8-slot run at 120-134 t/s -
+and the gap is the ADMISSIONS. Controlled comparison, 16 requests / 8 slots
+(8 initial + 8 re-admissions), identical transcripts (first line and full
+content match, so speculation engagement is identical):
+
+| prompt path | wall | aggregate |
+|---|---:|---:|
+| default prompt_tokens=1 (co-batched float short path) | 6.933 s | 71.5 t/s |
+| --prompt-tokens 16 (kq8 prefill + shared-prefix table) | 3.718 s | 133.4 t/s |
+
++87% from the admission path alone. The short path costs ~400 ms per
+re-admission (expected: ~30 ms - one pass). Candidate mechanisms to
+investigate next wave, in order: (1) KV/purge work per re-admission
+(reset_cache over 28 layers x context); (2) the co-batched pass being
+forced float-only and narrow, losing the speculation width for that pass;
+(3) logits-table interactions. The fix would nearly double continuous
+throughput at DEFAULT settings for any multi-request workload where
+requests exceed slots - the common server case.
+
+Repro: `tge.exe bench continuous --model <q4km> --requests 16 --tokens 32
+--sequences 8 --threads 12 --kernel kq8` with and without
+`--prompt-tokens 16`.
+
+Caveat: measured at ~40% ambient load; the delta is 10x the noise floor
+and reproduced across the slot sweep, but confirm on an idle window
+before landing any fix.
