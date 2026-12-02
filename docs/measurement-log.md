@@ -11713,3 +11713,25 @@ should be re-measured on an idle machine before being considered final.
 
 Measurement protocol addition: `Get-CimInstance Win32_Processor` load must
 read under ~10% before trusting any A/B verdict on this host.
+## 2026-12-03 - First idle-window baselines (load 0% at kernel benches)
+
+The scheduled loop caught a quiet window. Idle-machine numbers for the
+landed tree (grouped qkv decode + prefill):
+
+| bench | idle | loaded (2026-12-02) | idle delta |
+|---|---:|---:|---:|
+| kq8d 8960x1536 tokens 1, best of 512 | 124.77 GFLOPS / 35.09 GB/s / 0.221 ms | 96-123 GFLOPS / 0.34-0.44 ms | ~+35% per call |
+| kq8x2 8960x1536 x 128 tokens, best of 16 | 617.95 GFLOPS | 480-508 GFLOPS | +25% |
+| generate 96 tokens (12 threads) | 41.03 t/s | 34.5 t/s | +19% |
+
+(Generate ran as load crept back to 52% - Windows LoadPercentage includes
+the bench itself; the kernel benches ran at a true 0% sample.)
+
+Conclusions: the production shapes are substantially faster than the
+loaded-session numbers suggested - prefill at 618 GFLOPS matches the
+kernel's best regime, and end-user decode was load-limited, not
+kernel-limited. The "~23% serial component at 12 threads" from the
+loaded scaling sweep is largely ambient-load artifact and needs
+re-measurement before further scheduler work is justified. The
+protocol precondition (load < 10%) stands: A/B verdicts on this host
+must come from windows like this one.
