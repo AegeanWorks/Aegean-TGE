@@ -1,34 +1,16 @@
 {
   "active_task": {
-    "active_phase": 2,
+    "active_phase": 3,
     "continuations": [],
-    "impact_assessment": {
-      "benefits": "+25-30% continuous aggregate t/s at 8-16 slots if the few-row kernel reaches the 128-row compute rate; single-row generate stays DRAM-bound at the 41 t/s ceiling (unchanged)",
-      "mitigation": "bit-exact gate: 2D outputs byte-identical to the shipped per-row kq8 kernel (unit test first); suite 203 gate before any landing; A/B verdict only on a <20% window with ab-lownoise pairs; land only on median +3% with winning sign test",
-      "risks": "contract: kernel must stay bit-identical to the shipped per-row kq8 dot sequence or the transcripts split; dependency: grouped-qkv landings (2d53d95/e915f20) own the wq/wk/wv grouping - the 2D variant extends, never forks, them; concurrency: shared batch_h_/batch-out buffers must keep per-row isolation; state: thread-local quantized buffers shared per band - the 2D variant must keep per-row quantize isolation",
-      "why": "continuous-bench 8/16-row passes are row-bound at 400-485 GFLOPS while the 128-row kernel reaches 612; closing the gap is the only quantified engine headroom left (slots flat idle, admission path exonerated, generate DRAM-bound at the 41 t/s bandwidth ceiling)"
-    },
     "last_phase": "in_progress",
-    "lease_until": 1796209211.15014,
+    "lease_until": 1796209680.82151,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
     "task_id": "TGE-2DKQ8",
-    "updated_at": 1796202011.15014
+    "updated_at": 1796202480.82151
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "checklists": "passed",
-      "description": "[2/2] Harness works: null test (same binary both sides, 6 pairs, pinned) median -1.95%, deviation 7.5%, gate correctly refused, states/firsts clean; sensitivity recorded (sub-3% unprovable, ~8%+ provable at 6 pairs)",
-      "files_affected": [],
-      "phase": "verification",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-HARNESS",
-      "timestamp": 1796152770.5811,
-      "timestamp_str": "2026-12-01 22:19:30"
-    },
     {
       "agent": "vibe:wave119",
       "delivery": {
@@ -297,6 +279,17 @@
       "task_id": "TGE-ROOFLINE",
       "timestamp": 1796202011.15014,
       "timestamp_str": "2026-12-02 12:00:11"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "[2/3] 2D kq8 resolved: already shipped as kq8x2; residual A/B queued",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-2DKQ8",
+      "timestamp": 1796202480.82151,
+      "timestamp_str": "2026-12-02 12:08:00"
     }
   ],
   "version": 1
