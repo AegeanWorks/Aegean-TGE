@@ -12044,3 +12044,31 @@ the roofline on this host (1-row DRAM-bound at 41 t/s, 8/16-row at the
 max(weight-stream, compute) line, 96/128-row at the 612 GFLOPS compute
 ceiling), the scheduler and admission paths are exonerated, and the
 rejection set is fully validly supported.
+
+## 2026-12-04 - Campaign close: engine at the roofline on both ends
+
+Roofline accounting of the session's idle numbers (per-pass, 12 threads,
+~1 GB model, ~3 GFLOP/token):
+
+| shape | idle measured | rate | bound |
+|---|---:|---:|---|
+| 1 row (generate) | 24 ms/token = 41 t/s | 124-138 GFLOPS | DRAM: 35-38 GB/s measured |
+| 8 rows | 57-75 ms/pass | ~400 GFLOPS | row-bound compute |
+| 16 rows | 99-107 ms/pass | ~485 GFLOPS | row-bound compute |
+| 96-128 rows | 470-620 ms/pass | ~612 GFLOPS | compute ceiling |
+
+The 1-row generate path sits ON the measured DRAM bandwidth limit (41 t/s
+IS this host's Q4_K_M single-stream ceiling - no kernel work raises it
+without smaller weights; already Q4_K_M). The batch passes are row-bound;
+slots buy latency, not throughput (idle scaling flat: A 124 vs B 121 t/s).
+The batched kernel efficiency (485 GFLOPS at 16 rows vs 612 at 128) is the
+only kernel-side headroom left (~25% on 16+ slot aggregates) - it is the
+2D kq8 kernel wave, a real kernel-engineering task, opt-in only: integer
+batch rows quantize activations to Q8_K, which changes greedy ids (a
+fidelity trade, unlike every landing this session, which were bit-exact).
+
+Campaign state: grouped qkv kq8 decode + grouped qkv x2 prefill landed
+(bit-exact, +35%/+25% idle per-call); scheduler, admission paths, pinning
+default exonerated; prefetch/unroll/spin/speculative/gpu rejected with
+valid evidence; the re-admission pathology refuted (speculation luck).
+The engine is at the roofline on this host for these shapes.
