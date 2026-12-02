@@ -11756,3 +11756,23 @@ With these, every candidate invalidated by the erratum has been
 re-measured validly. Wave 119's rejection set is now fully supported on
 the correct kernels; remaining leads stay the 2D kq8 kernel and any
 scheduler work a clean idle scaling re-measurement might justify.
+## 2026-12-03 - Thread pinning under ambient load: 30% WORSE, default 0 confirmed
+
+Wave 119, task TGE-IDLEAB (part 2). Tested `--pin-threads 1` vs the
+unpinned default at ~39% ambient load (the user's normal condition),
+4 interleaved pairs, 12 threads, 96-token generate:
+
+| pair | unpinned t/s | pinned t/s |
+|---|---:|---:|
+| 1 | 39.18 | 23.84 |
+| 2 | 36.84 | 24.50 |
+| 3 | 30.10 | 24.41 |
+| 4 | 33.65 | 25.90 |
+
+0/4 wins, mean -30%. Mechanism: pinning concentrates 12 workers onto the
+P-core list while the ambient load's unpinned threads migrate freely onto
+those same cores; the pinned workers cannot escape. Pinning shields nothing
+without reserving cores, and reserving cores is not available to a
+non-admin process. The unpinned default (0) is confirmed correct under
+realistic load; the historical unpinned-better measurement from the quiet
+2026-11-21 window also holds.
