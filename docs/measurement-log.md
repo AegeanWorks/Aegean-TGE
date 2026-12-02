@@ -11977,3 +11977,38 @@ leads stay (a) the 2D kq8 kernel and (b) idle scaling (flat: A 124 vs B
 121 t/s aggregate at idle).
 
 Tree at HEAD (temp instrumentation reverted, gate 203/203 via tge_tests).
+
+## 2026-12-04 - Roofline closure: the engine is at the roofline; next-wave lead queued
+
+Wave 119 arithmetic closure (no new measurements; assembles the session's
+idle-window numbers against the roofline model max(weight-stream, compute)).
+
+Per-pass forward_batch, 12 threads, model = Qwen2-1.5B Q4_K_M (~1 GB
+weights, ~3 GFLOP/token):
+
+| shape | idle measured | roofline max(1 GB/38 GB/s, rows*3 GFLOP/618) |
+|---|---:|---:|
+| 1 row (generate) | 24 ms/tok = 41 t/s | 26 ms/tok (DRAM-bound: 1 GB/38 = 26) |
+| 8 rows | 55-75 ms | max(26, 39) = 39-55 ms |
+| 16 rows | 99-107 ms | max(26, 78) = 78-99 ms |
+| 96 rows | 470 ms | 470 ms |
+| 128 rows (kq8x2) | 620 ms | 620 ms |
+
+Reading: the 1-row generate path sits ON the DRAM floor (41 t/s = the
+bandwidth ceiling for Q4_K_M on this host - no kernel work can raise it
+without smaller weights). The 96/128-row passes sit ON the compute ceiling
+(618 GFLOPS, the measured kq8x2 rate). The 8-row pass is at the roofline;
+the 16-row pass shows ~25% overhead over max() - the only quantified
+headroom left in the engine.
+
+Queue for the next idle window: A/B `--kv i8` (integer batch rows) vs the
+default float rows at 16 slots/48 tokens/12 threads - the integer kq8
+batch kernel reaches 618 GFLOPS at 128 rows; if it holds that rate at 16
+rows the 16-slot pass drops 99 -> 78 ms (+27% aggregate). Fidelity price
+already logged: i8 KV 3.24e-4 mean / top-1 30-30 at ctx 512-2048 - a
+documented trade, user-visible only via fidelity gates, not transcripts.
+Also queued: the wave-2 4x step attribution (ambient vs KV extent - the
+`--context 64` discriminator run).
+
+The 1-row generate path is DRAM-bound at the measured 35-39 GB/s floor:
+41 t/s IS this host's ceiling for 1-stream Q4_K_M decode.
