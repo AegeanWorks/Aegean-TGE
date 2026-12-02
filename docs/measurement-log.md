@@ -12072,3 +12072,27 @@ Campaign state: grouped qkv kq8 decode + grouped qkv x2 prefill landed
 default exonerated; prefetch/unroll/spin/speculative/gpu rejected with
 valid evidence; the re-admission pathology refuted (speculation luck).
 The engine is at the roofline on this host for these shapes.
+
+## 2026-12-04 - Fork-join overhead quantified: the 16-row overhead is the fork-joins
+
+Wave 119, TGE-2DKQ8 phase 3 refinement. Reassembling the traced numbers
+against the dispatch code locates the 16-row pass's ~21-29 ms overhead over
+max(weight-stream, compute):
+
+- forward_batch makes SEVEN batch_matvec calls per layer (wq/wk/wv grouped
+  = one fork-join; wo/gate/up/down = four separate fork-joins) = 112
+  fork-joins per pass x ~100-250 us each = 11-28 ms - matching the
+  16-row pass's ~21-29 ms overhead over max(weight-stream, compute).
+- The fix is NOT a new kernel: batch ALL SEVEN matrices into ONE fork-join
+  per layer (the grouped entry's one-input contract relaxes to per-group
+  inputs; the x2/x4 dots already exist and stay bit-identical per row).
+- Quantified: 112 fork-joins -> 28 (one per layer) = the fork-join overhead
+  /4; the 16-row pass 99-107 -> ~80-85 ms = +20-25% aggregate at 16 slots.
+  At 8 rows the quantize/dot trade nets ~+5-8%.
+
+Queued as TGE-2DKQ8 phase [2/3]: implement the rows-2D grouped dispatch
+(per-group inputs), bit-exact gate first (2D outputs byte-identical to the
+shipped per-row kernel), suite 203, then the idle ab-lownoise A/B (base =
+default float rows, cand = the 2D kernel; +3% median + winning sign to
+land). The wave-2 4x step attribution (ambient vs accumulator) rides the
+same window.
