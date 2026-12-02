@@ -11884,3 +11884,34 @@ above remain paired-sample valid; the per-pass 4x step needs a true <10%
 window to attribute cleanly (ambient drift vs a per-pass accumulator).
 
 Tree reverted to HEAD, suite 203 passing, nothing committed but this log.
+
+## 2026-12-04 - Correction: the idle C-D delta is speculation luck, not admissions
+
+Follow-up to the 2026-12-04 idle matrix (TGE-ADMIT phase 4). Per-pass fb
+tracing across the matrix, plus back-to-back traced C runs, splits the C-D
+delta into two independent effects:
+
+1. **Wave-2 pass cost is ambient, both paths.** C wave-2 narrow passes
+   (rows=8, n/pos identical to wave 1's 57-75 ms) run 233-270 ms; D wave-2
+   narrow passes (rows=8) run 241-294 ms in the same window. The step
+   aligns with wall-time ~3 s in every traced run regardless of config
+   (B tail 410 ms; D one pass 1703 ms) - ambient load ramp (22->47%),
+   not an engine effect. The kq8x2 kernel bench held 486-612 GFLOPS
+   across 8 back-to-back invocations (no clock/thermal decay), so the
+   step is host-contention, not silicon.
+2. **Speculation engagement is prompt-content.** D's prompt-16 stream
+   [15,198,151644,198,...] stays period-2: detect_period re-locks, wide
+   passes accept 6-12 tokens, 20 passes total. C's prompt-1 stream
+   [15,198,198,...,198,40,2776,4460,311,...] locks once, the greedy bonus
+   (40) breaks the trailing period, detect_period returns 0 forever, 55
+   passes at ~1 token/pass. Transcripts are identical within each run and
+   the histories are the documented ones above - the +71% lever compares
+   two different greedy streams, not admission mechanisms.
+
+Verdict: the admission path is exonerated (wave-1 fb identical 57-75 vs
+62-77 ms); TGE-ADMIT closes REFUTED-AS-FRAMED. The +71%/+87% lever is
+withdrawn. Genuine remaining leads: (a) raise per-row batch efficiency
+(the 2D kq8 kernel: 8-row passes run ~400 GFLOPS vs 618 at 128 rows);
+(b) aggregate throughput is FLAT in slots at idle (A 124 vs B 121 t/s) -
+passes are row-bound, so slots buy latency, not throughput; no scheduler
+fix can change that on this host.
