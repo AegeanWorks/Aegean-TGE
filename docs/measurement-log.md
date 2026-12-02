@@ -11849,3 +11849,38 @@ called by the scheduler), speculation death after one wide pass confirmed
 
 No code change this entry; tree at HEAD (grouped qkv + prefill landings),
 suite 203 passing.
+
+## 2026-12-04 - Re-admission pathology REFUTED: prompt-content artifact
+
+Wave 119, task TGE-ADMIT phase 3. Per-pass stderr tracing (temp, reverted)
+of the continuous scheduler across A/B/C/D/E configurations, plus two
+back-to-back traced C runs.
+
+Mechanism found: the traced slot's generated history is
+[15,198,198,198] at pass 5 -> detect_period locks period 1 -> one 48-row
+verify pass -> accepted 4x198 + greedy bonus 40 -> tail [..,198,40] is
+aperiodic -> detect_period 0 forever -> 1 token/pass for the rest. Same in
+config D (locks, runs wide 48/96-row passes accepting 6-12 tokens/pass,
+finishes in 20 passes) and B (one 96-row pass, then bare decode). The
+prompt-1 and prompt-16 greedy streams differ ([15,198,198,...,40,2776,...]
+vs [15,198,151644,198,...]), so prompt-16's stream stays period-2 and
+speculates far more. **The "short-admission pathology" is a prompt-content
+artifact: different prompts produce different greedy streams and different
+speculation luck. The admission mechanism itself (co-batched float rows vs
+kq8 prefill) makes no measurable difference to wave-1 pass cost (57-75 ms
+vs 62-77 ms).**
+
+The +71% "lever" from the idle matrix (21cfe21) is withdrawn: C vs D
+compares different greedy streams, not admission mechanisms. No admission
+pathology remains to fix.
+
+Corroborating data from the same window: every config's LATE passes are
+4x slower (C wave-2 steady 233 ms; B tail 410 ms; D one pass 1703 ms) with
+rows identical to their fast passes - consistent with sustained-load
+effects (the batched kernel bench holds ~500 GFLOPS across 8 back-to-back
+reps with no decay, so it is not a kernel/clock effect; ambient host load
+rose 22->47% during the window). Slot-scaling and re-admission verdicts
+above remain paired-sample valid; the per-pass 4x step needs a true <10%
+window to attribute cleanly (ambient drift vs a per-pass accumulator).
+
+Tree reverted to HEAD, suite 203 passing, nothing committed but this log.
