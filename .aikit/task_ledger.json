@@ -1,66 +1,16 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1796197905.05411,
-    "completed_head": "0a5b49f23f21504aa46d727793b8299e10e5152c",
-    "completed_tree": "9cdf88bc4845b9299b3299e9065b7cdc351e5b9e",
+    "active_phase": 3,
     "continuations": [],
-    "last_phase": "verification",
-    "lease_until": 1796205104.81939,
+    "last_phase": "in_progress",
+    "lease_until": 1796207230.78412,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
-    "status": "completed",
-    "task_id": "TGE-IDLEAB",
-    "updated_at": 1796197904.81939
+    "status": "in_progress",
+    "task_id": "TGE-ADMIT",
+    "updated_at": 1796200030.78412
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "description": "[1/2] Balanced band partitioning in the kq8 matvec entries (kill the uneven-tail per-call overhead)",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Bit-exact (rows independent, per-row dot unchanged); recovering the tail is worth up to +15-25% decode t/s and similar prefill; a handful of lines per entry",
-        "mitigation": "full 203-test suite (bitwise differentials cover decode ids); kq8d kernel A/B plus generate end-to-end at 12 threads interleaved; revert on any regression",
-        "risks": "contract: output values identical (same dots, same order per row) but row->band assignment changes, so any test asserting band boundaries would fail; dependency: none; concurrency: bands still disjoint, claim_chunks unchanged; state: none",
-        "why": "Thread-scaling shows a ~23% serial component at 12 threads (3.70/11.93/34.47 t/s at 1/4/12); band_rows = rows/(threads*4) integer division creates bands uneven by up to a full band (e.g. 49 bands, last 32 rows, at 8960 rows and 12 threads), and claim-order imbalance gives one claimer a 5th band -> a ~25% tail on each of the ~169 matvec calls per token"
-      },
-      "phase": "planning",
-      "phase_num": 2,
-      "plan_digest": "1f5aedfe29bde4ae2604d55af4669536aeaf56fee66f45aa2f75c753b286a5fe",
-      "status": "in_progress",
-      "task_id": "TGE-BALANCE",
-      "timestamp": 1796150632.01037,
-      "timestamp_str": "2026-12-01 21:43:52"
-    },
-    {
-      "agent": "vibe:wave119",
-      "checklists": "passed",
-      "description": "[2/2] REJECTED: balanced banding flat end-to-end (+0.0% at 12 threads); recorded the --format erratum (3 earlier kernel tables measured the float kernel) and the corrected decode ground truth (98% matvec, 12T optimal, ~23% serial component, TLB next suspect); suite 203 at HEAD",
-      "files_affected": [],
-      "phase": "verification",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-BALANCE",
-      "timestamp": 1796150777.71867,
-      "timestamp_str": "2026-12-01 21:46:17"
-    },
-    {
-      "agent": "vibe:wave119",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-BALANCE' completed successfully.",
-      "head": "90fd56e1026e7bd52419721d156935a96ddda21f",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-BALANCE",
-      "timestamp": 1796150792.68145,
-      "timestamp_str": "2026-12-01 21:46:32"
-    },
     {
       "agent": "vibe:wave119",
       "description": "[1/2] Re-measure the aligned Q8K scratch and token-tiled x2 loop with the correct --format q4k flags (both were silently measured on the float kernel)",
@@ -324,6 +274,46 @@
       "task_id": "TGE-IDLEAB",
       "timestamp": 1796197905.05411,
       "timestamp_str": "2026-12-02 10:51:45"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "[1/2] Find why the default short-admission path costs ~400 ms per re-admission; fix if mechanical",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Fixing it could nearly double continuous throughput at default settings for requests>slots workloads",
+        "mitigation": "203-test suite; transcript identity A/B (the +87% repro is itself the correctness check: identical first lines and content); ab-lownoise pairs; revert on any regression",
+        "risks": "contract: admission outputs (ids, slots) must stay identical; dependency: scheduler-only change, no kernel edits expected; concurrency: unchanged pass structure; state: KV purge timing is the suspect",
+        "why": "The 2026-12-03 discovery: continuous with default 1-token prompts runs 71.5 t/s vs 133.4 t/s through the long admission path on identical transcripts; ~400 ms per re-admission vs ~30 ms expected - the largest unexplained inefficiency in the engine"
+      },
+      "phase": "planning",
+      "phase_num": 2,
+      "plan_digest": "8e2c69d493d9b2637501fe55f2442826f3df0151cc2c1cbe5a6989c1be12c511",
+      "status": "in_progress",
+      "task_id": "TGE-ADMIT",
+      "timestamp": 1796198650.45072,
+      "timestamp_str": "2026-12-02 11:04:10"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 2,
+      "status": "in_progress",
+      "task_id": "TGE-ADMIT",
+      "timestamp": 1796199759.94753,
+      "timestamp_str": "2026-12-02 11:22:39"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "",
+      "files_affected": [],
+      "phase": "in_progress",
+      "phase_num": 3,
+      "status": "in_progress",
+      "task_id": "TGE-ADMIT",
+      "timestamp": 1796200030.78412,
+      "timestamp_str": "2026-12-02 11:27:10"
     }
   ],
   "version": 1
