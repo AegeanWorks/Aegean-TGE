@@ -11915,3 +11915,37 @@ withdrawn. Genuine remaining leads: (a) raise per-row batch efficiency
 (b) aggregate throughput is FLAT in slots at idle (A 124 vs B 121 t/s) -
 passes are row-bound, so slots buy latency, not throughput; no scheduler
 fix can change that on this host.
+
+## 2026-12-04 - TGE-ADMIT CLOSED: the admission-path lever withdrawn
+
+Correction to 21cfe21/852bee8. Per-pass fb tracing (temp instrumentation,
+reverted) across the A-E matrix settles the "short-admission pathology":
+
+1. **Narrow-pass cost is identical across admission paths.** Wave-1 fb:
+   C (co-batched float admission rows) 57-75 ms vs D (kq8 prefill +
+   shared-prefix table) 62-77 ms - same 8 rows, same positions. The
+   mechanism makes no measurable difference.
+2. **The C-D delta is greedy-stream periodicity, not admissions.** prompt-16
+   [15,198,151644,198,...] stays period-2: detect_period re-locks, wide
+   passes accept 6-12 tokens, 20 passes total. prompt-1's stream
+   [15,198,198,...,198,40,2776,4460,311,...] locks once, the greedy bonus
+   (40) breaks the trailing period, aperiodic forever, 55 passes at
+   ~1 token/pass. Transcripts identical within each run; the histories
+   above are the documented cause. **+71%/+87% lever withdrawn.**
+3. **Wave-2 4x step is ambient**: C wave-2 narrow passes 233-270 ms and D
+   wave-2 narrow passes 241-294 ms in the same window (identical rows=8);
+   transition at wall 2.5-3.2 s in every run regardless of config or
+   position (ctx-64 moved it earlier in time, not earlier in n). Kernel
+   bench holds 486-612 GFLOPS across 8 back-to-back invocations - no
+   clock/thermal decay; it is L3-resident (7.4 MiB weights) while the
+   continuous pass streams the full model from DRAM, so ambient DRAM
+   pressure hits it 4x. Attribution: ambient, not engine.
+
+Remaining genuine leads: (a) the 2D kq8 kernel - raise the few-row batch
+pass from ~400 GFLOPS (7.5 ms/row, row-bound) toward the 128-row rate
+(~612); slots buy latency, not throughput (A 124 vs B 121 t/s aggregate
+idle, row-bound passes); (b) nothing else the scheduler work justifies -
+scaling is flat idle and re-admissions are free-ish either way.
+
+TGE-ADMIT closes phase 5: refuted-as-framed, mechanism documented, no
+fix to land. Tree at HEAD, suite passing, temp instrumentation reverted.
