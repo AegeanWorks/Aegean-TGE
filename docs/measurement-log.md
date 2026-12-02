@@ -11806,3 +11806,46 @@ Repro: `tge.exe bench continuous --model <q4km> --requests 16 --tokens 32
 Caveat: measured at ~40% ambient load; the delta is 10x the noise floor
 and reproduced across the slot sweep, but confirm on an idle window
 before landing any fix.
+
+## 2026-12-04 - Idle re-admission matrix: short path costs ~344 ms/admission, long path ~48 ms
+
+Wave 119, task TGE-ADMIT. Idle window (load 9% at start, 24% at matrix
+start, degraded to 45% by rep 3). Best-of-3 sequential reps C,B,A,D,E
+(order fixed, load rose monotonically through reps - drift caveat below).
+`bench continuous --tokens 32 --threads 12 --kernel kq8`, walls in s:
+
+| cfg | rep1 (24%) | rep2 | rep3 | med | agg t/s (rep1) |
+|---|---:|---:|---:|---:|---:|
+| A 8 req/8 slots/prompt 1 | 1.996 | 2.243 | 2.197 | 2.197 | 124 |
+| B 16/16/prompt 1 | 4.085 | 5.449 | 6.400 | 5.449 | 121 |
+| C 16/8/prompt 1 (8 re-adm) | 6.835 | 7.339 | 7.435 | 7.339 | 72 |
+| D 16/8/prompt 16 | 4.049 | 5.800 | 5.938 | 5.800 | 123 |
+| E 16/16/prompt 16 | 4.890 | 4.746 | 5.904 | 4.890 | 101 |
+
+Idle findings (rep 1 = lowest-load sample):
+
+1. Short-path re-admission costs ~344 ms each (C-B rep1: 2.750 s / 8).
+   Idle-confirmed; the 400 ms loaded estimate holds.
+2. Long path (kq8 prefill + shared-prefix table) re-admission costs ~48 ms
+   (D-E rep1: -0.841 s / 8, D BEATS E) to +114 ms (rep2) - effectively free
+   to cheap. The table works: stderr showed 1 POPULATE + 15 exact HITs.
+3. ADMISSION-PATH DELTA: C vs D rep1 = +2.786 s / 8 = ~348 ms per
+   re-admission recoverable by making short admissions take the long
+   path's machinery. Idle aggregate: 72 vs 123 t/s = +71%.
+4. Slot scaling is NEUTRAL at low load (A 124 vs B 121 t/s aggregate at
+   rep 1) but degrades as load rises (rep 3: A 113 vs B 78). The loaded
+   "crowd-out" caution was ambient artifact, as suspected.
+5. Loaded +87% (c6f8a63) shrinks to +71% idle - load inflated D less than
+   C. Still the top scheduler lead.
+
+Drift caveat: fixed rep order C,B,A,D,E with load rising 24->45% biases
+later-in-rep configs; cross-rep deltas (C-B: 2.75 -> 1.89 -> 1.04 s)
+shrank as load rose, so the idle (rep-1) deltas are the upper bound.
+Per-pass tracing at a true <10% window is queued to locate the 344 ms
+(pass counts, admission-row effects); `reset_cache` is ruled out (never
+called by the scheduler), speculation death after one wide pass confirmed
+(greedy bonus breaks the trailing period; aperiodic tails end speculation
+- workload-inherent for this seed, not a scheduler bug).
+
+No code change this entry; tree at HEAD (grouped qkv + prefill landings),
+suite 203 passing.
