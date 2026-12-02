@@ -11735,3 +11735,24 @@ loaded scaling sweep is largely ambient-load artifact and needs
 re-measurement before further scheduler work is justified. The
 protocol precondition (load < 10%) stands: A/B verdicts on this host
 must come from windows like this one.
+## 2026-12-03 - Idle re-measurements: prefetch and 2-dot unroll validly rejected
+
+Wave 119, task TGE-IDLEAB. Both candidates from the erratum list, this time
+on the integer kq8d path, at ~27% ambient load with the paired harness
+(6 pairs each, 12 threads, pinned):
+
+| variant | base median | cand median | delta | wins | verdict |
+|---|---:|---:|---:|---|---|
+| software prefetch, 2 rows ahead | 35.09 t/s | 33.25 | -2.2% | 2/6 | REJECTED (valid now) |
+| two independent dots per iteration | 23.73 t/s | 24.82 | -1.6% | 3/6 | REJECTED (valid now; base median sagged as ambient load rose) |
+
+Both preserve the earlier direction: the HW prefetcher already covers the
+sequential weight stream, and out-of-order overlap across rows already
+provides the MLP an unroll would add. The 203-test suite passed on both
+variants; variant sources preserved at reports/w119-prefetch2-kernel.cpp and
+reports/w119-unroll2-kernel.cpp. Source reverted, suite 203 at HEAD.
+
+With these, every candidate invalidated by the erratum has been
+re-measured validly. Wave 119's rejection set is now fully supported on
+the correct kernels; remaining leads stay the 2D kq8 kernel and any
+scheduler work a clean idle scaling re-measurement might justify.
