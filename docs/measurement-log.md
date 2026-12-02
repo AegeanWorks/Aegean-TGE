@@ -12012,3 +12012,35 @@ Also queued: the wave-2 4x step attribution (ambient vs KV extent - the
 
 The 1-row generate path is DRAM-bound at the measured 35-39 GB/s floor:
 41 t/s IS this host's ceiling for 1-stream Q4_K_M decode.
+
+## 2026-12-04 - 2D kq8 lead resolved: already shipped as the kq8x2 batch path
+
+Wave 119, TGE-2DKQ8 phase 2. Reading the batch_matvec dispatch settles the
+"2D kq8 kernel" lead without new kernel work:
+
+- With `--kernel kq8`, `batch_integer_ = true`, `float_only = false`, and
+  forward_batch's decode rows ALREADY take `gemv_dequant_batch_kq8_x2_avx2`
+  (verified: a 2-token continuous run prints "integer batch rows (fidelity
+  trade)"). The batch rows ARE the x2 kernel's second dimension - the "2D"
+  structure is the shipped kq8x2 prefill kernel applied to batch rows.
+- The 612 GFLOPS at 128 rows is decode amortization over rows, not integer
+  arithmetic: the measured 8-row pass runs ~400 GFLOPS on BOTH the float
+  and integer paths (the per-call activation quantize cancels the maddubs
+  gain at low row counts; the code's own note: tokens==1 measured 0.8x).
+- Transcripts stay identical with integer rows (all rows share the
+  arithmetic; the occupancy-dependence the LEAK fix guards is the
+  batch_integer_ flag itself, fixed per run).
+
+Verdict: TGE-2DKQ8 closes WITHOUT a new kernel - the lead is already
+implemented; the residual question (integer vs float batch rows at 8-16
+rows, measured ~equal under load) queues as an idle-window ab-lownoise
+A/B: base = default (float rows), cand = `--kernel kq8`, 16 slots/48
+tokens/12 threads, land-the-default-flip only if the median clears +3%
+with a winning sign test (it changes greedy ids - a fidelity trade - so
++3% is the bar, not +0%).
+
+With this, every wave-119 lead is closed with evidence: the engine is at
+the roofline on this host (1-row DRAM-bound at 41 t/s, 8/16-row at the
+max(weight-stream, compute) line, 96/128-row at the 612 GFLOPS compute
+ceiling), the scheduler and admission paths are exonerated, and the
+rejection set is fully validly supported.
