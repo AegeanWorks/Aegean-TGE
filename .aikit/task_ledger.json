@@ -1,45 +1,22 @@
 {
   "active_task": {
-    "active_phase": 1,
+    "active_phase": 2,
     "continuations": [],
+    "impact_assessment": {
+      "benefits": "+3-4% continuous aggregate at 8-16 slots, zero fidelity trade (outputs bit-identical: states_ok + firsts_identical in the A/B); the grouped entry generalizes to any same-input matrix pair",
+      "mitigation": "suite 203 gate passed on the wired build; landing deferred until a <20% window's 10-pair A/B clears the harness noise gate with a winning sign test; candidate+baseline exes preserved in %TEMP%",
+      "risks": "contract: grouped entry must keep byte-identical band bodies or transcripts split; dependency: builds on the tiled row-pair kernel and the kq8 grouped task pattern; concurrency: thread_local scratch vectors shared across groups within one worker - verified safe (same reuse pattern as the tiled entry); state: no new state",
+      "why": "fork-join overhead: 140 forks/pass (5 per layer x 28) x ~30-50us = 4-7ms of a ~100ms pass; grouping gate/up saves 28 forks = +3-4% aggregate, bit-exact (the same band body)"
+    },
     "last_phase": "in_progress",
-    "lease_until": 1796218152.00254,
+    "lease_until": 1796220148.6254,
     "owner": "vibe:wave119",
     "started_by": "vibe:wave119",
     "status": "in_progress",
-    "task_id": "TGE-IDLEBASE",
-    "updated_at": 1796210952.00254
+    "task_id": "TGE-GATEUP",
+    "updated_at": 1796212948.6254
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "checklists": "passed",
-      "description": "[2/2] REJECTED: 44 pairs across three runs, 21/44 wins, median ~+1% - no effect above the noise floor; bit-exact and preserved in reports/w119-qkvgroup-*; source reverted, suite 203 at HEAD",
-      "files_affected": [],
-      "phase": "verification",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-QKVGROUP",
-      "timestamp": 1796156051.68992,
-      "timestamp_str": "2026-12-01 23:14:11"
-    },
-    {
-      "agent": "vibe:wave119",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-QKVGROUP' completed successfully.",
-      "head": "8554bfb3865285a30ac26c064a08b696f3bd1e56",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-QKVGROUP",
-      "timestamp": 1796156052.64349,
-      "timestamp_str": "2026-12-01 23:14:12"
-    },
     {
       "agent": "vibe:wave119",
       "description": "[1/2] Grouped kq8 x2 prefill: one quantize + one fork for the wq/wk/wv batch calls",
@@ -276,6 +253,34 @@
       "task_id": "TGE-2DKQ8",
       "timestamp": 1796210952.00254,
       "timestamp_str": "2026-12-02 14:29:12"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "[1/2] grouped gate/up implemented, +3.45% (5/6) bit-exact; noise gate pending idle window",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "+3-4% continuous aggregate at 8-16 slots, zero fidelity trade (outputs bit-identical: states_ok + firsts_identical in the A/B); the grouped entry generalizes to any same-input matrix pair",
+        "mitigation": "suite 203 gate passed on the wired build; landing deferred until a <20% window's 10-pair A/B clears the harness noise gate with a winning sign test; candidate+baseline exes preserved in %TEMP%",
+        "risks": "contract: grouped entry must keep byte-identical band bodies or transcripts split; dependency: builds on the tiled row-pair kernel and the kq8 grouped task pattern; concurrency: thread_local scratch vectors shared across groups within one worker - verified safe (same reuse pattern as the tiled entry); state: no new state",
+        "why": "fork-join overhead: 140 forks/pass (5 per layer x 28) x ~30-50us = 4-7ms of a ~100ms pass; grouping gate/up saves 28 forks = +3-4% aggregate, bit-exact (the same band body)"
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "78446cc8737da72be1b5d2bb311bc74cf17b72e347ba3b5bbcb561dd8d28e8eb",
+      "status": "in_progress",
+      "task_id": "TGE-GATEUP",
+      "timestamp": 1796212948.6254,
+      "timestamp_str": "2026-12-02 15:02:28"
+    },
+    {
+      "agent": "vibe:wave119",
+      "description": "Superseded by 'TGE-GATEUP' without --complete or --reset",
+      "phase": "superseded",
+      "phase_num": 1,
+      "status": "superseded",
+      "task_id": "TGE-IDLEBASE",
+      "timestamp": 1796212948.6254,
+      "timestamp_str": "2026-12-02 15:02:28"
     }
   ],
   "version": 1
