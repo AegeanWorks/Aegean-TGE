@@ -12145,3 +12145,20 @@ Landing deferred until a true <20% window clears the noise gate (10
 pairs). The change sits uncommitted in the working tree; the candidate
 exe is saved at %TEMP%/tge-ab-gateup.exe, baseline at
 %TEMP%/tge-ab-base.exe.
+
+## 2026-12-04 - Grouped gate/up fork-join REJECTED: true effect ~+1-2%, under the +3% bar
+
+Wave 119, TGE-GATEUP phase 3. Second A/B (10 pairs, same binaries, load
+21->37% mid-run): base 39.50, cand 40.83, median pair delta +0.96% (7/10),
+noise_gate_ok=false (deviation 4.11). Combined with the first A/B (+3.45%,
+5/6, deviation 2.55, gate false): the true effect is ~+1-3.5%, median
+~+2% - below the +3% landing bar on both windows' evidence. The fork-join
+cost refines to ~15-25 us each (28 saved forks = ~0.5-1 ms/pass).
+
+Verdict: REJECTED per the +3% protocol. Sources preserved at
+reports/w119-gateup-kernel.diff and reports/w119-gateup-model.diff; the
+bit-exact binaries preserved (%TEMP%/tge-ab-base.exe,
+tge-ab-gateup.exe) for a future idle re-run (20+ pairs) if a wave batches
+more forks (wo/down need cross-stage batching - not currently possible);
+reopen trigger: a true <15% window's 20-pair A/B clearing +3% with the
+noise gate. Reverted, rebuilt, suite 203/203 at HEAD.
