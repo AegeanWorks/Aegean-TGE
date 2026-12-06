@@ -12425,6 +12425,42 @@ verify GEMM uses but not the economics: verify rows are a minority of
 decode matvec time once speculation is engaged, so accelerating the
 non-verify steps with kq8d still buys ~1%. No code change.
 
+## 2026-12-06 - Fixed-12 verifier width retest under integer verify: -1.83% (4/12), rejected; cap knob kept opt-in
+
+Wave 129. Retest of idea-verdict-index :253/:254 (fixed 12-row
+speculative verify killed under float verify: steps halve 11 -> 6,
+throughput flat ~1.02x / 1.089x). Integer verify (waves 120/123/126)
+shares each weight pass across rows, so marginal drafted-row cost
+dropped - worth one retest with the adaptive width capped.
+
+Change: `verifier_width(streak, max_width = 32)` in cli_options.hpp
+plus `--verify-max N` on `bench sessions` (the only caller of the
+adaptive width; generate uses a fixed fused 6-row sweep). Default 32
+preserves shipped behavior exactly; unit test extended for cap cases.
+
+Method: same binary, interleaved ABBA, Qwen2.5-1.5B Q4_K_M,
+`bench sessions --sessions 2 --tokens 64 --threads 6`; base = default
+cap 32 (adaptive 6 -> 32), cand = --verify-max 12. 12 pairs
+(`reports/w129-ab-verifymax.ps1`, `reports/ab-w129-verifymax.json`,
+`reports/w129-verifymax.jsonl`):
+
+| arm | median t/s aggregate | median delta | wins | noise gate |
+|---|---:|---:|---:|---|
+| adaptive cap 32 (base) | 36.68 | - | - | - |
+| fixed cap 12 (cand) | 35.77 | **-1.83%** | 4/12 | not cleared (max dev 2.16) |
+
+All 26 runs (incl. warmups) state independent in the jsonl record
+(the runner's states_ok summary flag is a Write-Output capture
+artifact; per-run state lines were all independent). Wide passes at
+32 rows are not wasted work under integer verify - per-row marginal
+cost is low enough that the step-count win dominates.
+
+Verdict: REJECTED as default; adaptive 6 -> 32 stays. The
+--verify-max knob remains as an opt-in experiment flag (default
+unchanged, suite 204/204). Fixed-width verify is now killed under
+both arithmetics.
+
+
 
 
 
