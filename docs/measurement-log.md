@@ -12460,6 +12460,66 @@ Verdict: REJECTED as default; adaptive 6 -> 32 stays. The
 unchanged, suite 204/204). Fixed-width verify is now killed under
 both arithmetics.
 
+## 2026-12-06 - Threads 8 vs 12: +0.49% (8/12), no lever; band-staging spike flat (+0.4%/+2.8% micro), rejected
+
+Wave 130 (threads). An indicative sweep (8t 153.9 > 10t 151.2 >
+14t 142.3 > 16t 137.5 t/s at 16 slots) looked monotonic, but absolute
+rates had shifted with machine state, so it was retested paired:
+interleaved ABBA, 12 pairs, bench continuous 16x48, threads 8 vs 12
+(`reports/w130-ab-threads.ps1`, `reports/ab-w130-threads.json`):
+base (12t) median 137.88, cand (8t) 138.01, median delta **+0.49%**,
+wins 8/12, noise gate not cleared (max dev 2.6), states independent,
+firsts identical. The sweep ordering was drift between sequential
+runs. No thread-count change.
+
+Wave 131 (staging spike). The roadmap's named prefill suspect was
+strided output stores in `run_x2_band` (stride rows*4 bytes: 35.8 KB
+at gate/up, 607 KB at head). Spike: per-band token-major staging
+buffer + memcpy transpose at band end, values bit-identical (suite
+204/204 incl. memcmp parity). Micro gate (interleaved bench batch,
+6 rounds, median-of-middle; `reports/w131-micro.ps1`): gate
+8960x1536x512 **+0.4%**, down 1536x8960x512 Q6_K **+2.8%** (ranges
+overlap: B 30.3-34.2 ms, C 31.6-34.8 ms), head 151936x1536x128 Q6_K
+**+0.8%**, wo control -3.2% (sub-ms noise). Under the >=3%-on-both-
+shapes gate. REJECTED, reverted, rebuilt, suite 204/204 at HEAD.
+Store locality is not the prefill limiter on this host; the wave-119
+RIP attribution (bias chain ~27-38%, scalar d/dmin ~15%, spills)
+stands, and every bit-exact restructure of that chain measured flat.
+
+## 2026-12-06 - Campaign close-out (waves 120-131): roofline reached on measured shapes
+
+Landed this campaign: integer batch rows as the bench-continuous
+default (+108.85% flag A/B, +122.64% post-flip two-binary), the
+solo-row occupancy fix (204/204 failing-first), and the Q6_K quad dot
+(pooled +4.48%, 31/40). Bench continuous gained a phase breakdown
+(matvec 95-96% of pass; attn/norm noise at continuous contexts) and
+bench sessions an opt-in --verify-max knob (default unchanged).
+
+Rejected with evidence: --kv i8 as continuous default (-3.06%),
+float grouped gate/up under integer rows (-25.06%, kernel-choice
+confound identified), integer grouped gate/up (+1.46%, gate failed),
+duplicate gate/up quantize (micro-fit bound ~0.3%, closed without
+implementation), kq8d+speculation retest (+1.02%, killed permanently),
+fixed-12 verify retest (-1.83%, killed under both arithmetics),
+threads 8-vs-12 (+0.49%), band staging (+0.4%/+2.8% micro, gate
+failed). The idea-index tail scan found no other >=3%-credible
+mechanism; attention ceilings (tiled-attn analytic 0-2.2%, VNNI-attn
+kills, landed hoists/value-tile) were respected throughout.
+
+Remaining known gaps, honestly stated: (1) prefill vs llama.cpp at
+0.60x (1.5B Q4_K_M) / 0.73x (3B) - inside the kq8 kernel, attributed
+to bias-chain/scalar-decode/spill work that three bit-exact
+restructures and the staging spike could not move; (2) first request
+after idle pays a page-cache cliff on this 16 GiB host (6.6x decode
+penalty measured) - a host property no interleaved A/B can price a
+fix for. Reopen triggers: measured store/TLB or quantize share >=3%
+of kernel time on a quiet box with counters; AVX-512/VNNI hardware
+invalidating the spill analysis; or a >=5% mechanism appearing in a
+future profile. Until then the engine is at its measured roofline:
+1-row decode DRAM-bound, batch passes matvec-bound with the integer
+kernels at their measured rates.
+
+
 
 
 
