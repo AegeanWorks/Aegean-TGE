@@ -586,4 +586,11 @@ scripts/test.cmd passed.
 - **Context**: forward_batch batch rows defaulted to float (dequantize-then-dot) in bench continuous, with the integer Q8_K batch kernel behind --kernel kq8. The 2026-12-04 TGE-2DKQ8 entry queued an idle-window A/B and set the landing bar at +3% median with a winning sign test, because integer rows change near-tie logits (wave 104 priced a first-token flip on seed-25).
 - **Decision**: bench continuous starts with batch_integer on (batch_kq8 = true) and prints "integer batch rows (fidelity trade)"; --kernel float restores exact float rows. The library default stays off (batch_integer_ = false), so the occupancy-invariant float-only contract holds for library callers.
 - **Consequences**: 1.5B Q4_K_M, 16 slots x 48 tokens, 12 threads: same-binary flag A/B +108.85% median (8/8, noise gate cleared); two-binary post-flip A/B +122.64% median (6/6, noise gate cleared, firsts identical); sweep +166% to +189% at 2-8 slots and 48-token prompts; Q8_0 neutral. scripts/test.cmd passes 203 cases.
+### ADR-077: Q6_K quad dot in the integer batch kernel
+- **Date**: 2026-12-06
+- **Status**: Accepted
+- **Context**: run_x2_band shared Q4_K block decodes across four tokens but Q6_K only across pairs, while Q4_K_M files elevate the head and ffn_down to Q6_K (~42% of matvec compute on Qwen2.5-1.5B). Q6 micro rates ran 12-24% below Q4 at identical shapes.
+- **Decision**: Add dot_q6k_q8k_x4 (one shared six-bit decode, per-token op order identical to x2/single) and take quads for both kinds in run_x2_band; grouped and solo entries inherit it through the shared band body. Q6 memcmp coverage extended to tokens {2..9}.
+- **Consequences**: Micro: down +8.8%/+13.4%, head +21.3%/+15.7% at 16/64 tokens (Q4 control flat). E2E pooled over two 20-pair runs at 16 slots: median delta +4.48%, 31/40 wins (per-run noise gate not cleared; pooled sign test p~3e-4), firsts identical in all 80 runs, suite 204/204.
+
 

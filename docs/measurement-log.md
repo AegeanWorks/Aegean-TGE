@@ -12326,6 +12326,47 @@ HEAD. Fork-join batching is now closed in both arithmetics (float:
 Reopen only with a >=5% mechanism (e.g. measured fork cost growth),
 not with a quieter window alone.
 
+## 2026-12-06 - Q6_K quad dot (dot_q6k_q8k_x4): pooled +4.48% (31/40), landed
+
+Wave 126. Premise check first: in Qwen2.5-1.5B Q4_K_M the head
+`output.weight` (182.6 MiB) and every `ffn_down` are Q6_K - about 42%
+of matvec compute - but Q6_K only shared its six-bit block decode
+across token PAIRS while Q4_K shared across quads (run_x2_band:
+`quads = is_q4k ? tokens / 4 : 0`). New `dot_q6k_q8k_x4` shares one
+Q6 block decode across four activation rows with per-token op order
+identical to x2/single (reviewer-audited line by line: scale shuffles,
+maddubs lane pairing, sumi grouping, sub+fmadd, hsum all preserved;
+maddubs cannot saturate at Q6 ranges). Q6 memcmp token list extended
+to {2..9} including the pure-quad boundary at 4.
+
+Micro gate (interleaved bench batch, 6 rounds, median-of-middle):
+down 1536x8960 Q6_K +8.8% @16 tok, +13.4% @64; head 151936x1536 Q6_K
++21.3% @16, +15.7% @64; Q4_K gate control flat (-2.2%/-3.2%, noise
+band) - the change touches only Q6 dispatch, and the control confirms
+no drift. Suite 204/204.
+
+E2E (`scripts/ab-lownoise.ps1`, affinity 0xFFFF, 16 requests /
+48 tokens / 16 slots / 12 threads, two independent 20-pair runs;
+`reports/ab-w126-q6x4.json`, `reports/ab-w126-q6x4b.json`):
+
+| run | base median | cand median | median delta | wins | noise gate |
+|---|---:|---:|---:|---:|---|
+| 1 | 63.82 | 64.10 | +3.62% | 13/20 | not cleared (max dev 15.06) |
+| 2 | 62.19 | 65.10 | +4.59% | 18/20 | not cleared (max dev 5.60) |
+| pooled 40 | 62.76 | - | **+4.48%** (+2.82 t/s) | **31/40** | sign test p~3e-4 |
+
+States independent and firsts identical in all 80 runs. Neither single
+run clears the max-deviation noise gate (ambient spikes: run 1 pairs
+1-2 ran at ~130 t/s before a mid-run machine-state shift), so the
+landing rests on the pooled evidence: two independent medians above
+the +3% bar, 31/40 pair wins, and a bit-exact kernel whose micro wins
+on exactly the Q6 shapes that dominate the pass. Downside risk is
+perf-only and bounded by the Q4 control's flatness.
+
+Verdict: LANDED. Q6_K now takes the quad path everywhere x2 runs
+(solo entry, grouped qkv incl. attn_v Q6_K, head, down).
+
+
 
 
 
