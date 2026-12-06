@@ -94,7 +94,7 @@ void print_usage(std::FILE* stream = stdout) {
       "        --prompt-tokens N   prompt length batched with the decodes\n"
       "        --prefill-threads N prefill workers (default: all logical)\n"
       "        --kernel kq8|float  batched-row integer kernel (fidelity trade;\n"
-      "                         default float)\n"
+      "                         default kq8, float keeps exact float rows)\n"
       "        --vnni | --kv f16   optional VNNI / half-KV trades\n"
       "  generate [opts]      greedy decode and token-rate measurement\n"
       "        --model PATH     GGUF model to load\n"
@@ -3190,7 +3190,11 @@ int dispatch_main(int argc, char** argv) {
     bool kv_half = false;
     bool kv_q8 = false;
     bool kv_auto = false;
-    bool batch_kq8 = false;
+    // Integer batch rows by default (wave 120): paired A/B at 16 slots
+    // measured +108.85% median (8/8, noise gate cleared) over float rows
+    // on Q4_K_M, neutral on Q8_0. Printed as a fidelity trade below;
+    // --kernel float restores the exact float-only rows.
+    bool batch_kq8 = true;
     for (int index = 3; index < argc; ++index) {
       if (std::strcmp(argv[index], "--vnni") == 0) {
         vnni = true;

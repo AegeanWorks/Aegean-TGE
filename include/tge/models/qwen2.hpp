@@ -256,7 +256,8 @@ class Qwen2 {
     /// is occupancy-invariant (the recorded LEAK). Enabling it runs the same
     /// integer Q8_K batch kernels as the default prefill path over decode and
     /// verification rows; it changes near-tie logits, so callers must expose
-    /// it as an explicit fidelity trade (bench continuous --kernel kq8).
+    /// it as an explicit fidelity trade (bench continuous defaults it on
+    /// and labels it; --kernel float restores float-only rows).
     void set_batch_integer(bool enabled) { batch_integer_ = enabled; }
     bool batch_integer() const { return batch_integer_; }
 
