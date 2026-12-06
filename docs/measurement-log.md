@@ -12614,6 +12614,26 @@ noise_gate_ok true (max dev 0.05), ids prefix-identical. Width 24
 stands on both measured shapes (0.5B pooled +6.72% over 16; 3B
 +7.58% over 16 here, after +1.68% for 12-over-6 in wave 133).
 
+## 2026-12-06 - Fused width 28 vs 24: pooled +4.58% rel median but runs disagree (5.18% / 1.54%), rejected (wave 138)
+
+Width 28 vs default 24, 0.5B locked-repetition workload, two
+independent 12-pair runs (per-pair relative deltas used because the
+host rate plateau shifted ~3.5x mid-run-1; two base-arm processes also
+died truncated mid-prefill under system pressure and were rerun
+per-pair, dedupe-last). Run 1: median rel +5.18%, wins 9/12. Run 2:
+median rel +1.54%, wins 8/12. Pooled: median rel +4.58%, wins 17/24,
+ids prefix-identical in all 48 runs
+(`reports/w138-fusedw28.jsonl`, `reports/w138b-fusedw28.jsonl`).
+
+Verdict: REJECTED as default. The pooled median clears +3% but the
+confirming run's median (+1.54%) does not, magnitudes disagree by
+3.4x between runs, and width 32 already fell off a cliff (-5.37% vs
+24, wave 136) - the safe side of the cliff edge is 24, which is
+confirmed on both shapes (waves 135/137). Reopen only with a
+gate-cleared run at 28 in a stable window, or not at all: expected
+value (+2-4% locked-only) no longer justifies cliff risk.
+
+
 
 
 
