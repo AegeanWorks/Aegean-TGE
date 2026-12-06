@@ -12603,6 +12603,18 @@ eat the step-count win. No second run - the sign is negative.
 Width curve final: 6->12 +18.59%, 12->16 +10.7% pooled, 16->24
 +6.72% pooled, 24->32 -5.37%. Default stays 24.
 
+## 2026-12-06 - Width 24 confirmed on Llama-3B: +7.58% vs 16 (6/6, gate cleared) (wave 137)
+
+Regression guard for the landed wave-135 default on the second shape:
+interleaved ABBA, 6 pairs, Llama-3.2-3B Q4_K_M, locked-repetition
+prompt, --n 128 --threads 6 --speculative, --fused-width 16 vs 24
+(`reports/w137-ab-fusedw24-3b.ps1`, `reports/ab-w137-fusedw24-3b.json`):
+base median 11.81, cand 12.73, median delta **+7.58%**, wins 6/6,
+noise_gate_ok true (max dev 0.05), ids prefix-identical. Width 24
+stands on both measured shapes (0.5B pooled +6.72% over 16; 3B
++7.58% over 16 here, after +1.68% for 12-over-6 in wave 133).
+
+
 
 
 
