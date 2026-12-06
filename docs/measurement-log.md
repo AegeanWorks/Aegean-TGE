@@ -12396,6 +12396,36 @@ Default-threads sanity in the same window: bench continuous with no
 --threads flag ran 69.60 t/s aggregate at 16 slots (in band vs the
 12-thread A/B arms) - no default-threads issue to fix.
 
+## 2026-12-06 - kq8d tier + speculation retest under integer verify: +1.02% median (5/10), killed permanently
+
+Wave 128. Retest of idea-verdict-index :249/:252 ("kq8d head scope
+unreachable under float-only verify; substitutes, median 0.966x at
+2k"). The stated blocker is gone: verify rows now take the integer
+batch kernel under the wave-120/123 routing, so kq8d decode scopes
+(head, down) composing with speculation was retestable flag-only.
+
+Method: same binary, interleaved ABBA, Llama-3.2-3B Q4_K_M, greedy,
+--speculative, ~2003-token repetitive prompt (positions ~2k),
+--n 48 --threads 6; base = no kq8d, cand = --kq8d head,down.
+10 pairs (`reports/w128-ab-kq8dspec.ps1`, `reports/ab-w128-kq8dspec.json`):
+
+| arm | median decode t/s | median delta | wins | noise gate |
+|---|---:|---:|---:|---|
+| integer spec (base) | 8.36 | - | - | - |
+| + kq8d head,down (cand) | 8.56 | **+1.02%** | 5/10 | not cleared (max dev 15.47) |
+
+Spec engagement identical in all 22 runs (9 steps, 43 accepted,
+4.78/step both arms - drafts are prompt-lookup and acceptance did not
+change). One mid-run machine-state shift (prefill 23 -> 41 t/s at
+pair 3) inflates the deviation; the median is unaffected and is below
+the 1.03x retest bar under any pooling.
+
+Verdict: KILLED permanently. Integer verify changed which kernel the
+verify GEMM uses but not the economics: verify rows are a minority of
+decode matvec time once speculation is engaged, so accelerating the
+non-verify steps with kq8d still buys ~1%. No code change.
+
+
 
 
 
