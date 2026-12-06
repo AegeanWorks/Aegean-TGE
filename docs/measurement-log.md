@@ -12162,3 +12162,55 @@ tge-ab-gateup.exe) for a future idle re-run (20+ pairs) if a wave batches
 more forks (wo/down need cross-stage batching - not currently possible);
 reopen trigger: a true <15% window's 20-pair A/B clearing +3% with the
 noise gate. Reverted, rebuilt, suite 203/203 at HEAD.
+
+## 2026-12-06 - Integer batch rows become the bench-continuous default: +108.85% (8/8), +122.64% post-flip (6/6)
+
+Wave 120. Resolves the residual TGE-2DKQ8 question queued 2026-12-04
+(integer vs float batch rows at 16 slots, landing bar +3% median with a
+winning sign test). Hypothesis: the float batch rows dequantize K-quant
+weights and dot in float per row-pair, while the integer rows quantize
+activations once to Q8_K and share each weight-block decode across a
+token pair (kq8x2, grouped qkv in one fork-join) - at 16 rows the
+dequant, not the integer MACs, is the cost, so the integer path should
+win end-to-end even where isolated kernel benches read ~equal.
+
+Method: same binary, `--kernel float` vs `--kernel kq8`, interleaved
+ABBA pairs, affinity 0xFFFF, file redirection, warmups discarded,
+Qwen2.5-1.5B Q4_K_M, 16 requests / 48 tokens / 16 slots / 12 threads.
+Runner `reports/w120-ab-introws.ps1`, data `reports/ab-w120-introws.json`
+(+ `reports/w120-introws.jsonl`).
+
+| arm | median t/s aggregate | median delta | wins | noise gate |
+|---|---:|---:|---:|---|
+| float rows (base) | 30.85 | - | - | - |
+| integer rows (cand) | 63.52 | **+108.85%** | 8/8 | ok (max pair deviation 5.93) |
+
+All 16 runs: state independent, firsts identical across kernels (all 48
+ids). Shape sweep (single warm runs, same model): 2 slots 10.02 -> 28.15
+(+181%), 4 slots 16.87 -> 48.55 (+188%), 8 slots 26.38 -> 70.06 (+166%),
+48-token prompt at 8 slots 46.02 -> 132.92 (+189%); firsts identical to
+float in every shape. Q8_0 control (0.5B, warm): float 200.82 vs kq8
+205.16 t/s - neutral, firsts identical; the flip is a no-op where no
+K-quant weight takes the integer batch path. (The first Q8 float run
+read 7.99 t/s off a cold page cache - the documented cliff, discarded.)
+
+Landing scope: `bench continuous` default only (`batch_kq8` starts
+true, `apps/cli/main.cpp`). The library default stays off
+(`batch_integer_ = false`): the occupancy-invariant float-only contract
+for library callers is unchanged, the bench prints "integer batch rows
+(fidelity trade)", and `--kernel float` restores exact float rows. The
+fidelity price is the wave-104 one: near-tie flips are possible (a
+first-token 16 -> 15 was priced there on seed-25); on every wave-120
+seed workload the ids matched float exactly.
+
+Post-flip verification (two binaries, defaults exercised, no flags):
+base = pre-flip binary saved at %TEMP%/tge-ab-base-w120.exe, cand = new
+binary; `scripts/ab-lownoise.ps1`, 6 pairs, same shape
+(`reports/ab-w120-flip.json`): base median 31.80 (prints float-only
+rows), cand 70.72 (prints integer rows), median delta **+122.64%**,
+wins 6/6, noise_gate_ok true (max pair deviation 1.48), states_ok,
+firsts_identical. Suite: 203/203 via `scripts/test.cmd`.
+
+Verdict: LANDED. The +3% bar is cleared by more than an order of
+magnitude on both the flag A/B and the two-binary default A/B.
+

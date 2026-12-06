@@ -579,3 +579,11 @@ scripts/test.cmd passed.
 - **Context**: Wave 39 capped `--sequences auto` at 16 slots before the adaptive verifier; at 16 slots the 128-row budget allows at most 8 verifier rows per slot and the ramp passes dominate short-request runs.
 - **Decision**: Raise the cap to 32 slots (4 verifier rows per slot at the full budget), keeping the memory quotient as the lower-headroom limiter.
 - **Consequences**: 48 requests x 6 tokens auto: 48.4 -> 52.6 t/s mean (+7.6%, 3/3); 64 x 4: +28.6% mean (3/3); transcripts identical to generate. Host noise was severe; only interleaved pairs decided. Fixed-slot sweeps stay deferred.
+
+### ADR-076: Integer batch rows are the bench-continuous default
+- **Date**: 2026-12-06
+- **Status**: Accepted
+- **Context**: forward_batch batch rows defaulted to float (dequantize-then-dot) in bench continuous, with the integer Q8_K batch kernel behind --kernel kq8. The 2026-12-04 TGE-2DKQ8 entry queued an idle-window A/B and set the landing bar at +3% median with a winning sign test, because integer rows change near-tie logits (wave 104 priced a first-token flip on seed-25).
+- **Decision**: bench continuous starts with batch_integer on (batch_kq8 = true) and prints "integer batch rows (fidelity trade)"; --kernel float restores exact float rows. The library default stays off (batch_integer_ = false), so the occupancy-invariant float-only contract holds for library callers.
+- **Consequences**: 1.5B Q4_K_M, 16 slots x 48 tokens, 12 threads: same-binary flag A/B +108.85% median (8/8, noise gate cleared); two-binary post-flip A/B +122.64% median (6/6, noise gate cleared, firsts identical); sweep +166% to +189% at 2-8 slots and 48-token prompts; Q8_0 neutral. scripts/test.cmd passes 203 cases.
+
