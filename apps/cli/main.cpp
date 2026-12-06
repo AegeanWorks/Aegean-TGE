@@ -125,6 +125,8 @@ void print_usage(std::FILE* stream = stdout) {
       "                         temperature-only sampling (other cuts fall back);\n"
       "                         greedy prompts with repeated 4-grams are automatic\n"
       "        --no-speculative disable the automatic repetitive-prompt path\n"
+      "        --fused-width N  speculative verifier sweep rows when locked\n"
+      "                         (default 12; baseline lock entry stays 6)\n"
       "        --no-fuse        A/B gate: disable fused steady state (baseline\n"
       "                         correction-forward path, same binary)\n"
       "        --no-skip        A/B gate: disable SKIP-locked fast path\n"
@@ -524,9 +526,16 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
                      tge::models::SparseConfig sparse,
                      const std::string& gpu_mode, bool disable_fuse = false,
                      bool disable_skip = false,
-                     const std::string& tokenizer_cache_dir = std::string()) {
+                     const std::string& tokenizer_cache_dir = std::string(),
+                     int fused_width = 12) {
   if (count <= 0) {
     std::fprintf(stderr, "generate: token count must be positive\n");
+    return 2;
+  }
+  if (fused_width < 2 ||
+      fused_width > tge::models::Qwen2::kVerifierMaxRows) {
+    std::fprintf(stderr, "generate: --fused-width must be within 2..%d\n",
+                 tge::models::Qwen2::kVerifierMaxRows);
     return 2;
   }
   // The one-notch caller/process priority ladder is applied once in main() so
@@ -817,10 +826,10 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
   bool fused = false;
   while (static_cast<int>(generated.size()) < count &&
          (generated.empty() || !config.is_end_token(generated.back()))) {
-    if (!disable_fuse && fused && speculate && position + tge::models::Qwen2::kSpeculativeBatch <=
+    if (!disable_fuse && fused && speculate && position + fused_width <=
                                  model->max_context()) {
-      int draft5[5];
-      if (!prompt_lookup_draft(history, draft5, 5)) {
+      int drafts[tge::models::Qwen2::kVerifierMaxRows - 1];
+      if (!prompt_lookup_draft(history, drafts, fused_width - 1)) {
         // No drafts: the bonus KV was never written, so one 1-row forward of
         // the last token writes it and recovers current logits, emit one
         // plain token exactly like the single-token path, then resume
@@ -863,31 +872,30 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
         }
         continue;
       } else {
-        int feed[tge::models::Qwen2::kSpeculativeBatch];
+        int feed[tge::models::Qwen2::kVerifierMaxRows];
         feed[0] = history.back();
-        for (int index = 0; index < 5; ++index) {
-          feed[index + 1] = draft5[index];
+        for (int index = 0; index < fused_width - 1; ++index) {
+          feed[index + 1] = drafts[index];
         }
-        int predicted[tge::models::Qwen2::kSpeculativeBatch];
+        int predicted[tge::models::Qwen2::kVerifierMaxRows];
         const auto v0 = Clock::now();
         // feed[0] (the bonus id) is written as a new KV row at vpos by this
         // verify along with the 5 drafts -- it was never resident, which is
         // exactly the correction forward this path deletes. One pass total.
         const int vpos = position - 1;
         if (no_penalty) {
-          model->verify_draft(feed, tge::models::Qwen2::kSpeculativeBatch,
-                              vpos, predicted);
+          model->verify_draft(feed, fused_width, vpos, predicted);
         } else {
-          const float* rows = model->verify_draft_logits(
-              feed, tge::models::Qwen2::kSpeculativeBatch, vpos);
+          const float* rows =
+              model->verify_draft_logits(feed, fused_width, vpos);
           if (static_cast<int>(scores.size()) < vocab_size) {
             scores.assign(static_cast<std::size_t>(vocab_size), 0.0F);
           }
           // Row i is penalized with the history as of feed[i]: history
           // already holds feed[0], so push feed[1..i] before each row.
           std::vector<int> widened = history;
-          widened.reserve(history.size() + 6);
-          for (int index = 0; index < 6; ++index) {
+          widened.reserve(history.size() + fused_width);
+          for (int index = 0; index < fused_width; ++index) {
             if (index >= 1) {
               widened.push_back(feed[index]);
             }
@@ -905,7 +913,8 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
         fwd_seconds += std::chrono::duration<double>(v1 - v0).count();
 
         int accepted = 0;
-        while (accepted < 5 && predicted[accepted] == feed[accepted + 1]) {
+        while (accepted < fused_width - 1 &&
+               predicted[accepted] == feed[accepted + 1]) {
           ++accepted;
         }
         const int corrected = predicted[accepted];
@@ -932,15 +941,16 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
         ++spec_steps;
         spec_accepted += accepted;
         spec_output += accepted + (stopped ? 0 : 1);
-        spec_verify_rows += tge::models::Qwen2::kSpeculativeBatch;
+        spec_verify_rows += fused_width;
         if (stopped || static_cast<int>(generated.size()) >= count) {
           break;
         }
-        if (accepted == 5) {
-          // Full accept: 5 drafts + bonus emitted, bonus at vpos + 6. Next
-          // un-generated position is vpos + 7; next fused feed[0] (= bonus)
+        if (accepted == fused_width - 1) {
+          // Full accept: fused_width-1 drafts + bonus emitted, bonus at
+          // vpos + fused_width. Next un-generated position is
+          // vpos + fused_width + 1; next fused feed[0] (= bonus)
           // re-verifies at position - 1. Chain fused.
-          position = vpos + 7;
+          position = vpos + fused_width + 1;
           continue;
         }
         // Partial: correction forward exactly like the baseline. Corrected
@@ -2368,6 +2378,7 @@ int run_generate(int argc, char** argv) {
   tge::models::AttentionMode attention_mode = tge::models::AttentionMode::Auto;
   bool speculative = false;
   bool no_speculative = false;
+  int fused_width = 12;
   bool disable_fuse = false;
   bool disable_skip = false;
   bool vnni = false;
@@ -2457,6 +2468,8 @@ int run_generate(int argc, char** argv) {
       prompt_from_file = true;
     } else if (std::strcmp(flag, "--n") == 0) {
       ok = parse_int(value, count);
+    } else if (std::strcmp(flag, "--fused-width") == 0) {
+      ok = parse_int(value, fused_width);
     } else if (std::strcmp(flag, "--threads") == 0) {
       ok = parse_int(value, threads);
     } else if (std::strcmp(flag, "--prefill-threads") == 0) {
@@ -2627,7 +2640,7 @@ int run_generate(int argc, char** argv) {
                           kq8d_attn, kv_half, kv_q8,
                           kv_auto, prefetch, prefill_threads, pin_threads != 0,
                           sparse, gpu_mode, disable_fuse, disable_skip,
-                          resolved_tokenizer_cache);
+                          resolved_tokenizer_cache, fused_width);
 }
 
 int run_gemm_bench(int argc, char** argv, int first) {

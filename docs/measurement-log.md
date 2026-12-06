@@ -12519,6 +12519,47 @@ future profile. Until then the engine is at its measured roofline:
 1-row decode DRAM-bound, batch passes matvec-bound with the integer
 kernels at their measured rates.
 
+## 2026-12-06 - Prefill-threads 12 retest: -5.35% (0/8), default 16 stands (wave 132)
+
+Flag-only confirmation in the current kernel era (index :207 /
+wave 18 had retested this under earlier kernels): interleaved ABBA,
+8 pairs, generate on Qwen2.5-1.5B Q4_K_M, 1133-token prompt,
+--prefill-threads 16 (default) vs 12, metric prefill tok/s
+(`reports/ab-w132-prefillthr.json`): base median 70.1, cand 66.4,
+median delta **-5.35%**, wins 0/8, noise gate cleared. Prefill pool
+routing already uses a 12-worker mid pool for matvec at mid shapes;
+the 16-wide attention pool is doing real work. No change.
+
+## 2026-12-06 - Fused speculative sweep width 6 -> 12 as generate default: +18.59% (12/12) on 0.5B, +1.68% (5/6) on 3B, landed
+
+Wave 133. The generate fused steady state (locked repetition after a
+full-accept baseline step) was hardcoded at a 6-row sweep (bonus +
+5 drafts) while sessions/continuous already widen adaptively - and
+wave 129 proved wide integer passes are not wasted work. Parameterized
+the fused branch only: `--fused-width N` (2..32, draft caps raised
+6 -> 31 in draft.hpp; baseline lock-entry path untouched at 6).
+
+0.5B Q8_0, locked-repetition prompt (1133 tok), --n 256 --threads 6
+--speculative, interleaved ABBA 12 pairs, width 6 vs 12
+(`reports/w133-ab-fusedw.ps1`, `reports/ab-w133-fusedw.json`):
+base median 36.96, cand 43.67, median delta **+18.59%**, wins 12/12,
+noise_gate_ok true (max dev 1.43), ids prefix-identical in all pairs.
+Steps halve (43 -> 23) at identical verifier-row totals (254): the
+weight-stream pass is shared across twice the tokens.
+
+3B Q4_K_M confirm cell, --n 128, 6 pairs
+(`reports/w133b-fusedw3b.jsonl`; two server restarts forced a
+per-pair rerun, pooled here): median delta **+1.68%**, wins 5/6, ids
+prefix-identical. No regression on the second shape; the gain is
+smaller where the single-stream decode is deeper in the DRAM bound.
+
+Verdict: LANDED as default (fused_width = 12; --fused-width 6
+restores). Scope is locked-repetition generate only - non-locked
+prompts never chain into the fused branch and are unaffected by
+construction. Suite 204/204; default-behavior sanity reproduces the
+12-row stats (23 steps, 254 verifier rows).
+
+
 
 
 

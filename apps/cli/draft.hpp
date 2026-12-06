@@ -33,7 +33,7 @@ inline void complete_draft_tail(int* draft, int filled, int need) {
 inline bool bigram_chain_draft(const std::vector<int>& history, int* draft,
                                int need) {
   const int length = static_cast<int>(history.size());
-  if (length < 2 || need < 1 || need > 6) {
+  if (length < 2 || need < 1 || need > 31) {
     return false;
   }
   int prev = history.back();
@@ -117,7 +117,7 @@ inline int recent_period(const std::vector<int>& history) {
 /// exactly one substitution. Last resort after exact spans and bigram chain.
 inline bool gapped_draft(const std::vector<int>& history, int* draft, int need) {
   const int length = static_cast<int>(history.size());
-  if (need < 1 || need > 6) {
+  if (need < 1 || need > 31) {
     return false;
   }
   for (int end = length - 2; end >= 1; --end) {
@@ -203,7 +203,7 @@ inline bool prompt_lookup_draft(const std::vector<int>& history, int* draft,
   if (verify_rows != nullptr) {
     *verify_rows = 6;
   }
-  if (need < 1 || need > 6) {
+  if (need < 1 || need > 31) {
     return false;
   }
   const int length = static_cast<int>(history.size());
