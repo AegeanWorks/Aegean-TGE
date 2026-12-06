@@ -12366,6 +12366,37 @@ perf-only and bounded by the Q4 control's flatness.
 Verdict: LANDED. Q6_K now takes the quad path everywhere x2 runs
 (solo entry, grouped qkv incl. attn_v Q6_K, head, down).
 
+## 2026-12-06 - Duplicate gate/up quantize elimination closed by micro-fit bound (<1.5% ceiling, under the +3% bar)
+
+Wave 127. The architect's provisional pick was eliminating the
+duplicate activation quantize: gate and up are separate per-matrix
+`batch_matvec` calls on the same `batch_h_` input in forward_batch
+(and in the prefill chunk path), each re-quantizing the identical rows
+to Q8_K inside the x2 entry (`quantize_row_q8k`, scalar, on the
+calling thread before the fork). Wave 124's integer grouping already
+removed this duplicate along with a fork-join and measured +1.46%
+(12/20, gate failed) - the remaining Alt-2 framing was quantize-only,
+per-matrix banding preserved.
+
+Micro-fit instead of implementing: `bench batch --kernel kq8x2`
+(cols 1536, repeat 5) at tokens 16/64 across rows 256/1536/8960 gives
+times 0.259/0.315/0.851 ms @16 and 0.350/0.745/2.883 ms @64. Linear
+fit time = a + b*rows: intercept a = 0.242 ms @16 tok, 0.276 ms @64
+tok. The intercept (quantize + fork + dispatch) barely moves when
+token count quadruples, so the duplicate quantize share is
+(a64-a16)/(64-16) = 0.0007 ms per token-row per call; per pass that is
+28 layers x ~32 rows x 0.0007 = ~0.64 ms against a ~235 ms pass
+(**~0.3%**; even attributing the whole intercept delta generously
+caps it under ~1.5%). Under the +3% landing bar by arithmetic alone.
+
+Verdict: CLOSED without implementation. Reopen trigger: a measured
+quantize share >= 3% of pass time (e.g. if a future kernel change
+makes quantize the bottleneck), not a quieter measurement window.
+Default-threads sanity in the same window: bench continuous with no
+--threads flag ran 69.60 t/s aggregate at 16 slots (in band vs the
+12-thread A/B arms) - no default-threads issue to fix.
+
+
 
 
 
