@@ -107,6 +107,14 @@ TGE_TEST(verifier_width_widens_only_after_two_full_accepts) {
   TGE_CHECK(tge::cli::verifier_width(1) == 6);
   TGE_CHECK(tge::cli::verifier_width(2) == 32);
   TGE_CHECK(tge::cli::verifier_width(9) == 32);
+  // Wave-129 cap (retest of fixed-width verify under integer rows):
+  // the cap binds the wide tier and, below 6, the narrow tier too.
+  TGE_CHECK(tge::cli::verifier_width(0, 12) == 6);
+  TGE_CHECK(tge::cli::verifier_width(2, 12) == 12);
+  TGE_CHECK(tge::cli::verifier_width(9, 12) == 12);
+  TGE_CHECK(tge::cli::verifier_width(0, 4) == 4);
+  TGE_CHECK(tge::cli::verifier_width(2, 4) == 4);
+  TGE_CHECK(tge::cli::verifier_width(9, 64) == 32);
 }
 
 TGE_TEST(detect_period_reads_only_confirmed_cycles) {

@@ -2046,7 +2046,13 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
 
 int command_sessions_bench(const std::string& path, int sessions, int tokens,
                            int threads_per_session, int context,
-                           bool pin_threads, bool kv_half, bool kv_q8) {
+                           bool pin_threads, bool kv_half, bool kv_q8,
+                           int verify_max = 32) {
+  if (verify_max < 1 || verify_max > tge::models::Qwen2::kVerifierMaxRows) {
+    std::fprintf(stderr, "bench sessions: --verify-max must be within 1..%d\n",
+                 tge::models::Qwen2::kVerifierMaxRows);
+    return 2;
+  }
   if (sessions <= 0 || tokens <= 0) {
     std::fprintf(stderr,
                  "bench sessions: sessions and tokens must be positive\n");
@@ -2091,7 +2097,8 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
 
   for (int index = 0; index < sessions; ++index) {
     workers.emplace_back(
-        [&models, &generated, &ready, &done, &go, index, tokens, seed_token]() {
+        [&models, &generated, &ready, &done, &go, index, tokens, seed_token,
+         verify_max]() {
           tge::models::Qwen2& model = *models[static_cast<std::size_t>(index)];
           std::vector<int>& out = generated[static_cast<std::size_t>(index)];
           out.reserve(static_cast<std::size_t>(tokens));
@@ -2149,7 +2156,8 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
                 continue;
               }
             }
-            const int width = tge::cli::verifier_width(spec_streak);
+            const int width =
+                tge::cli::verifier_width(spec_streak, verify_max);
             const int remaining = tokens - static_cast<int>(out.size());
             // A non-fused pass emits accepted drafts plus the bonus, so one
             // position must stay free; a fused pass starts at row 0 (the
@@ -3294,6 +3302,7 @@ int dispatch_main(int argc, char** argv) {
     int threads_per_session = 0;
     int context = 0;
     int pin_threads = 0;
+    int verify_max = 32;
     bool kv_half = false;
     bool kv_q8 = false;
     bool kv_auto = false;
@@ -3309,6 +3318,7 @@ int dispatch_main(int argc, char** argv) {
       else if (std::strcmp(flag, "--sessions") == 0) ok = parse_int(value, sessions);
       else if (std::strcmp(flag, "--tokens") == 0) ok = parse_int(value, tokens);
       else if (std::strcmp(flag, "--threads") == 0) ok = parse_int(value, threads_per_session);
+      else if (std::strcmp(flag, "--verify-max") == 0) ok = parse_int(value, verify_max);
       else if (std::strcmp(flag, "--context") == 0) ok = parse_int(value, context);
       else if (std::strcmp(flag, "--kv") == 0) {
         tge::cli::KvSelection selection{kv_half, kv_q8, kv_auto};
@@ -3340,7 +3350,8 @@ int dispatch_main(int argc, char** argv) {
     }
     return command_sessions_bench(model_path, sessions, tokens,
                                   threads_per_session, context,
-                                  pin_threads != 0, kv_half, kv_q8);
+                                  pin_threads != 0, kv_half, kv_q8,
+                                  verify_max);
   }
 
   if (command == "plan") {

@@ -238,8 +238,10 @@ inline std::string command_usage(std::string_view command) {
 /// accepts: six until the lock has proven itself twice, then the whole row
 /// budget (32). A partial accept resets the streak, so a broken lock pays at
 /// most one wide pass.
-inline int verifier_width(int full_accept_streak) {
-  return full_accept_streak >= 2 ? 32 : 6;
+inline int verifier_width(int full_accept_streak, int max_width = 32) {
+  const int wide = max_width < 32 ? max_width : 32;
+  const int narrow = max_width < 6 ? max_width : 6;
+  return full_accept_streak >= 2 ? wide : narrow;
 }
 
 /// Smallest period 1-4 confirmed by the last `2 * period` comparisons of
@@ -286,7 +288,8 @@ inline std::string bench_subcommand_usage(std::string_view subcommand) {
   }
   if (subcommand == "sessions") {
     return "usage: tge bench sessions --model PATH [--sessions N] [--tokens N] "
-           "[--threads N] [--context N] [--kv T] [--pin-threads 1|0]\n";
+           "[--threads N] [--context N] [--kv T] [--pin-threads 1|0] "
+           "[--verify-max N]\n";
   }
   if (subcommand == "continuous") {
     return "usage: tge bench continuous --model PATH [--requests N] "
