@@ -12559,6 +12559,24 @@ prompts never chain into the fused branch and are unaffected by
 construction. Suite 204/204; default-behavior sanity reproduces the
 12-row stats (23 steps, 254 verifier rows).
 
+## 2026-12-06 - Fused sweep width 12 -> 16 confirmed (+10.55% gate-cleared run 2, pooled 22/24), default flipped
+
+Wave 134. Width 16 vs the wave-133 default 12, same locked-repetition
+0.5B workload, interleaved ABBA (`reports/w134-ab-fusedw16.ps1`):
+run 1 median **+10.97%**, wins 10/12, ids prefix-identical, noise gate
+failed only on a machine-state transition pair (base 65.55 mid-shift
+at ~140 t/s plateau vs stable ~42-48 t/s pairs; stable-pair deltas
+cluster +4.3..+6.0 t/s). Run 2: median **+10.55%**, wins **12/12**,
+noise_gate_ok true (max dev 3.3), ids prefix-identical
+(`reports/ab-w134b-fusedw16.json`). Pooled: 22/24 wins, both medians
+>+10%.
+
+Verdict: LANDED. Fused default is now 16 rows (--fused-width 12/6
+restore narrower sweeps). Locked-shape decode keeps improving with
+width because the integer verify pass shares one weight stream across
+all rows; the binding cost is steps, not rows.
+
+
 
 
 

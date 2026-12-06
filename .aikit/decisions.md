@@ -598,6 +598,13 @@ scripts/test.cmd passed.
 - **Context**: generate's fused speculative steady state (locked repetition) was frozen at a 6-row sweep while bench sessions/continuous widen adaptively to 32/62 under integer verify (wave 129: wide passes are not wasted work under integer rows). Fixed-12 had been killed in sessions vs adaptive-32, but generate's alternative to 12 was 6, never retested.
 - **Decision**: Parameterize the fused branch with --fused-width (default 12; baseline lock-entry stays at 6; draft.hpp caps raised 6 -> 31). Non-locked prompts never enter the fused branch and are unaffected.
 - **Consequences**: 0.5B locked repetition: +18.59% median decode (12/12 pairs, noise gate cleared, ids prefix-identical, steps 43 -> 23 at identical verifier rows). Llama-3B confirm: +1.68% median (5/6), no regression. Suite 204/204.
+### ADR-079: Fused speculative sweep defaults to 16 rows
+- **Date**: 2026-12-06
+- **Status**: Accepted (supersedes the width in ADR-078)
+- **Context**: Wave 133 landed fused width 12 (+18.59% on 0.5B locked). Width 16 vs 12 retested on the same workload.
+- **Decision**: Default --fused-width to 16 (baseline lock-entry stays 6; flag restores narrower sweeps).
+- **Consequences**: Two independent 12-pair runs: medians +10.97% (10/12, gate failed on a machine-state transition pair) and +10.55% (12/12, gate cleared); ids prefix-identical in all 48 runs. Pooled 22/24 wins.
+
 
 
 
