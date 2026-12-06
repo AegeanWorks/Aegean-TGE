@@ -1703,11 +1703,12 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
     const int active_count = static_cast<int>(batch_tokens.size());
 
     // Long prompts are admitted through the default prefill path. They keep
-    // the same arithmetic as `generate` (integer Q8_K prefill; the float-only
-    // decode rows are untouched) and reuse the shared-prefix table, so an
-    // identical prompt is prefilled once -- KV rows and final logits -- and
-    // copied for the rest instead of being recomputed as float batch rows.
-    // Short prompts stay on the co-batched float path: a one-row admission is
+    // the same arithmetic as `generate` (integer Q8_K prefill; the decode
+    // rows keep their configured batch arithmetic) and reuse the
+    // shared-prefix table, so an identical prompt is prefilled once -- KV
+    // rows and final logits -- and copied for the rest instead of being
+    // recomputed as batch rows.
+    // Short prompts stay on the co-batched batch path: a one-row admission is
     // cheaper there and the table (16-token minimum) cannot serve it anyway.
     if (prompt_tokens >= 16) {
       while (admitted < requests) {
@@ -1737,8 +1738,9 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
       }
     } else {
       // Admit every free slot that fits the remaining prefill-row budget in
-      // this pass. forward_batch is row-independent and float-only, so
-      // co-batching the admissions is bit-identical and removes the ramp.
+      // this pass. forward_batch rows are occupancy-invariant (one
+      // arithmetic per run, solo rows included), so co-batching the
+      // admissions is bit-identical and removes the ramp.
       admissions.clear();
       int row_budget = kBatchRows - active_count;
       if (row_budget < 0) {
@@ -1776,7 +1778,8 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
     }
     // Multi-slot greedy speculation, gated on a proven period-1 lock (four
     // equal trailing tokens) and spare rows. Verification rows are ordinary
-    // decode rows in this same float-only forward_batch, so the greedy id
+    // decode rows in this same forward_batch (one arithmetic for every
+    // row), so the greedy id
     // stream is identical to the non-speculative path.
     std::vector<int> extra_first(static_cast<std::size_t>(active_count), -1);
     std::vector<int> spec_token(static_cast<std::size_t>(active_count), -1);

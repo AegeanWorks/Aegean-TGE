@@ -1431,6 +1431,142 @@ std::vector<std::uint8_t> build_phi_model(bool patterned) {
   return out;
 }
 
+
+/// Q4_K sibling of build_phi_model: same fused phi3 layout at dim=256
+/// (K-quant rows must be a multiple of 256 columns), patterned fill only.
+/// Exists for the forward_batch occupancy test below: with zero or Q8_0
+/// weights the integer-batch dispatch divergence is invisible.
+std::vector<std::uint8_t> build_phi_q4k_model() {
+  std::vector<std::uint8_t> out;
+  put_u32(out, 0x46554747u);  // "GGUF"
+  put_u32(out, 3);
+  put_u64(out, 10);  // tensors
+  put_u64(out, 11);  // metadata entries (same keys as build_phi_model)
+  put_string(out, "general.architecture");
+  put_u32(out, 8);
+  put_string(out, "phi3");
+  put_phi_key_u32(out, "phi3.block_count", 1);
+  put_phi_key_u32(out, "phi3.embedding_length", 256);
+  put_phi_key_u32(out, "phi3.feed_forward_length", 256);
+  put_phi_key_u32(out, "phi3.attention.head_count", 2);
+  put_phi_key_u32(out, "phi3.attention.head_count_kv", 1);
+  put_phi_key_u32(out, "phi3.context_length", 16);
+  put_phi_key_f32(out, "phi3.attention.layer_norm_rms_epsilon", 1e-5F);
+  put_phi_key_f32(out, "phi3.rope.freq_base", 10000.0F);
+  put_phi_key_u32(out, "phi3.rope.dimension_count", 128);  // head_dim
+  put_phi_key_u32(out, "tokenizer.ggml.eos_token_id", 32000);
+
+  // Q4_K rows are 144 bytes per 256 columns; F32 rows are dense.
+  struct Entry {
+    const char* name;
+    bool f32;
+    std::uint64_t ne0;
+    std::uint64_t ne1;
+    std::uint64_t bytes;
+  };
+  const Entry entries[] = {
+      {"token_embd.weight", false, 256, 64, 64 * 144},
+      {"output.weight", false, 256, 64, 64 * 144},
+      {"output_norm.weight", true, 256, 0, 256 * 4},
+      {"blk.0.attn_norm.weight", true, 256, 0, 256 * 4},
+      {"blk.0.ffn_norm.weight", true, 256, 0, 256 * 4},
+      {"blk.0.attn_qkv.weight", false, 256, 512, 512 * 144},
+      {"blk.0.attn_output.weight", false, 256, 256, 256 * 144},
+      {"blk.0.ffn_up.weight", false, 256, 512, 512 * 144},
+      {"blk.0.ffn_down.weight", false, 256, 256, 256 * 144},
+      {"rope_factors_short.weight", true, 8, 0, 8 * 4},
+  };
+  std::uint64_t offset = 0;
+  for (const Entry& entry : entries) {
+    if (entry.f32) {
+      put_tensor_f32(out, entry.name, entry.ne0, offset);
+    } else {
+      put_tensor(out, entry.name, 2, entry.ne0, entry.ne1, 12, offset);
+    }
+    offset += (entry.bytes + 31) / 32 * 32;
+  }
+  while (out.size() % 32 != 0) {
+    out.push_back(0);
+  }
+  std::uint32_t state = 0x9E3779B9u;
+  const auto next = [&state]() {
+    state = state * 1664525u + 1013904223u;
+    return state;
+  };
+  for (const Entry& entry : entries) {
+    const std::size_t start = out.size();
+    if (entry.f32) {
+      const int count = static_cast<int>(entry.bytes / 4);
+      const bool rope = std::strcmp(entry.name, "rope_factors_short.weight") == 0;
+      for (int index = 0; index < count; ++index) {
+        const float value = rope ? 1.0F : 0.5F + 0.05F * (index % 7);
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
+        put_u32(out, bits);
+      }
+    } else {
+      // Q4_K block (144 B / 256 elems): d and dmin as fp16 0.0625, then
+      // 140 patterned bytes. Random scale bytes unpack to bounded
+      // scale/min in [0,63], so every dequantized value stays finite.
+      const int blocks = static_cast<int>(entry.bytes / 144);
+      for (int block = 0; block < blocks; ++block) {
+        out.push_back(0x00);  // fp16 0x2C00 = 0.0625, little endian
+        out.push_back(0x2C);
+        out.push_back(0x00);
+        out.push_back(0x2C);
+        for (int index = 0; index < 140; ++index) {
+          out.push_back(static_cast<std::uint8_t>(next() >> 24));
+        }
+      }
+    }
+    while ((out.size() - start) % 32 != 0) {
+      out.push_back(0);
+    }
+  }
+  return out;
+}
+
+TGE_TEST(forward_batch_integer_q4k_occupancy_invariant) {
+  // Wave-122 regression: under set_batch_integer(true) the integer
+  // kernels were gated on tokens > 1, so a solo row (count==1, e.g. the
+  // bench-continuous tail) silently took the float dequant path while
+  // the same row in a >=2 batch took integer Q8_K - occupancy-dependent
+  // logits (the LEAK class). The same token at the same position in the
+  // same slot must be bit-identical alone or batched.
+  const TempFile temp(build_phi_q4k_model(), "tge_gguf_phi_q4k_occ.gguf");
+  std::string error;
+  std::unique_ptr<tge::models::Qwen2> model =
+      tge::models::Qwen2::load(temp.path(), error, 16, false, false, false, 2);
+  TGE_REQUIRE(model != nullptr);
+  TGE_REQUIRE(model->kq8_effective());
+  model->set_kq8(true);
+  model->set_batch_integer(true);
+  TGE_CHECK(model->batch_integer());
+  const int vocab = model->config().vocab_size;
+  TGE_REQUIRE(vocab == 64);
+  int solo_token[] = {7};
+  int solo_pos[] = {0};
+  int solo_seq[] = {0};
+  const float* solo = model->forward_batch(solo_token, solo_pos, 1, solo_seq);
+  TGE_REQUIRE(solo != nullptr);
+  const std::vector<float> solo_copy(solo, solo + vocab);
+  model->reset_cache(0);
+  int pair_tokens[] = {7, 9};
+  int pair_pos[] = {0, 0};
+  int pair_seq[] = {0, 1};
+  const float* batched =
+      model->forward_batch(pair_tokens, pair_pos, 2, pair_seq);
+  TGE_REQUIRE(batched != nullptr);
+  for (int index = 0; index < vocab; ++index) {
+    TGE_CHECK(std::isfinite(solo_copy[static_cast<std::size_t>(index)]));
+    TGE_CHECK(solo_copy[static_cast<std::size_t>(index)] ==
+              batched[index]);
+  }
+  // Anti-vacuity: the row is real signal, not a constant/zero row.
+  TGE_CHECK(solo_copy[0] != 0.0F);
+  TGE_CHECK(solo_copy[0] != solo_copy[1]);
+}
+
 namespace {
 
 /// A seven-piece SentencePiece vocabulary with hand-picked merge ranks:

@@ -1297,16 +1297,19 @@ void Qwen2::batch_matvec(const Matrix& weight, const float* input,
     args.tokens = tokens;
     args.out = output;
     // Integer path for prefill-size batches: tokens == 1 keeps the float
-    // path (quantizer costs more than it saves, measured 0.8x), and the
-    // scalar oracle keeps the exact path (fidelity must price kq8, never
-    // assume it) — same `clean` idiom as the GPU/vNNI gates.
-    // forward_batch forces float: mixed decode/prompt batches must use
-    // occupancy-invariant math, else identical requests diverge on
-    // near-tie flips (continuous-batch LEAK, 2026-11-04).
+    // path in prefill (quantizer costs more than it saves, measured 0.8x),
+    // and the scalar oracle keeps the exact path (fidelity must price kq8,
+    // never assume it) — same `clean` idiom as the GPU/vNNI gates.
+    // forward_batch passes float_only = !batch_integer_: with integer
+    // rows on, a solo non-prefill row must take the same integer kernel
+    // as a batched row (wave-122 occupancy fix - tokens == 1 used to fall
+    // through to float, making one token's logits depend on batch
+    // occupancy, the continuous-batch LEAK class, 2026-11-04).
     // Prefills pair two tokens per weight pass: the weight block decode
     // dominates and is shared across the pair, and an odd tail token takes the
     // single-token dot inside the paired kernel.
-    if (kq8_effective() && !scalar_kernels_ && !float_only && tokens > 1 &&
+    if (kq8_effective() && !scalar_kernels_ && !float_only &&
+        (tokens > 1 || !prefill) &&
         (kind == cpu::QuantKind::Q4_K || kind == cpu::QuantKind::Q6_K)) {
       cpu::gemv_dequant_batch_kq8_x2_avx2(args, config);
     } else if (!scalar_kernels_ && cpu::detect().features.avx2 &&
