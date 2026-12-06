@@ -12296,5 +12296,36 @@ t/s aggregate, states independent, firsts identical to the pre-fix
 binary on this workload - solo passes are tail-only, so no measurable
 throughput change; the fix buys invariance, not speed.
 
+## 2026-12-06 - Integer grouped gate/up: +1.46% median (12/20), noise gate not cleared; rejected
+
+Wave 124. The integer-form redo of grouped gate/up: generalized
+`grouped_kq8_batch_matvec` with a matrix count (qkv passes 3, gate/up
+passes 2, per-matrix fallback unchanged), fork-joins per layer 6 -> 5
+on the integer path. Bit-exact by construction and in fact: suite
+204/204 (including the wave-123 occupancy test, grouped-vs-solo),
+firsts identical on the 16x48 workload. `scripts/ab-lownoise.ps1`,
+20 ABBA pairs, affinity 0xFFFF, Qwen2.5-1.5B Q4_K_M, 16 requests /
+48 tokens / 16 slots / 12 threads (`reports/ab-w124-gateup-int.json`):
+
+| arm | median t/s aggregate | median delta | wins | noise gate |
+|---|---:|---:|---:|---|
+| HEAD (base) | 60.78 | - | - | - |
+| + integer grouped gate/up (cand) | 60.74 | **+1.46%** | 12/20 | not cleared (max pair deviation 40.48) |
+
+States independent, firsts identical in all 40 runs. The sign leans
+positive but the median is under the +3% landing bar and the gate does
+not clear (ambient spikes during the window: max deviation 40.48 t/s
+on a ~61 t/s base). The fork-join saving on the integer path is
+smaller than the float-era scaling suggested - one activation
+quantize saved, but the grouped kernel's band partitioning no longer
+matches the per-matrix x2 scheduling exactly.
+
+Verdict: REJECTED per protocol, reverted, rebuilt, suite 204/204 at
+HEAD. Fork-join batching is now closed in both arithmetics (float:
+-25.06% confounded, wave 122; integer: +1.46% under bar, this wave).
+Reopen only with a >=5% mechanism (e.g. measured fork cost growth),
+not with a quieter window alone.
+
+
 
 

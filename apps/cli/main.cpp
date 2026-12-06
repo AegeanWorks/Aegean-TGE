@@ -1684,6 +1684,7 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
   std::vector<Admission> admissions;
   admissions.reserve(static_cast<std::size_t>(sequences));
 
+  model->reset_phase_timers();
   const auto start = Clock::now();
   while (finished < requests) {
     batch_tokens.clear();
@@ -2020,6 +2021,18 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
   std::printf("wall      : %.3f s\n", seconds);
   std::printf("decode    : %lld tokens, %.2f t/s aggregate\n", decode_tokens,
               per_second);
+  {
+    const double mv_ms =
+        static_cast<double>(model->phase_matvec_ns()) / 1e6;
+    const double at_ms = static_cast<double>(model->phase_attn_ns()) / 1e6;
+    const double nx_ms = static_cast<double>(model->phase_norm_ns()) / 1e6;
+    const double ph_total = mv_ms + at_ms + nx_ms;
+    std::printf("phases    : batch matvec %.1f ms (%.0f%%), attn %.1f ms "
+                "(%.0f%%), norm %.1f ms (%.0f%%)\n",
+                mv_ms, ph_total > 0.0 ? mv_ms / ph_total * 100.0 : 0.0, at_ms,
+                ph_total > 0.0 ? at_ms / ph_total * 100.0 : 0.0, nx_ms,
+                ph_total > 0.0 ? nx_ms / ph_total * 100.0 : 0.0);
+  }
   std::printf("state     : %s\n",
               identical ? "independent (all transcripts identical)"
                         : "LEAKED - transcripts differ");
