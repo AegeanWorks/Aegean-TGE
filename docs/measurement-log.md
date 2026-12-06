@@ -12240,4 +12240,61 @@ Verdict: REJECTED as a continuous-bench default; no code change. --kv i8
 stays opt-in. Reopen trigger: a long-context continuous shape (prompt +
 decode >= 2k tokens) where KV traffic is a material share of the pass.
 
+## 2026-12-06 - Grouped gate/up float grouping re-run under the integer default: -25.06% (1/20), rejected as-is
+
+Wave 122. Re-applied the preserved w119 gate/up diffs
+(`reports/w119-gateup-kernel.diff`, `reports/w119-gateup-model.diff`;
+both apply cleanly to HEAD 7e35a68) on top of the wave-120 integer-rows
+default, per its recorded reopen trigger. Suite 203/203, firsts
+bit-identical. `scripts/ab-lownoise.ps1`, 20 ABBA pairs, affinity
+0xFFFF, Qwen2.5-1.5B Q4_K_M, 16 requests / 48 tokens / 16 slots /
+12 threads (`reports/ab-w122-gateup.json`):
+
+| arm | median t/s aggregate | median delta | wins | noise gate |
+|---|---:|---:|---:|---|
+| HEAD integer rows (base) | 62.94 | - | - | - |
+| + float grouped gate/up (cand) | 46.26 | **-25.06%** | 1/20 | not cleared (max pair deviation 38.02) |
+
+States independent, firsts identical in all 40 runs - the candidate is
+bit-exact and much slower. Mechanism found in the diff:
+`grouped_matvec_pair` has no `float_only` gate, so whenever the shape
+fits it calls the float `gemv_dequant_tiled_grouped_avx2` - under the
+wave-120 default that bypasses the integer kq8x2 kernel for gate/up,
+the two largest matrices in the layer. The w119 measurement was valid
+for the float-rows era it was taken in; transplanted under integer rows
+it confounds kernel choice with fork-join count.
+
+Verdict: REJECTED as-is, reverted. The fork-join question is still open
+only in integer form: group gate/up through the integer grouped kernel
+(the `grouped_kq8_batch_matvec` path that serves qkv), never through
+the float tiled kernel when integer rows are on.
+
+## 2026-12-06 - Occupancy fix: solo integer batch rows take the integer kernel (204/204, failing-first)
+
+Wave 123. Subagent audit of the wave-120 flip found a HIGH-severity
+residue: the integer batch kernels were gated on `tokens > 1`, so with
+integer rows on, a solo row (count==1 - the bench-continuous tail, or
+--sequences 1) silently took the float dequant path while the same row
+in a >=2 pass took integer Q8_K. One token's logits depended on batch
+occupancy - the continuous-batch LEAK class the float-only contract
+exists to prevent.
+
+Failing-first: new `forward_batch_integer_q4k_occupancy_invariant`
+test (Q4_K phi-form fixture, dim 256) asserts bit-identical logits for
+the same token solo vs in a 2-row batch under set_batch_integer(true).
+Against HEAD it failed on all 64 logits (204 cases, 1 failed, 64
+assertions). Fix: in `batch_matvec`, the integer branch now accepts
+`tokens == 1` for non-prefill calls (`(tokens > 1 || !prefill)`); the
+kq8x2 kernel's tail already runs the single-token dot with identical
+op order (kernel parity tests). Prefill tokens==1 keeps float
+(quantizer measured 0.8x there; generate arithmetic unchanged). Stale
+"float-only forward_batch" comments corrected at the three bench sites
+and the dispatch site.
+
+After: suite **204/204**. Bench sanity (16 slots x 48, warm): 73.87
+t/s aggregate, states independent, firsts identical to the pre-fix
+binary on this workload - solo passes are tail-only, so no measurable
+throughput change; the fix buys invariance, not speed.
+
+
 
