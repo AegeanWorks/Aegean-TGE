@@ -126,7 +126,7 @@ void print_usage(std::FILE* stream = stdout) {
       "                         greedy prompts with repeated 4-grams are automatic\n"
       "        --no-speculative disable the automatic repetitive-prompt path\n"
       "        --fused-width N  speculative verifier sweep rows when locked\n"
-      "                         (default 16; baseline lock entry stays 6)\n"
+      "                         (default 24; baseline lock entry stays 6)\n"
       "        --no-fuse        A/B gate: disable fused steady state (baseline\n"
       "                         correction-forward path, same binary)\n"
       "        --no-skip        A/B gate: disable SKIP-locked fast path\n"
@@ -527,7 +527,7 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
                      const std::string& gpu_mode, bool disable_fuse = false,
                      bool disable_skip = false,
                      const std::string& tokenizer_cache_dir = std::string(),
-                     int fused_width = 16) {
+                     int fused_width = 24) {
   if (count <= 0) {
     std::fprintf(stderr, "generate: token count must be positive\n");
     return 2;
@@ -2378,7 +2378,7 @@ int run_generate(int argc, char** argv) {
   tge::models::AttentionMode attention_mode = tge::models::AttentionMode::Auto;
   bool speculative = false;
   bool no_speculative = false;
-  int fused_width = 16;
+  int fused_width = 24;
   bool disable_fuse = false;
   bool disable_skip = false;
   bool vnni = false;

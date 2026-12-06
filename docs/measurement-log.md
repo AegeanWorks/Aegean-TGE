@@ -12576,6 +12576,22 @@ restore narrower sweeps). Locked-shape decode keeps improving with
 width because the integer verify pass shares one weight stream across
 all rows; the binding cost is steps, not rows.
 
+## 2026-12-06 - Fused sweep width 16 -> 24: pooled +6.72% (21/24), default flipped
+
+Wave 135. Width 24 vs the wave-134 default 16, same locked-repetition
+0.5B workload, two independent 12-pair interleaved runs
+(`reports/w135-ab-fusedw24.ps1`, `reports/ab-w135-fusedw24.json`,
+`reports/ab-w135b-fusedw24.json`): run 1 median +4.26% (9/12, gate
+failed on deviation 9.29), run 2 median +7.53% (12/12, gate failed on
+one 13.59-deviation pair), ids prefix-identical in all 48 runs.
+Pooled: median delta +3.50 t/s on base 52.04 = **+6.72%**, wins 21/24.
+
+Verdict: LANDED. Fused default is now 24 rows. The width curve on
+locked repetition is diminishing (6->12 +18.59%, 12->16 +10.7%,
+16->24 +6.72% pooled) but still above the +3% bar; 24->32 is the
+natural next probe, expected sub-bar.
+
+
 
 
 

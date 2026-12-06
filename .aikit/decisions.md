@@ -604,6 +604,13 @@ scripts/test.cmd passed.
 - **Context**: Wave 133 landed fused width 12 (+18.59% on 0.5B locked). Width 16 vs 12 retested on the same workload.
 - **Decision**: Default --fused-width to 16 (baseline lock-entry stays 6; flag restores narrower sweeps).
 - **Consequences**: Two independent 12-pair runs: medians +10.97% (10/12, gate failed on a machine-state transition pair) and +10.55% (12/12, gate cleared); ids prefix-identical in all 48 runs. Pooled 22/24 wins.
+### ADR-080: Fused speculative sweep defaults to 24 rows
+- **Date**: 2026-12-06
+- **Status**: Accepted (supersedes the width in ADR-079)
+- **Context**: Wave 134 landed width 16 (pooled +10.7% over 12). Width 24 vs 16 retested on the same locked workload.
+- **Decision**: Default --fused-width to 24 (baseline lock-entry stays 6; flag restores narrower sweeps).
+- **Consequences**: Two 12-pair runs: +4.26% (9/12) and +7.53% (12/12), neither clearing the max-deviation gate alone; pooled median +6.72%, 21/24 wins, ids prefix-identical in all 48 runs. Width curve diminishing: +18.59% (6->12), +10.7% (12->16), +6.72% (16->24) pooled.
+
 
 
 
