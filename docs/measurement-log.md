@@ -12214,3 +12214,30 @@ firsts_identical. Suite: 203/203 via `scripts/test.cmd`.
 Verdict: LANDED. The +3% bar is cleared by more than an order of
 magnitude on both the flag A/B and the two-binary default A/B.
 
+## 2026-12-06 - --kv i8 at 16 slots: -3.06% median (2/6), noise gate not cleared; stays opt-in
+
+Wave 121. Resolves the roofline-closure queued item (2026-12-04):
+integer batch rows vs the default float rows at 16 slots - now rerun
+against the wave-120 integer-rows default as the base arm. Same binary,
+interleaved ABBA, affinity 0xFFFF, file redirection, warmups discarded,
+Qwen2.5-1.5B Q4_K_M, 16 requests / 48 tokens / 16 slots / 12 threads;
+base = default (f32 KV + integer rows), cand = --kv i8. Runner
+`reports/w121-ab-kvi8.ps1`, data `reports/ab-w121-kvi8.json`.
+
+| arm | median t/s aggregate | median delta | wins | noise gate |
+|---|---:|---:|---:|---|
+| f32 KV (base) | 64.62 | - | - | - |
+| i8 KV (cand) | 62.86 | **-3.06%** | 2/6 | not cleared (max pair deviation 4.44) |
+
+States independent in all runs; firsts differ from base as expected for
+the i8 KV fidelity trade (priced previously at KL 3.2e-4). At 48-token
+context the KV stream is negligible against the ~1 GB weight stream, so
+the per-32-scaled i8 attention arithmetic is not repaid here - unlike
+the long-context generate wins logged for i8 (+9.5% at 2k, +17.1% at
+3.8k on the 0.5B).
+
+Verdict: REJECTED as a continuous-bench default; no code change. --kv i8
+stays opt-in. Reopen trigger: a long-context continuous shape (prompt +
+decode >= 2k tokens) where KV traffic is a material share of the pass.
+
+
