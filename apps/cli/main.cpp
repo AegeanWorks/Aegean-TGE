@@ -1124,6 +1124,10 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
     // draft[i + 1] (row i is the distribution after feed[i]), and row 5
     // feeds the bonus token. Draft[0] is judged before verifying, so a
     // first-position rejection skips the weight pass entirely.
+    // NOTE (wave 140): this branch stays at the fixed 6-row sweep.
+    // Widening it to fused_width measured -33.8% median (1/12): at
+    // sampled acceptance rates (~0.45/step) a wide verify pass is
+    // mostly wasted rows, unlike the greedy fused path.
     if (speculate_sampled && position + tge::models::Qwen2::kSpeculativeBatch <=
                                  model->max_context()) {
       // Sampled path: the first five proposals match the historical shape

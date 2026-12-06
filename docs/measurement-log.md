@@ -12633,6 +12633,30 @@ confirmed on both shapes (waves 135/137). Reopen only with a
 gate-cleared run at 28 in a stable window, or not at all: expected
 value (+2-4% locked-only) no longer justifies cliff risk.
 
+## 2026-12-06 - Sampled speculation widening to fused width: -33.81% (1/12), reverted (wave 140)
+
+Generalized the sampled-speculation branch (temperature > 0) from the
+fixed 6-row sweep to --fused-width (default 24), mirroring the greedy
+fused win. Paired interleaved ABBA, 12 pairs, 0.5B locked prompt,
+--temp 0.8 --seed 42 --n 128 --threads 6, width 6 vs 24 same binary
+(`reports/w140-ab-sampledw.ps1`, `reports/ab-w140-sampledw.json`):
+base median 18.02, cand 12.28, median delta **-33.81%**, wins 1/12.
+(ids streams differ by construction - draft proposals change RNG
+consumption; the distribution-preservation argument is unaffected,
+but the speed verdict is decisive regardless.)
+
+Mechanism: sampled acceptance is low (~0.45 drafts/step at width 6);
+most verify passes are rejected at the first judged row, so every
+extra row in the sweep is pure waste, and each judged row also pays a
+full-vocab penalized softmax. Greedy locked acceptance (~19/step at
+width 24) is the opposite regime. The width economy is acceptance-
+regime-dependent, not universal.
+
+Verdict: REVERTED. Sampled branch stays at the fixed 6-row sweep
+(code comment records why); --fused-width continues to govern only
+the greedy fused path. Net diff of this wave: the NOTE comment.
+
+
 ## 2026-12-06 - Breaky-lock check: fixed width 24 beats 12 by +20.12% (12/12, gate cleared); adaptive width unnecessary (wave 139)
 
 Would streak-adaptive fused width beat fixed 24 on prompts whose
