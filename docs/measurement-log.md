@@ -12591,6 +12591,19 @@ locked repetition is diminishing (6->12 +18.59%, 12->16 +10.7%,
 16->24 +6.72% pooled) but still above the +3% bar; 24->32 is the
 natural next probe, expected sub-bar.
 
+## 2026-12-06 - Fused width 32 vs 24: -5.37% (5/12), rejected; width axis closes at 24 (wave 136)
+
+Same locked-repetition 0.5B workload, 12 interleaved pairs, width 24
+(default) vs --fused-width 32 (`reports/w136-ab-fusedw32.ps1`,
+`reports/ab-w136-fusedw32.json`): base median 59.78, cand 56.88,
+median delta **-5.37%**, wins 5/12, ids prefix-identical. At the
+32-row cap the sweep stops paying: activation footprint per pass and
+draft-tail quality (period-filled extensions beyond the exact span)
+eat the step-count win. No second run - the sign is negative.
+Width curve final: 6->12 +18.59%, 12->16 +10.7% pooled, 16->24
++6.72% pooled, 24->32 -5.37%. Default stays 24.
+
+
 
 
 
