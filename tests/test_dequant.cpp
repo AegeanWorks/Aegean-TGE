@@ -1197,7 +1197,8 @@ TGE_TEST(kq8_x2_two_token_pairs_match_single_token_exactly) {
 TGE_TEST(kq8_x2_q6k_pairs_match_single_token_exactly) {
   constexpr int kRows = 4;
   for (const int cols : {256, 1024}) {
-    for (const int tokens : {2, 3, 5}) {
+    // Includes 4 (pure quad, wave 126) and 5-9 (quad+pair/tail mixes).
+    for (const int tokens : {2, 3, 4, 5, 6, 7, 8, 9}) {
       const std::vector<std::uint8_t> q6k =
           make_q6_k_matrix(kRows * cols / kBlockElements, 0x77AA33CCu);
       std::vector<float> input(static_cast<std::size_t>(tokens) * cols);

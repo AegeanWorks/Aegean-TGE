@@ -719,6 +719,196 @@ void dot_q6k_q8k_x2(const Q6KBlock* x, const Q8KBlock* y0, const Q8KBlock* y1,
   out1 = hsum_float_8(acc1);
 }
 
+void dot_q6k_q8k_x4(const Q6KBlock* x, const Q8KBlock* y0, const Q8KBlock* y1,
+                    const Q8KBlock* y2, const Q8KBlock* y3, int blocks,
+                    float& out0, float& out1, float& out2, float& out3) {
+  const __m256i m3 = _mm256_set1_epi8(3);
+  const __m256i m15 = _mm256_set1_epi8(15);
+  const __m256i m12 = _mm256_set1_epi8(12);
+  const __m256i m48 = _mm256_set1_epi8(48);
+  const __m256i mneg64 = _mm256_set1_epi8(-64);
+
+  __m256 acc0 = _mm256_setzero_ps();
+  __m256 acc1 = _mm256_setzero_ps();
+  __m256 acc2 = _mm256_setzero_ps();
+  __m256 acc3 = _mm256_setzero_ps();
+
+  for (int i = 0; i < blocks; ++i) {
+    const float d_weight = half_to_float_fast(x[i].d_bits);
+    const float d0 = y0[i].d * d_weight;
+    const float d1 = y1[i].d * d_weight;
+    const float d2 = y2[i].d * d_weight;
+    const float d3 = y3[i].d * d_weight;
+
+    const std::uint8_t* q4 = x[i].ql;
+    const std::uint8_t* qh = x[i].qh;
+    const std::int8_t* q8_0 = y0[i].qs;
+    const std::int8_t* q8_1 = y1[i].qs;
+    const std::int8_t* q8_2 = y2[i].qs;
+    const std::int8_t* q8_3 = y3[i].qs;
+
+    const __m128i scales =
+        _mm_loadu_si128(reinterpret_cast<const __m128i*>(x[i].scales));
+    const __m256i scales_16 = _mm256_cvtepi8_epi16(scales);
+    const __m256i q8sums0 =
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(y0[i].bsums));
+    const __m256i q8sclsub0 =
+        _mm256_slli_epi32(_mm256_madd_epi16(q8sums0, scales_16), 5);
+    const __m256i q8sums1 =
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(y1[i].bsums));
+    const __m256i q8sclsub1 =
+        _mm256_slli_epi32(_mm256_madd_epi16(q8sums1, scales_16), 5);
+    const __m256i q8sums2 =
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(y2[i].bsums));
+    const __m256i q8sclsub2 =
+        _mm256_slli_epi32(_mm256_madd_epi16(q8sums2, scales_16), 5);
+    const __m256i q8sums3 =
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(y3[i].bsums));
+    const __m256i q8sclsub3 =
+        _mm256_slli_epi32(_mm256_madd_epi16(q8sums3, scales_16), 5);
+
+    __m256i sumi0 = _mm256_setzero_si256();
+    __m256i sumi1 = _mm256_setzero_si256();
+    __m256i sumi2 = _mm256_setzero_si256();
+    __m256i sumi3 = _mm256_setzero_si256();
+    int is = 0;
+    for (int j = 0; j < 2; ++j) {
+      const __m256i q4bits1 =
+          _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q4));
+      q4 += 32;
+      const __m256i q4bits2 =
+          _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q4));
+      q4 += 32;
+      const __m256i q4bitsH =
+          _mm256_loadu_si256(reinterpret_cast<const __m256i*>(qh));
+      qh += 32;
+
+      const __m256i q4h_0 = _mm256_slli_epi16(_mm256_and_si256(q4bitsH, m3), 4);
+      const __m256i q4h_1 = _mm256_slli_epi16(_mm256_and_si256(q4bitsH, m12), 2);
+      const __m256i q4h_2 = _mm256_and_si256(q4bitsH, m48);
+      const __m256i q4h_3 =
+          _mm256_srli_epi16(_mm256_and_si256(q4bitsH, mneg64), 2);
+
+      const __m256i q4_0 =
+          _mm256_or_si256(_mm256_and_si256(q4bits1, m15), q4h_0);
+      const __m256i q4_1 =
+          _mm256_or_si256(_mm256_and_si256(q4bits2, m15), q4h_1);
+      const __m256i q4_2 = _mm256_or_si256(
+          _mm256_and_si256(_mm256_srli_epi16(q4bits1, 4), m15), q4h_2);
+      const __m256i q4_3 = _mm256_or_si256(
+          _mm256_and_si256(_mm256_srli_epi16(q4bits2, 4), m15), q4h_3);
+
+      const __m128i scale_0 = _mm_shuffle_epi8(scales, k_scale_shuffle(is));
+      const __m128i scale_1 = _mm_shuffle_epi8(scales, k_scale_shuffle(is + 1));
+      const __m128i scale_2 = _mm_shuffle_epi8(scales, k_scale_shuffle(is + 2));
+      const __m128i scale_3 = _mm_shuffle_epi8(scales, k_scale_shuffle(is + 3));
+      const __m256i scale_16_0 = _mm256_cvtepi8_epi16(scale_0);
+      const __m256i scale_16_1 = _mm256_cvtepi8_epi16(scale_1);
+      const __m256i scale_16_2 = _mm256_cvtepi8_epi16(scale_2);
+      const __m256i scale_16_3 = _mm256_cvtepi8_epi16(scale_3);
+      is += 4;
+
+      {
+        const __m256i a0 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_0));
+        const __m256i a1 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_0 + 32));
+        const __m256i a2 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_0 + 64));
+        const __m256i a3 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_0 + 96));
+        q8_0 += 128;
+        __m256i p16_0 = _mm256_maddubs_epi16(q4_0, a0);
+        __m256i p16_1 = _mm256_maddubs_epi16(q4_1, a1);
+        __m256i p16_2 = _mm256_maddubs_epi16(q4_2, a2);
+        __m256i p16_3 = _mm256_maddubs_epi16(q4_3, a3);
+        p16_0 = _mm256_madd_epi16(scale_16_0, p16_0);
+        p16_1 = _mm256_madd_epi16(scale_16_1, p16_1);
+        p16_2 = _mm256_madd_epi16(scale_16_2, p16_2);
+        p16_3 = _mm256_madd_epi16(scale_16_3, p16_3);
+        sumi0 = _mm256_add_epi32(sumi0, _mm256_add_epi32(p16_0, p16_1));
+        sumi0 = _mm256_add_epi32(sumi0, _mm256_add_epi32(p16_2, p16_3));
+      }
+      {
+        const __m256i a0 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_1));
+        const __m256i a1 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_1 + 32));
+        const __m256i a2 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_1 + 64));
+        const __m256i a3 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_1 + 96));
+        q8_1 += 128;
+        __m256i p16_0 = _mm256_maddubs_epi16(q4_0, a0);
+        __m256i p16_1 = _mm256_maddubs_epi16(q4_1, a1);
+        __m256i p16_2 = _mm256_maddubs_epi16(q4_2, a2);
+        __m256i p16_3 = _mm256_maddubs_epi16(q4_3, a3);
+        p16_0 = _mm256_madd_epi16(scale_16_0, p16_0);
+        p16_1 = _mm256_madd_epi16(scale_16_1, p16_1);
+        p16_2 = _mm256_madd_epi16(scale_16_2, p16_2);
+        p16_3 = _mm256_madd_epi16(scale_16_3, p16_3);
+        sumi1 = _mm256_add_epi32(sumi1, _mm256_add_epi32(p16_0, p16_1));
+        sumi1 = _mm256_add_epi32(sumi1, _mm256_add_epi32(p16_2, p16_3));
+      }
+      {
+        const __m256i a0 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_2));
+        const __m256i a1 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_2 + 32));
+        const __m256i a2 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_2 + 64));
+        const __m256i a3 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_2 + 96));
+        q8_2 += 128;
+        __m256i p16_0 = _mm256_maddubs_epi16(q4_0, a0);
+        __m256i p16_1 = _mm256_maddubs_epi16(q4_1, a1);
+        __m256i p16_2 = _mm256_maddubs_epi16(q4_2, a2);
+        __m256i p16_3 = _mm256_maddubs_epi16(q4_3, a3);
+        p16_0 = _mm256_madd_epi16(scale_16_0, p16_0);
+        p16_1 = _mm256_madd_epi16(scale_16_1, p16_1);
+        p16_2 = _mm256_madd_epi16(scale_16_2, p16_2);
+        p16_3 = _mm256_madd_epi16(scale_16_3, p16_3);
+        sumi2 = _mm256_add_epi32(sumi2, _mm256_add_epi32(p16_0, p16_1));
+        sumi2 = _mm256_add_epi32(sumi2, _mm256_add_epi32(p16_2, p16_3));
+      }
+      {
+        const __m256i a0 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_3));
+        const __m256i a1 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_3 + 32));
+        const __m256i a2 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_3 + 64));
+        const __m256i a3 =
+            _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q8_3 + 96));
+        q8_3 += 128;
+        __m256i p16_0 = _mm256_maddubs_epi16(q4_0, a0);
+        __m256i p16_1 = _mm256_maddubs_epi16(q4_1, a1);
+        __m256i p16_2 = _mm256_maddubs_epi16(q4_2, a2);
+        __m256i p16_3 = _mm256_maddubs_epi16(q4_3, a3);
+        p16_0 = _mm256_madd_epi16(scale_16_0, p16_0);
+        p16_1 = _mm256_madd_epi16(scale_16_1, p16_1);
+        p16_2 = _mm256_madd_epi16(scale_16_2, p16_2);
+        p16_3 = _mm256_madd_epi16(scale_16_3, p16_3);
+        sumi3 = _mm256_add_epi32(sumi3, _mm256_add_epi32(p16_0, p16_1));
+        sumi3 = _mm256_add_epi32(sumi3, _mm256_add_epi32(p16_2, p16_3));
+      }
+    }
+
+    sumi0 = _mm256_sub_epi32(sumi0, q8sclsub0);
+    acc0 = _mm256_fmadd_ps(_mm256_set1_ps(d0), _mm256_cvtepi32_ps(sumi0), acc0);
+    sumi1 = _mm256_sub_epi32(sumi1, q8sclsub1);
+    acc1 = _mm256_fmadd_ps(_mm256_set1_ps(d1), _mm256_cvtepi32_ps(sumi1), acc1);
+    sumi2 = _mm256_sub_epi32(sumi2, q8sclsub2);
+    acc2 = _mm256_fmadd_ps(_mm256_set1_ps(d2), _mm256_cvtepi32_ps(sumi2), acc2);
+    sumi3 = _mm256_sub_epi32(sumi3, q8sclsub3);
+    acc3 = _mm256_fmadd_ps(_mm256_set1_ps(d3), _mm256_cvtepi32_ps(sumi3), acc3);
+  }
+
+  out0 = hsum_float_8(acc0);
+  out1 = hsum_float_8(acc1);
+  out2 = hsum_float_8(acc2);
+  out3 = hsum_float_8(acc3);
+}
 
 }  // namespace
 
@@ -1069,8 +1259,9 @@ void run_x2_band(const DequantBatchArgs& args, int begin, int end,
                  bool is_q4k) {
   const std::size_t row_bytes = quant_row_bytes(args.kind, args.cols);
   const int rows = args.rows;
-  // Q4_K uses one weight pass for four tokens; Q6_K keeps the two-token path.
-  const int quads = is_q4k ? tokens / 4 : 0;
+  // Q4_K and Q6_K share one weight pass across four tokens (wave 126:
+  // Q6_K's six-bit decode is the heavier of the two and was pair-only).
+  const int quads = tokens / 4;
   const int pairs = (tokens - 4 * quads) / 2;
   const std::uint8_t* row =
       args.data + static_cast<std::size_t>(begin) * row_bytes;
@@ -1085,9 +1276,15 @@ void run_x2_band(const DequantBatchArgs& args, int begin, int end,
       float out1 = 0.0F;
       float out2 = 0.0F;
       float out3 = 0.0F;
-      dot_q4k_q8k_x4(reinterpret_cast<const Q4KBlock*>(row), y0, y0 + blocks,
-                     y0 + 2 * blocks, y0 + 3 * blocks, blocks, out0, out1,
-                     out2, out3);
+      if (is_q4k) {
+        dot_q4k_q8k_x4(reinterpret_cast<const Q4KBlock*>(row), y0,
+                       y0 + blocks, y0 + 2 * blocks, y0 + 3 * blocks, blocks,
+                       out0, out1, out2, out3);
+      } else {
+        dot_q6k_q8k_x4(reinterpret_cast<const Q6KBlock*>(row), y0,
+                       y0 + blocks, y0 + 2 * blocks, y0 + 3 * blocks, blocks,
+                       out0, out1, out2, out3);
+      }
       args.out[static_cast<std::size_t>(base) * rows + index] = out0;
       args.out[static_cast<std::size_t>(base + 1) * rows + index] = out1;
       args.out[static_cast<std::size_t>(base + 2) * rows + index] = out2;
