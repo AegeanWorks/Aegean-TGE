@@ -12633,6 +12633,23 @@ confirmed on both shapes (waves 135/137). Reopen only with a
 gate-cleared run at 28 in a stable window, or not at all: expected
 value (+2-4% locked-only) no longer justifies cliff risk.
 
+## 2026-12-06 - Breaky-lock check: fixed width 24 beats 12 by +20.12% (12/12, gate cleared); adaptive width unnecessary (wave 139)
+
+Would streak-adaptive fused width beat fixed 24 on prompts whose
+lock breaks periodically? Constructed breaky prompt (repetition with
+periodic unrelated sentences, ~1100 tokens, --n 512): indicative
+singles width 6/12/24 = 38.33 / 44.41 / 55.56 t/s. Paired interleaved
+ABBA, 12 pairs, width 12 vs 24 (`reports/w139-ab-breaky.ps1`,
+`reports/ab-w139-breaky.json`): base median 45.58, cand 54.77,
+median delta **+20.12%**, wins 12/12, noise_gate_ok true (max dev
+2.94), ids prefix-identical. Generated continuations stay locked
+(18.88 accepted/step at width 24 in the indicative run; verifier-row
+waste ~6%), and the fused branch only chains on full accepts, so
+break cost is bounded by one wide pass. Fixed 24 dominates on locked
+AND breaky shapes (waves 133-137); adaptive width has no headroom to
+capture. Fused axis closed at fixed 24.
+
+
 
 
 
