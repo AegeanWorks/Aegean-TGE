@@ -13251,3 +13251,32 @@ activations, planes, VNNI dots, folded accumulators): every variant
 measured flat-to-negative at micro or e2e. The 0.60x llama.cpp gap
 on this host is not an operand-layout problem.
 
+
+## 2026-12-07 - llama.cpp cross-check invalidated by a background training job (protocol note, no perf claim)
+
+A fresh paired llama.cpp comparison was attempted (llama-bench.exe
+from ~/.llama-bench/build-release, 6 threads, 573-token prompt,
+--no-speculative on the TGE side, warmups discarded, 3 interleaved
+rounds). Partway through, a background lung-xray training run was
+found: python train_nih_resnet.py --epochs 3 --batch 16 --size 320
+(process 6864, sustained CPU), with system load 34-48% throughout.
+
+Consequences for the numbers: TGE prefill on 1.5B Q4_K_M collapsed
+from its logged 184 tok/s idle to 11-97 tok/s across rounds, and
+llama's pp512 moved between 121 and 336 tok/s. The ratios from this
+window (1.5B prefill ~0.61x, 1.5B plain decode ~0.56x, 0.5B prefill
+1.19x, 0.5B plain decode 1.60x) are NOT admissible as measurements
+of the engines; they are measurements of two engines under a
+contended host, and TGE's spin-wait decode pool degrades harder
+under contention than llama's.
+
+Recorded so the next comparison does not repeat the mistake:
+- check for training/encoding jobs BEFORE the first timed run, not
+  after the numbers look wrong;
+- a valid re-run needs the box idle (load <15%), which means the
+  training job must finish or be paused.
+
+The wave-146 roofline conclusion and the November llama comparison
+(1.5B decode at/ahead, prefill 0.60x) remain the only admissible
+cross-engine numbers until that clean window exists.
+
