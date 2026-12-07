@@ -13099,3 +13099,33 @@ chain; the wide-row shape does not). REJECTED per gate, spike fully
 reverted, suite 204/204 at HEAD. No fidelity pricing run - the
 speed gate failed first, so no KL question arises.
 
+
+## 2026-12-06 - Q6 packed-scales dispatch: micro +5.5% (down shape) but e2e prefill -3.84% (1/8), rejected (wave 160)
+
+Implemented the Q6 packed variant (per-(row,block) epi16 scales
+vector + d float precomputed per call; bit-identical outputs proven
+by memcmp parity test vs x2) and bench-gated it: down-as-Q6
+1536x8960x512 **+5.5%**, head128-as-Q6 -1.6%, wo64 -2.5%,
+gate-as-Q6 control -10.9%. Wired cols>=4096 && Q6_K && tokens>=16
+dispatch in batch_matvec (real ffn_down tensors on every local
+Q4_K_M file are Q6_K at cols 4864-8960, so the dispatch has a real
+target; gate/head shapes stay on x2 by the cols condition).
+
+E2E prefill A/B (dispatch binary vs pre-dispatch binary, same
+builds otherwise, 8 interleaved pairs, 1.5B Q4_K_M, 1133-token
+prompt, --n 8, metric prefill tok/s, ids must match exactly):
+base median 66.35, cand 63.10, median delta **-3.84%**, wins 1/8,
+ids identical in all pairs (`reports/w160-ab-prefillp6.ps1`,
+`reports/ab-w160-prefillp6.json`). The micro win was an artifact
+of L3-resident synthetic weights: in production the packed side
+array (40 B/block-row read per quad group plus per-call pack cost)
+streams against the same DRAM wall the weights already saturate,
+and loses.
+
+Verdict: REJECTED, spike fully reverted (dispatch, entry, bench
+wiring, test), suite 204/204 at HEAD. Packed-side-array layouts are
+now measured negative in both arithmetics (Q4 wave 155, Q6 wave
+160) - the operand-repack family is closed; the prefill gap is a
+streaming-bandwidth/arithmetic-intensity wall on this host, not a
+loop-shape problem.
+
