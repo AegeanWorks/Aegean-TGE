@@ -12668,6 +12668,26 @@ head,down fidelity price is NOT flippable as a product default.
 decode for KL 7.1e-3 / top-1 93.2%. Head-only scope (historical KL
 1.9e-4) is the remaining candidate - wave 143.
 
+## 2026-12-06 - kq8d head-only: +6.49% speed (12/12, gate cleared) but KL 6.285e-3 / top-1 94.3% - stays opt-in (wave 143)
+
+Plain-greedy A/B as wave 142 but --kq8d head only
+(`reports/ab-w143-kq8dhead.json`): base median 7.47, cand 7.98,
+median delta **+6.49%**, wins 12/12, noise_gate_ok true (max dev 0.4).
+Ids diverge from position 19 (19/66 equal in pair 1).
+
+Fidelity (`tge fidelity`, same corpus): KL mean **6.285e-03**, worst
+5.485e-02, top-1 **965/1023 (94.3%)** - barely better than head,down
+(7.100e-03 / 93.2%). The head quantization itself carries almost all
+of the KL price; the historical index figure (1.9e-4) was measured
+against a different oracle/baseline and does not reproduce against
+the float oracle here.
+
+Verdict: NOT flippable. Head scope stays opt-in, repriced: +6.5%
+plain decode for KL 6.3e-3 / top-1 94.3%. Down-only scope is the
+remaining candidate (mid-network errors may attenuate through later
+layers; historical down+tier stack was 1.23x in the float era).
+
+
 
 ## 2026-12-06 - Sampled speculation widening to fused width: -33.81% (1/12), reverted (wave 140)
 
