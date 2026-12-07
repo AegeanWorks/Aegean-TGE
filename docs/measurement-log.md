@@ -12973,3 +12973,28 @@ pair 4 prefill also faster 17.9 s vs 26.4 s under junk-churn state).
 overrides 1..32 for experimentation); warm-cache cost unchanged in
 kind (~0.15 s sanity load).
 
+
+## 2026-12-06 - 2-row x 4-token Q4_K dot spike: micro +2.2%/+1.7%/+0.3%/-0.5%, rejected (wave 154)
+
+The roadmap's named prefill mechanism (2D kq8: two weight rows x four
+tokens per pass, sharing each activation chunk across both rows and
+each weight decode across four tokens) implemented as
+dot_q4k_q8k_2x4 + run_x2r2_band + bench-only entry, bit-identical by
+construction (new memcmp parity test rows{1,2,3,5,64} x cols{256,1024}
+x tokens{1..9,16} passes). Micro gate (interleaved bench batch,
+6 rounds, median-of-middle, same binary): gate 8960x1536x512
+**+2.2%**, down-shape-as-Q4 1536x8960x512 **+1.7%**, head-shape-as-Q4
+151936x1536x128 **+0.3%**, wo control **-0.5%**. All under the +3%
+gate; register pressure (~25 live ymm vs 19 for x2) eats the shared
+activation loads, which are L1 hits after the first token anyway.
+
+Verdict: REJECTED, spike fully reverted (suite 204/204 at HEAD).
+With wave 119's three flat restructures and the two earlier two-row
+kills (index :157/:209), the prefill kernel's remaining gap to
+llama.cpp is not reachable by operand-sharing restructures on this
+ISA - the bias-term chain and spill traffic are the wall, and both
+survive every tiling tried. Reopen trigger: a kernel change that
+removes the per-token bias chain itself (e.g. precomputed per-row
+bias vectors in a repacked weight layout - a format change, not a
+loop restructure), measured first in bench batch.
+
