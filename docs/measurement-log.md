@@ -12860,3 +12860,17 @@ to <= 0.7 under the existing repeated-n-gram anchor (explicit
 --speculative still forces any temperature; --no-speculative opts
 out). Suite 204/204.
 
+
+## 2026-12-06 - Semi-locked baseline-width axis closed by bound (wave 149)
+
+Last speculative sub-axis checked: prompts where acceptance is
+partial (varied prose, greedy): speculative decode 72.05 t/s vs
+plain 68.92 t/s (single indicative runs, 3.53 accepted/step, fused
+chains interspersed with baseline steps). Total speculation headroom
+on this shape is ~+4.5%; the baseline-width share of it (the part an
+adaptive baseline width could capture beyond fused chaining) is
+bounded well under the +3% landing bar. No implementation. Speculative
+axes final state: greedy fused width 24 default (waves 133-139),
+sampled auto-enabled temp<=0.7 (147-148), sampled sweep fixed 6
+(140), sessions adaptive 6->32 (pre-existing, wave 129 retest).
+
