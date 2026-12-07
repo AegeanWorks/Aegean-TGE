@@ -12668,6 +12668,27 @@ head,down fidelity price is NOT flippable as a product default.
 decode for KL 7.1e-3 / top-1 93.2%. Head-only scope (historical KL
 1.9e-4) is the remaining candidate - wave 143.
 
+## 2026-12-06 - kq8d down scope becomes the generate default: +11.85% (12/12, gate cleared), KL 6.393e-04 / top-1 98.2% (wave 144)
+
+Plain-greedy A/B (wave 142 design), --kq8d down vs off, 1.5B: base
+median 8.10, cand 9.05, median delta **+11.85%**, wins 12/12,
+noise_gate_ok true (max dev 0.18) (`reports/ab-w144-kq8ddown.json`).
+Fidelity (`tge fidelity`, architecture.md, 1023 positions): KL mean
+**6.393e-04**, worst 3.951e-02, top-1 **1005/1023 (98.2%)** vs float
+oracle - a BETTER price than the already-default kq8 prefill
+(1.568e-3 / 97.6%), because down-projection errors attenuate through
+remaining layers while head errors hit logits directly (wave 143:
+head KL 6.285e-3 / 94.3%, stays opt-in). 3B confirm: median +12.26%,
+wins 4/6 (state-swing window), ids prefix-identical
+(`reports/ab-w144b-kq8ddown3b.json`).
+
+Verdict: LANDED as generate default (kq8d_down init true;
+--kq8d off restores float, --kq8d head/attn select those scopes
+instead). Library default (set_kq8d) and the fidelity command remain
+off unless asked, so oracle pricing stays clean. Head and attn
+scopes stay opt-in at their repriced fidelity costs (wave 142/143).
+
+
 ## 2026-12-06 - kq8d head-only: +6.49% speed (12/12, gate cleared) but KL 6.285e-3 / top-1 94.3% - stays opt-in (wave 143)
 
 Plain-greedy A/B as wave 142 but --kq8d head only

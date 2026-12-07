@@ -134,7 +134,8 @@ void print_usage(std::FILE* stream = stdout) {
       "        --vnni           AVX-VNNI Q8 batch kernels (activation reused)\n"
       "        --kernel kq8     integer Q4_K/Q6_K x Q8_K prefill kernels (default on)\n"
       "        --kernel float   float dequant prefill kernels (default off)\n"
-      "        --kq8d S         opt-in integer decode scopes: head|down|attn|head,down\n"
+      "        --kq8d S         integer decode scopes: head|down|attn|head,down|off\n"
+      "                         (down default on in generate; float restore via off)\n"
       "                         (default off; lossy near-tie logits, see README)\n"
       "        --kv T           KV cache type: f32|f16|i8|auto (default f32)\n"
       "        --gpu M          auto|off|on GPU offload (default off; auto=on\n"
@@ -2388,7 +2389,12 @@ int run_generate(int argc, char** argv) {
   bool vnni = false;
   bool kq8 = true;
   bool kq8d_head = false;
-  bool kq8d_down = false;
+  // Wave 144: down scope defaults on for generate (plain decode +11.85%
+  // median 12/12 gate-cleared on 1.5B, +12.26% on 3B; fidelity KL
+  // 6.393e-04 / top-1 1005/1023 - better than the accepted kq8-prefill
+  // price). --kq8d off/head/attn restores float down; library default
+  // (set_kq8d) and the fidelity command stay off unless asked.
+  bool kq8d_down = true;
   bool kq8d_attn = false;
   bool kv_half = false;
   bool kv_q8 = false;

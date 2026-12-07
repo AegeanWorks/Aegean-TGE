@@ -1,4 +1,4 @@
-# Decisions
+﻿# Decisions
 
 Why this project is built the way it is, oldest first. One entry per decision that changes a
 contract, a dependency, a data format or the architecture; IDs are consecutive and never reused.
@@ -36,7 +36,7 @@ contract, a dependency, a data format or the architecture; IDs are consecutive a
 ### ADR-004: f16 KV cache is opt-in
 - **Date**: 2026-11-01
 - **Status**: Accepted
-- **Context**: The KV cache is f32 while llama.cpp uses f16, and the 2048 decode is the engine's weak spot. An f16 cache halves the KV (192 -> 96 MiB at 8192 tokens) and reads it with F16C. Measured against the f32 reference over 497 positions: mean KL 1.658e-6, worst 2.446e-5, top-1 497/497, with identical free-running ids on the 2048, story and speculative traces. The speed is mixed (510 prefill +58%, 2048 prefill +14%/-14%, decode -24%/+63% across runs; the machine moves ±20%).
+- **Context**: The KV cache is f32 while llama.cpp uses f16, and the 2048 decode is the engine's weak spot. An f16 cache halves the KV (192 -> 96 MiB at 8192 tokens) and reads it with F16C. Measured against the f32 reference over 497 positions: mean KL 1.658e-6, worst 2.446e-5, top-1 497/497, with identical free-running ids on the 2048, story and speculative traces. The speed is mixed (510 prefill +58%, 2048 prefill +14%/-14%, decode -24%/+63% across runs; the machine moves Â±20%).
 - **Decision**: Add `--kv f16` (half storage, F16C attention reads); the default stays f32. The plan still prints the f32 KV size, so the budget check stays conservative.
 - **Consequences**: The memory case is the reason to use it; the accuracy price is two orders of magnitude below the VNNI's (1.7e-6 vs 1.6e-3 KL); the speed is not a uniform win, so it is not the default; tests 58 -> 60 with the half round-trip and f16 attention differential.
 
@@ -49,14 +49,14 @@ contract, a dependency, a data format or the architecture; IDs are consecutive a
 ### ADR-006: int8 KV cache is opt-in
 - **Date**: 2026-11-02
 - **Status**: Accepted
-- **Context**: At 2048 tokens the engine is compute-bound (~12 GB/s effective vs 26 GB/s wall) and the Llama-3B KV is 448 MiB f32. f16 halved it for +14% decode (5.80 -> 6.61 t/s). An int8 block cache (one float scale per 32) halves it again (448 -> 112 MiB) with widen-then-scale attention reads. Measured at 2048: 7.63 t/s (+32% vs f32, +15% vs f16); short-context text identical, long-context prefix identical. Fidelity over 31 positions: mean KL 3.166e-4, worst 1.234e-3, top-1 31/31 — between f16 (1.7e-6) and the accepted VNNI (1.6e-3), zero flips.
+- **Context**: At 2048 tokens the engine is compute-bound (~12 GB/s effective vs 26 GB/s wall) and the Llama-3B KV is 448 MiB f32. f16 halved it for +14% decode (5.80 -> 6.61 t/s). An int8 block cache (one float scale per 32) halves it again (448 -> 112 MiB) with widen-then-scale attention reads. Measured at 2048: 7.63 t/s (+32% vs f32, +15% vs f16); short-context text identical, long-context prefix identical. Fidelity over 31 positions: mean KL 3.166e-4, worst 1.234e-3, top-1 31/31 â€” between f16 (1.7e-6) and the accepted VNNI (1.6e-3), zero flips.
 - **Decision**: Add --kv i8 (int8 storage, widen-then-scale attention reads in head and group kernels, scalar oracle parity); the default stays f32. The plan still prints the f32 KV size, so the budget check stays conservative.
 - **Consequences**: The memory case is the reason to use it (long-context, multi-session); at short context the widen+scale is pure overhead (5.20 vs ~9 t/s) so f32 stays faster there; tests 84 -> 86 with head and group int8 differentials.
 
 ### ADR-007: Static sparse attention subset (opt-in)
 - **Date**: 2026-11-03 (numbered for the `.aikit` sequence; full record lives at `docs/decisions/ADR-0008-static-sparse-subset.md`, whose filename is kept to avoid colliding with the parallel Vulkan `ADR-0007` draft)
 - **Status**: Accepted
-- **Context**: Latent Sparse Attention (arXiv 2610.42147) selects a kept set per query (sink + selected long-range + window); its indexer (distilled latents, GPU kernels, 10M context) cannot land here. Full record in `docs/decisions/ADR-0008-static-sparse-subset.md`; measurement in `docs/measurement-log.md` §50.
+- **Context**: Latent Sparse Attention (arXiv 2610.42147) selects a kept set per query (sink + selected long-range + window); its indexer (distilled latents, GPU kernels, 10M context) cannot land here. Full record in `docs/decisions/ADR-0008-static-sparse-subset.md`; measurement in `docs/measurement-log.md` Â§50.
 - **Decision**: `SparseConfig{enabled,sink=4,window=512,stride=4}` gathered in `attention_head` (f32 KV only), `uses_sparse` before `uses_gqa`, exact dense fallback otherwise; `--sparse` on `generate`/`fidelity`; default off.
 - **Consequences**: Fidelity Q8_0 ctx1024: KL 2.6e-02, top-1 975/1023. Generate 8192: prefill attn phase lower both pairs, ids 31/31 identical; 512: ids identical via fallback. Kept opt-in for prefill-bound long prompts.
 
@@ -614,4 +614,12 @@ scripts/test.cmd passed.
 
 
 
+
+
+### ADR-081: kq8d down scope defaults on in generate
+- **Date**: 2026-12-06
+- **Status**: Accepted
+- **Context**: kq8d integer decode scopes were all opt-in. Wave 142 repriced head,down at +19% plain decode but KL 7.1e-3/top-1 93.2% (not flippable); wave 143 showed head alone carries nearly all of that KL (6.285e-3). Down alone was untested in the current kernel era.
+- **Decision**: Default the down scope on in generate only (library set_kq8d stays off; fidelity command unchanged; --kq8d off/head/attn select explicitly).
+- **Consequences**: Plain greedy decode +11.85% median (12/12, gate cleared) on 1.5B Q4_K_M, +12.26% median on 3B (4/6, state-swing window); fidelity KL 6.393e-04, top-1 1005/1023 (98.2%) - better than the accepted kq8-prefill default price (1.568e-3 / 97.6%). Greedy streams diverge from float at near-ties (first flip ~token 8 on the pricing prompt); teacher-forced top-1 is the priced metric, per precedent.
 
