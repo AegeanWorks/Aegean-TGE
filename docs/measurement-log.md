@@ -12633,6 +12633,42 @@ confirmed on both shapes (waves 135/137). Reopen only with a
 gate-cleared run at 28 in a stable window, or not at all: expected
 value (+2-4% locked-only) no longer justifies cliff risk.
 
+## 2026-12-06 - Width 24 confirmed on 1.5B (+8.31%, 6/6, gate cleared) (wave 141)
+
+Regression guard for the wave-135 default on Qwen2.5-1.5B Q4_K_M,
+locked workload, width 16 vs 24, 6 interleaved pairs
+(`reports/ab-w141-fusedw24-15b.json`): base median 25.82, cand 27.97,
+median delta **+8.31%**, wins 6/6, noise_gate_ok true (max dev 1.86),
+ids prefix-identical. Width 24 confirmed on all three shapes
+(0.5B +18.59% over 6 / +6.72% pooled over 16; 3B +7.58% over 16;
+1.5B +8.31% over 16).
+
+## 2026-12-06 - Plain-greedy kq8d (head,down) repriced: +19% speed, KL 7.1e-3 / top-1 93.2% - stays opt-in (wave 142)
+
+Wave 128 killed kq8d only WITH speculation (+1.02%). The plain-greedy
+no-spec regime was never re-priced against the current fused-float
+decode. Same-binary interleaved ABBA, 12 pairs, 1.5B Q4_K_M, short
+prose prompt, --n 128 --threads 6 --no-speculative, --kq8d head,down
+vs off (`reports/w142-ab-kq8dplain.ps1`,
+`reports/ab-w142-kq8dplain.json`): stable-plateau pairs +16..+22%
+(cand 9.5-9.8 vs base 8.0-8.2 t/s), median rel +18.98%, wins 11/12
+(pair 3 cand run hit a machine-state crash to 9.48 from a 25 t/s
+plateau). Ids diverge from position 8 in every pair (deterministic
+near-tie flip, then decorrelated streams: 10/71 equal).
+
+Fidelity pricing (`tge fidelity`, architecture.md corpus, 1023
+positions): base KL 7.995e-12 top-1 1023/1023; --kq8d head,down KL
+mean **7.100e-03**, worst 5.181e-02, top-1 **953/1023 (93.2%)**. That
+is 4.5x the KL price of the already-default kq8 prefill (1.568e-3,
+top-1 97.6%) with materially worse top-1 agreement.
+
+Verdict: speed is real (+16-22% plain decode) but the combined
+head,down fidelity price is NOT flippable as a product default.
+--kq8d head,down stays opt-in, now repriced honestly: ~+19% plain
+decode for KL 7.1e-3 / top-1 93.2%. Head-only scope (historical KL
+1.9e-4) is the remaining candidate - wave 143.
+
+
 ## 2026-12-06 - Sampled speculation widening to fused width: -33.81% (1/12), reverted (wave 140)
 
 Generalized the sampled-speculation branch (temperature > 0) from the
