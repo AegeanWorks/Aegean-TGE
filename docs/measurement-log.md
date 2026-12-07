@@ -12781,3 +12781,55 @@ Verdict: REJECTED as default increment - sub-bar median with no
 fidelity pricing needed. Attn scope stays opt-in; the comma-list
 parser is kept (behavior-neutral, default unchanged).
 
+
+## 2026-12-06 - Campaign close-out (waves 132-146): nothing >=3% remains on measured paths
+
+Final fresh-eyes scan (architect subagent) + lead verification of the
+four unfinished checks:
+
+1. Plain greedy decode overheads: fresh run (1.5B, short prompt)
+   wall 5338 ms = forward 5326 ms (99.8%) + sample 12 ms (0.2%);
+   phases matvec 4980.8 ms (94% of summed), attn 302.3 (6%), norm
+   24.9 (0.5%); untimed remainder ~18 ms (0.3%: embedding lookup,
+   residual adds, argmax). An earlier fused-run apparent 12% gap was
+   first-run pool/page effects, not steady state. Residual+norm
+   fusion already killed analytic at ~1% ceiling (index :73);
+   sampler copy-skip ceiling ~0.2% (:137); sampler scans ~1% of a
+   0.2% share (:219, :221). No lever.
+2. Speculative logits materialization: greedy fused path (default,
+   repeat-penalty 1.0) judges rows by argmax without per-row vocab
+   copies; the penalized path copies scores per judged row but only
+   under sampling, where wave 140 showed width is already past the
+   economic optimum at 6. Scratch growth is one-time lazy alloc.
+3. Continuous admission: prefix snapshot (1 populate + primes)
+   already closed repeated-prefill waste; admissions on miss are
+   the prefill path itself (bounded by the prefill kernel, item 4).
+4. Defaults audit: threads (wave 130), prefill threads (132), chunk
+   (killed long ago), fused width (133-139), kq8d down (144) all
+   re-measured in the current kernel era. Decode pool sizing
+   post-kq8d-down: kq8d changes down-projection cost only; pool
+   sizing waves measured model-size optima and wave 130 found no
+   thread-count headroom at the bench level.
+
+Landed since the wave-131 close-out: fused greedy sweep width
+6 -> 24 default (waves 133-135, +18.59% / +10.7% / +6.72% steps,
+confirmed 0.5B/1.5B/3B, breaky-safe), kq8d down scope default in
+generate (wave 144, +11.85% plain decode at KL 6.393e-04 / top-1
+98.2% - a better fidelity price than the accepted kq8-prefill
+default), bench-sessions --verify-max knob (opt-in), comma-list
+--kq8d scopes. Rejected with evidence: prefill-threads 12 (-5.35%),
+width 28 (runs disagree, cliff risk), width 32 (-5.37%), sampled
+widening (-33.81%), kq8d head/head,down defaults (KL 6.3e-3/7.1e-3),
+attn scope increment (+2.48% sub-bar).
+
+Remaining known gaps unchanged: prefill vs llama.cpp (0.60x/0.73x,
+kernel-internal bias/scalar/spill bound; every bit-exact restructure
+measured flat) and the cold page-cache first-request cliff (host
+property). Reopen triggers: perf-counter evidence of a >=3% store/
+quantize/attn share on a quiet box; AVX-512 hardware; or a new
+profile contradicting the phase arithmetic above. Until then the
+engine is at its measured roofline on every path this campaign
+touched: single-stream decode DRAM-bound with integer kernels at
+their measured rates, locked speculation width-optimized,
+continuous matvec-bound at 95-96%.
+
