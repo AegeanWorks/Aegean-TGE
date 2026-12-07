@@ -12874,3 +12874,38 @@ axes final state: greedy fused width 24 default (waves 133-139),
 sampled auto-enabled temp<=0.7 (147-148), sampled sweep fixed 6
 (140), sessions adaptive 6->32 (pre-existing, wave 129 retest).
 
+
+## 2026-12-06 - Cold-cache page pre-touch: rejected (-195% median total cold wall, 1/4) (wave 150)
+
+Spike: touch every mapped page in parallel (8 workers, strided) at
+gguf load behind TGE_WARM_PAGES=1, to move the first-request page
+faults out of prefill. Protocol matters: a 10 GiB junk-read eviction
+does NOT evict model pages on this host (all prefills stayed warm
+~7 s; invalid protocol, discarded). A 14 GiB eviction read does
+(prefill 38-49 s cold vs 7 s warm).
+
+True-cold A/B, 4 pairs alternating with 14 GiB eviction before every
+run, metric = total load+prefill+decode wall
+(`reports/w150-ab-cold.ps1`, `reports/ab-w150b-cold.json`):
+
+| pair | base total | cand total | cand load | cand prefill |
+|---|---:|---:|---:|---:|
+| 1 | 42.7 s | 182.2 s | 175.2 s | 6.3 s |
+| 2 | 38.7 s | 30.4 s | 23.5 s | 6.3 s |
+| 3 | 39.0 s | 59.3 s | 51.7 s | 7.1 s |
+| 4 | 50.5 s | 421.7 s | 414.2 s | 6.4 s |
+
+Pre-touch works mechanically (prefill after touch is warm-fast
+6.3-7.1 s) but bulk faulting at load is catastrophically slower and
+wildly variable (23-414 s load): on this host/OS, demand faults
+interleaved with compute (base) complete the same reads far faster
+than an 8-thread strided touch storm against a standby list full of
+junk pages. Median total: base 40.9 s vs cand 120.7 s (**-195%**),
+wins 1/4.
+
+Verdict: REJECTED, spike reverted. The cold page-cache cliff (wave
+119: 6.6x decode penalty, 15 s prefill) is host-bound; neither
+demand paging nor bulk pre-touch fixes it, and pre-touch makes it
+worse. Reopen trigger: a measured async-readahead mechanism
+(overlapped IO completions) beating demand faults cold on this host.
+
