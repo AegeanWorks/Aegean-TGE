@@ -13080,3 +13080,22 @@ Reopen only if a future kernel removes the per-block bias term
 structurally (e.g. zero-point-free weight format), which is a
 format change, not a loop restructure.
 
+
+## 2026-12-06 - Fold-mins reassociated spike: micro gate/down +6.3% but gate -2.0%, rejected (wave 159)
+
+Implemented the log's named variant bench-gated first: packed
+activations (wave 156) + bias folded into the main accumulator
+(single i32 bias sum per block-token via madd(mins, bsums8), folded
+into acc lanes 0-3 with one fmadd; acc_m chain eliminated).
+Reassociated by construction - closeness test vs x2 at <1e-4
+relative passes (observed diffs ~1e-5, pure regrouping noise).
+
+Micro gate (interleaved bench batch, 6 rounds, median-of-middle):
+gate 8960x1536x512 **-2.0%**, down-as-Q4 1536x8960x512 **+6.3%**,
+wo64 -1.4%, head128-as-Q4 +2.8%. The directed gate requires >=+3%
+on BOTH production shapes; gate fails it despite the down-shape
+signal (wide-cols shapes benefit from the shorter bias dependency
+chain; the wide-row shape does not). REJECTED per gate, spike fully
+reverted, suite 204/204 at HEAD. No fidelity pricing run - the
+speed gate failed first, so no KL question arises.
+
