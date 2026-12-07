@@ -13026,3 +13026,30 @@ problem on this ISA; reopen trigger stands as recorded in wave 154
 mins into pre-scaled int16 weight planes at load - priced first in
 bench batch, not assumed).
 
+
+## 2026-12-06 - Packed-activation (pre-hadd'ed bsums) spike: micro flat (-1.3%/0.0%), rejected (wave 156)
+
+Second named prefill mechanism: activations repacked once per call
+with bsums8 (hadd-reduced sums) appended, so the x4 bias term skips
+extract+hadd per (row-block, token). Integer-exact (hadd pairs are
+identical sums), new memcmp parity test vs x2 passes (100 shapes;
+the spike also initially exposed a stride bug - pair/tail dots
+indexing 292 B Q8KBlock strides over 308 B packed elements - fixed
+by quantizing plain activations for pair/tail tokens only).
+
+Micro gate (interleaved bench batch, 6 rounds): gate512 **-1.3%**,
+down512-as-Q4 **0.0%**, wo64 +0.9%, head128-as-Q4 -0.7%. Flat: the
+hadd was never the bottleneck (compiler schedules it under the
+maddubs shadow), consistent with wave 119's attribution surviving
+every restructure. REJECTED, spike fully reverted, suite 204/204.
+
+Prefill kernel status after waves 119/131/154/155/156: five
+bit-exact restructures (half-passes, d/dmin hoist, pre-hadd'ed
+bsums table, band staging, 2-row tile, packed weights, packed
+activations) all flat-or-negative at micro. The gap to llama.cpp is
+not in loop shape; it is in the arithmetic itself (per-token bias
+chain + spill traffic at 128-token tiles). Any remaining mechanism
+must change the arithmetic grouping (fidelity-priced, like kq8d) -
+e.g. folding mins into pre-scaled int16 weight planes at load with
+reassociated accumulation, priced by KL/top-1 before any speed claim.
+
