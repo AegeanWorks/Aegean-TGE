@@ -13201,3 +13201,27 @@ VNNI-intrinsic arithmetic is now measured in both arithmetics
 the instruction-level dot advantage does not exist on this host
 once scale application and operand unpacking are priced in.
 
+
+## 2026-12-06 - Int16-plane fold spike: micro +2.4%/+2.5% required shapes, rejected (wave 164)
+
+Implemented the directed plane variant bench-gated: per-(row,block)
+byte planes holding mins[sub] per element; bias accumulates as
+maddubs(plane, act) + madd(ones) integer sums folded into acc_m
+lane 0 at block end (reassociated; closeness test <1e-4 vs x2
+passes - first attempt multiplied q into the plane, which is wrong
+math for the bias term, and base-256 digits saturated maddubs;
+both caught by the closeness test before any timing).
+
+Micro (interleaved bench batch, 6 rounds): gate 8960x1536x512
+**+2.4%**, down-as-Q4 1536x8960x512 **+2.5%**, wo64 -0.3%,
+head-as-Q4 -4.2%. Under the >=+3%-on-both-required-shapes gate.
+The plane form is closer than the wave-161 op-count sketch
+predicted (no activation converts needed - maddubs consumes i8
+directly), but plane loads (512 B/block-row from L2) plus the
+extra madd per chunk-token eat the bias-term saving.
+
+Verdict: REJECTED, spike fully reverted, suite 204/204 at HEAD.
+With waves 155/156/159/162/163 this closes the operand-repack
+family in both arithmetics: pre-scaling operands never pays its
+own traffic on this host.
+
