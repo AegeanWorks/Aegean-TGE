@@ -13129,3 +13129,28 @@ now measured negative in both arithmetics (Q4 wave 155, Q6 wave
 streaming-bandwidth/arithmetic-intensity wall on this host, not a
 loop-shape problem.
 
+
+## 2026-12-06 - Int16-plane fold variant closed by op-count (no code spent) (wave 161)
+
+The directed plane spike (pre-scaled q_i x mins planes, bias via
+madd_epi16(plane, act_epi16)) was costed before implementation:
+per block the bias term today is hadd+madd+cvt+fmadd per token
+(~8 ops x 4 tokens). The plane form replaces the hadd with
+per-chunk-token activation converts: 4 chunks x 4 tokens x
+(2 cvtepi8_epi16 + 2 madd_epi16 + plane loads) - the converts alone
+(32/block) exceed the entire current bias cost, and plane loads add
+512 B/block-row of traffic. The plane only wins if activation
+expansions are register-reused across both maddubs operands, which
+they cannot be (main term consumes i8 directly). No implementation
+spent; wave 156's packed-activation measurement (hadd removal = flat)
+already bounds the removable part at ~0.
+
+Prefill axis final state: bit-identical restructures (waves
+119/131/154/155/156), reassociated fold (159), packed layouts both
+arithmetics (155/160), and now plane-fold (161, op-count) all
+measured or bounded flat-to-negative. The 0.60x llama.cpp gap on
+this host is the remaining kernel-arithmetic wall; reopening it
+needs a different arithmetic (e.g. VNNI-intrinsic dot with packed
+operand layouts priced against the KL 1.57e-3 precedent), not
+another schedule of the same ops.
+
