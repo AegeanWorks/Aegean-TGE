@@ -2554,17 +2554,32 @@ int run_generate(int argc, char** argv) {
       kq8d_head = false;
       kq8d_down = false;
       kq8d_attn = false;
-      if (std::strcmp(value, "head") == 0) {
-        kq8d_head = true;
-      } else if (std::strcmp(value, "down") == 0) {
-        kq8d_down = true;
-      } else if (std::strcmp(value, "attn") == 0) {
-        kq8d_attn = true;
-      } else if (std::strcmp(value, "head,down") == 0 ||
-                 std::strcmp(value, "down,head") == 0) {
-        kq8d_head = true;
-        kq8d_down = true;
-      } else if (std::strcmp(value, "off") != 0) {
+      const std::string scopes(value);
+      std::size_t pos = 0;
+      bool ok_scopes = !scopes.empty();
+      while (ok_scopes && pos <= scopes.size()) {
+        const std::size_t comma = scopes.find(',', pos);
+        const std::string token =
+            scopes.substr(pos, comma == std::string::npos
+                                   ? std::string::npos
+                                   : comma - pos);
+        if (token == "head") {
+          kq8d_head = true;
+        } else if (token == "down") {
+          kq8d_down = true;
+        } else if (token == "attn") {
+          kq8d_attn = true;
+        } else if (token == "off" && scopes == "off") {
+          // all scopes false already
+        } else {
+          ok_scopes = false;
+        }
+        if (comma == std::string::npos) {
+          break;
+        }
+        pos = comma + 1;
+      }
+      if (!ok_scopes) {
         std::fprintf(stderr,
                      "generate: --kq8d takes head|down|attn|head,down|off\n");
         return 2;
@@ -3060,17 +3075,32 @@ int run_fidelity(int argc, char** argv) {
       kq8d_head = false;
       kq8d_down = false;
       kq8d_attn = false;
-      if (std::strcmp(value, "head") == 0) {
-        kq8d_head = true;
-      } else if (std::strcmp(value, "down") == 0) {
-        kq8d_down = true;
-      } else if (std::strcmp(value, "attn") == 0) {
-        kq8d_attn = true;
-      } else if (std::strcmp(value, "head,down") == 0 ||
-                 std::strcmp(value, "down,head") == 0) {
-        kq8d_head = true;
-        kq8d_down = true;
-      } else if (std::strcmp(value, "off") != 0) {
+      const std::string scopes(value);
+      std::size_t pos = 0;
+      bool ok_scopes = !scopes.empty();
+      while (ok_scopes && pos <= scopes.size()) {
+        const std::size_t comma = scopes.find(',', pos);
+        const std::string token =
+            scopes.substr(pos, comma == std::string::npos
+                                   ? std::string::npos
+                                   : comma - pos);
+        if (token == "head") {
+          kq8d_head = true;
+        } else if (token == "down") {
+          kq8d_down = true;
+        } else if (token == "attn") {
+          kq8d_attn = true;
+        } else if (token == "off" && scopes == "off") {
+          // all scopes false already
+        } else {
+          ok_scopes = false;
+        }
+        if (comma == std::string::npos) {
+          break;
+        }
+        pos = comma + 1;
+      }
+      if (!ok_scopes) {
         std::fprintf(stderr,
                      "fidelity: --kq8d takes head|down|attn|head,down|off\n");
         return 2;

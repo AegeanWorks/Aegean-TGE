@@ -12765,3 +12765,19 @@ capture. Fused axis closed at fixed 24.
 
 
 
+
+## 2026-12-06 - kq8d attn increment over down default: +2.48% median (9/12), sub-bar, stays opt-in (wave 145)
+
+Generalized both --kq8d parsers to comma lists (down,attn now parses;
+suite 204/204). Incremental A/B over the wave-144 default: interleaved
+pairs (12; runner killed by a server restart at pair 4, completed
+per-pair foreground, dedupe-last), plain greedy 1.5B, default
+(down on) vs --kq8d down,attn (`reports/w145-kq8dattn.jsonl`):
+base median 26.17, cand median delta +0.65 t/s = **+2.48%** (median
+per-pair relative +2.54%), wins 9/12 (1 tie), noise gate not cleared
+(max dev 4.91 from one -16.8% state-spike pair).
+
+Verdict: REJECTED as default increment - sub-bar median with no
+fidelity pricing needed. Attn scope stays opt-in; the comma-list
+parser is kept (behavior-neutral, default unchanged).
+
