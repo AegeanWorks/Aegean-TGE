@@ -4,6 +4,7 @@
 #include <cstring>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -408,7 +409,8 @@ void File::reset() noexcept {
   tensor_index_.clear();
 }
 
-File File::open(const std::string& path, bool load_large_arrays) {
+File File::open(const std::string& path, bool load_large_arrays,
+                bool warm_sequential) {
   File file;
 
 #if defined(_WIN32)
@@ -430,6 +432,20 @@ File File::open(const std::string& path, bool load_large_arrays) {
   if (!GetFileSizeEx(handle, &size)) {
     CloseHandle(handle);
     throw std::runtime_error("gguf: cannot size " + path);
+  }
+  // Wave 151 sequential warm: stream the file through the cache
+  // single-threaded before mapping (see gguf.hpp). Wave 150's parallel
+  // fault storm measured -195% cold; sequential streaming measured
+  // -32.5% total cold wall (4/4 pairs, 14 GiB-eviction protocol).
+  if (warm_sequential) {
+    std::vector<std::uint8_t> buffer(4u << 20);
+    DWORD done = 0;
+    while (ReadFile(handle, buffer.data(),
+                    static_cast<DWORD>(buffer.size()), &done, nullptr) &&
+           done > 0) {
+    }
+    LARGE_INTEGER zero{};
+    SetFilePointerEx(handle, zero, nullptr, FILE_BEGIN);
   }
   HANDLE mapping = CreateFileMappingW(handle, nullptr, PAGE_READONLY, 0, 0, nullptr);
   if (mapping == nullptr) {
@@ -455,6 +471,12 @@ File File::open(const std::string& path, bool load_large_arrays) {
   if (fstat(descriptor, &status) != 0) {
     ::close(descriptor);
     throw std::runtime_error("gguf: cannot size " + path);
+  }
+  if (warm_sequential) {
+    std::vector<std::uint8_t> buffer(4u << 20);
+    while (::read(descriptor, buffer.data(), buffer.size()) > 0) {
+    }
+    ::lseek(descriptor, 0, SEEK_SET);
   }
   void* view = mmap(nullptr, static_cast<std::size_t>(status.st_size),
                     PROT_READ, MAP_PRIVATE, descriptor, 0);

@@ -172,7 +172,8 @@ class Qwen2 {
                                       bool eager_vocabulary = false,
                                       bool kv_half = false,
                                       bool kv_q8 = false,
-                                      int sequences = 1);
+                                      int sequences = 1,
+                                      bool warm_pages = false);
 
   const Qwen2Config& config() const { return config_; }
   int max_context() const { return context_; }

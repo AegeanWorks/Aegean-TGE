@@ -12909,3 +12909,26 @@ demand paging nor bulk pre-touch fixes it, and pre-touch makes it
 worse. Reopen trigger: a measured async-readahead mechanism
 (overlapped IO completions) beating demand faults cold on this host.
 
+
+## 2026-12-06 - Sequential page-cache warm at load: -32.5% total cold wall (4/4), promoted to --warm-pages opt-in (wave 151)
+
+Wave 150's parallel fault storm failed (-195%). The sequential
+variant streams the model file once through the page cache
+(single-threaded 4 MiB reads, discarded) before mapping, behind
+File::open's warm_sequential / Qwen2::load's warm_pages /
+generate's --warm-pages (all default off; fidelity/sessions/
+continuous unchanged).
+
+True-cold A/B (14 GiB eviction read before every run - a 10 GiB
+eviction does NOT evict mmap pages on this host and invalidates the
+protocol), 4 pairs alternating, metric total load+prefill+decode
+wall, 1.5B Q4_K_M, 1133-token prompt, --n 32
+(`reports/w151-ab-cold.ps1`, `reports/ab-w151-cold.json`): base
+median total 54.5 s (prefill 48-56 s demand-faulted) vs warm median
+36.7 s (load 28.8 s sequential stream, prefill 6.0-7.6 s warm-fast):
+median saving **-32.54%**, wins 4/4. Warm-cache cost of the flag is
+~2 s load overhead (sequential cache read), so it stays opt-in:
+first-request-after-idle workloads win ~18 s; repeat invocations
+should leave it off. Ids bit-identical on/off (paging only).
+Suite 204/204.
+

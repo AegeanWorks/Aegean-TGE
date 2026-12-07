@@ -429,7 +429,8 @@ Qwen2Config read_config(const gguf::File& file) {
 
 std::unique_ptr<Qwen2> Qwen2::load(const std::string& path, std::string& error,
                                    int context_limit, bool eager_vocabulary,
-                                   bool kv_half, bool kv_q8, int sequences) {
+                                   bool kv_half, bool kv_q8, int sequences,
+                                   bool warm_pages) {
   std::unique_ptr<Qwen2> model(new Qwen2());
   const cpu::Features features = cpu::detect().features;
   model->avx2_fma_ = features.avx2 && features.fma;
@@ -439,7 +440,7 @@ std::unique_ptr<Qwen2> Qwen2::load(const std::string& path, std::string& error,
     }
     // The body needs no metadata arrays; building the vocabulary here would cost
     // more than mapping the weights. Unless the caller says it will want them.
-    model->file_ = gguf::File::open(path, eager_vocabulary);
+    model->file_ = gguf::File::open(path, eager_vocabulary, warm_pages);
     model->config_ = read_config(model->file_);
     Qwen2Config& config = model->config_;
     if (kv_q8 && config.kv_dim() % 32 != 0) {

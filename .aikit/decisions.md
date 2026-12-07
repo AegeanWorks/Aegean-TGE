@@ -630,3 +630,11 @@ scripts/test.cmd passed.
 - **Consequences**: Paired A/Bs: temp 0.3 locked +78.3% (8/8, gate cleared), temp 0.7 locked +19.58% (5/6), temp 0.8 locked -6.44% (0/6, gate cleared negative - hence the 0.7 gate), temp 0.4 varied prose +4.81% (5/6). Suite 204/204.
 
 
+
+### ADR-083: --warm-pages sequential cache warming at load (opt-in)
+- **Date**: 2026-12-06
+- **Status**: Accepted
+- **Context**: First request after idle pays a page-cache cliff on this host (prefill 48-56 s demand-faulted vs ~7 s warm; wave 119). Wave 150's parallel page-fault storm at load measured -195% total cold wall (rejected); single-stream sequential warming was the remaining variant.
+- **Decision**: Add warm_sequential to gguf::File::open / Qwen2::load warm_pages (default off everywhere) and a generate --warm-pages flag. No default change: warm-cache cost is ~2 s/load.
+- **Consequences**: True-cold A/B (14 GiB eviction protocol): median total wall 54.5 s -> 36.7 s (-32.54%, 4/4 pairs); ids bit-identical. Warm invocations pay ~2 s if the flag is passed - documented opt-in for cold-start-sensitive deployments.
+
