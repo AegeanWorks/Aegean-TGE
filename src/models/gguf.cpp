@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <thread>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -410,7 +411,7 @@ void File::reset() noexcept {
 }
 
 File File::open(const std::string& path, bool load_large_arrays,
-                bool warm_sequential) {
+                bool warm_sequential, bool warm_async) {
   File file;
 
 #if defined(_WIN32)
@@ -446,6 +447,45 @@ File File::open(const std::string& path, bool load_large_arrays,
     }
     LARGE_INTEGER zero{};
     SetFilePointerEx(handle, zero, nullptr, FILE_BEGIN);
+  } else if (warm_async) {
+    // Wave 152: 8 lanes, each with its own handle, stream strided 4 MiB
+    // regions sequentially through the cache (overlapped disk
+    // parallelism without mmap fault storms - cf. wave 150).
+    const std::uint64_t total = static_cast<std::uint64_t>(size.QuadPart);
+    constexpr std::uint64_t kChunk = 4u << 20;
+    constexpr unsigned kLanes = 8;
+    std::vector<std::thread> pool;
+    pool.reserve(kLanes);
+    for (unsigned lane = 0; lane < kLanes; ++lane) {
+      pool.emplace_back([&wide, total, lane, kChunk, kLanes]() {
+        HANDLE lane_handle =
+            CreateFileW(wide.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (lane_handle == INVALID_HANDLE_VALUE) {
+          return;
+        }
+        std::vector<std::uint8_t> buffer(static_cast<std::size_t>(kChunk));
+        for (std::uint64_t off = lane * kChunk; off < total;
+             off += kLanes * kChunk) {
+          LARGE_INTEGER dist{};
+          dist.QuadPart = static_cast<LONGLONG>(off);
+          if (!SetFilePointerEx(lane_handle, dist, nullptr, FILE_BEGIN)) {
+            break;
+          }
+          const DWORD want = static_cast<DWORD>(
+              std::min<std::uint64_t>(kChunk, total - off));
+          DWORD done = 0;
+          if (!ReadFile(lane_handle, buffer.data(), want, &done, nullptr) ||
+              done == 0) {
+            break;
+          }
+        }
+        CloseHandle(lane_handle);
+      });
+    }
+    for (std::thread& thread : pool) {
+      thread.join();
+    }
   }
   HANDLE mapping = CreateFileMappingW(handle, nullptr, PAGE_READONLY, 0, 0, nullptr);
   if (mapping == nullptr) {
@@ -477,6 +517,43 @@ File File::open(const std::string& path, bool load_large_arrays,
     while (::read(descriptor, buffer.data(), buffer.size()) > 0) {
     }
     ::lseek(descriptor, 0, SEEK_SET);
+  } else if (warm_async) {
+    constexpr std::uint64_t kChunk = 4u << 20;
+    constexpr unsigned kLanes = 8;
+    const std::uint64_t total = static_cast<std::uint64_t>(status.st_size);
+    std::vector<std::thread> pool;
+    pool.reserve(kLanes);
+    for (unsigned lane = 0; lane < kLanes; ++lane) {
+      pool.emplace_back([&path, total, lane, kChunk, kLanes]() {
+        const int fd = ::open(path.c_str(), O_RDONLY);
+        if (fd < 0) {
+          return;
+        }
+        std::vector<std::uint8_t> buffer(static_cast<std::size_t>(kChunk));
+        for (std::uint64_t off = lane * kChunk; off < total;
+             off += kLanes * kChunk) {
+          const std::size_t want = static_cast<std::size_t>(
+              std::min<std::uint64_t>(kChunk, total - off));
+          std::size_t got = 0;
+          while (got < want) {
+            const ssize_t n =
+                ::pread(fd, buffer.data() + got, want - got,
+                        static_cast<off_t>(off + got));
+            if (n <= 0) {
+              break;
+            }
+            got += static_cast<std::size_t>(n);
+          }
+          if (got == 0) {
+            break;
+          }
+        }
+        ::close(fd);
+      });
+    }
+    for (std::thread& thread : pool) {
+      thread.join();
+    }
   }
   void* view = mmap(nullptr, static_cast<std::size_t>(status.st_size),
                     PROT_READ, MAP_PRIVATE, descriptor, 0);

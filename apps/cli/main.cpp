@@ -129,6 +129,7 @@ void print_usage(std::FILE* stream = stdout) {
       "                         (default 24; baseline lock entry stays 6)\n"
       "        --warm-pages     stream weights through page cache at load\n"
       "                         (cold first-request latency; wave 151)\n"
+      "        --warm-async     overlapped multi-lane cache warming (wave 152)\n"
       "        --no-fuse        A/B gate: disable fused steady state (baseline\n"
       "                         correction-forward path, same binary)\n"
       "        --no-skip        A/B gate: disable SKIP-locked fast path\n"
@@ -530,7 +531,8 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
                      const std::string& gpu_mode, bool disable_fuse = false,
                      bool disable_skip = false,
                      const std::string& tokenizer_cache_dir = std::string(),
-                     int fused_width = 24, bool warm_pages = false) {
+                     int fused_width = 24, bool warm_pages = false,
+                     bool warm_async = false) {
   if (count <= 0) {
     std::fprintf(stderr, "generate: token count must be positive\n");
     return 2;
@@ -598,7 +600,8 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
                       tokenizer_cache_dir.empty());
   const auto load_start = Clock::now();
   std::unique_ptr<tge::models::Qwen2> model = tge::models::Qwen2::load(
-      path, error, context_limit, eager, kv_half, kv_q8, 1, warm_pages);
+      path, error, context_limit, eager, kv_half, kv_q8, 1, warm_pages,
+      warm_async);
   const auto load_end = Clock::now();
   if (!model) {
     std::fprintf(stderr, "generate: %s\n", error.c_str());
@@ -2390,6 +2393,7 @@ int run_generate(int argc, char** argv) {
   bool no_speculative = false;
   int fused_width = 24;
   bool warm_pages = false;
+  bool warm_async = false;
   bool disable_fuse = false;
   bool disable_skip = false;
   bool vnni = false;
@@ -2438,6 +2442,10 @@ int run_generate(int argc, char** argv) {
     }
     if (std::strcmp(argv[index], "--warm-pages") == 0) {
       warm_pages = true;
+      continue;
+    }
+    if (std::strcmp(argv[index], "--warm-async") == 0) {
+      warm_async = true;
       continue;
     }
     if (std::strcmp(argv[index], "--no-fuse") == 0) {
@@ -2675,7 +2683,8 @@ int run_generate(int argc, char** argv) {
                           kq8d_attn, kv_half, kv_q8,
                           kv_auto, prefetch, prefill_threads, pin_threads != 0,
                           sparse, gpu_mode, disable_fuse, disable_skip,
-                          resolved_tokenizer_cache, fused_width, warm_pages);
+                          resolved_tokenizer_cache, fused_width, warm_pages,
+                          warm_async);
 }
 
 int run_gemm_bench(int argc, char** argv, int first) {

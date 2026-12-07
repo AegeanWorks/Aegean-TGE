@@ -12932,3 +12932,30 @@ first-request-after-idle workloads win ~18 s; repeat invocations
 should leave it off. Ids bit-identical on/off (paging only).
 Suite 204/204.
 
+
+## 2026-12-06 - Overlapped async warming beats sequential warm: median -5.87 s total cold wall (4/4) (wave 152)
+
+Async variant: 8 lanes, each with its own file handle, streaming
+strided 4 MiB regions sequentially through the cache before mapping
+(Windows ReadFile per lane; POSIX pread per lane), behind
+--warm-async (File::open warm_async / Qwen2::load warm_async, both
+default off; --warm-pages sequential from wave 151 unchanged).
+
+True-cold A/B (14 GiB eviction before every run), 4 pairs alternating,
+sequential (--warm-pages) vs async (--warm-async), metric total
+load+prefill+decode wall (`reports/w152-ab-cold.ps1`,
+`reports/ab-w152-cold.json`): base median 53.8 s, cand 47.6 s,
+median saving **5.87 s (+10.91%)**, wins 4/4. Mechanism is in the
+load phase (lanes: 18.6-20.6 s vs sequential 23.8-41.2 s); prefill
+stayed ~26 s in both arms this session (warmed pages partially
+evicted by the 14 GiB junk standby churn - state variance vs wave
+151's 6-7 s warm prefills, but paired totals are unambiguous).
+Warm-cache cost also favors async (154 ms vs ~2.5 s load in sanity
+runs): overlapped lanes saturate cache bandwidth better in both
+regimes.
+
+Verdict: LANDED as opt-in --warm-async, documented as the preferred
+cold-start flag; --warm-pages (sequential) kept for single-stream
+environments. Neither is default-on (cold-only benefit, host-
+dependent). Suite 204/204.
+

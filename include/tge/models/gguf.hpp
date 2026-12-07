@@ -102,7 +102,7 @@ class File {
   /// during compute for one sequential read at load (measured -32.5%
   /// total cold wall on this host; warm-cache cost ~0.1-0.2 s).
   static File open(const std::string& path, bool load_large_arrays = true,
-                   bool warm_sequential = false);
+                   bool warm_sequential = false, bool warm_async = false);
 
   bool valid() const { return data_ != nullptr; }
   std::uint32_t version() const { return version_; }
