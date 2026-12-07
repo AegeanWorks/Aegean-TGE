@@ -9949,7 +9949,7 @@ pair, two independent 12-pair batches:
 | pp64 --threads 6 | +11.13% (12/12) | +9.35% (12/12) |
 
 Controls: pp32 --threads 6 -0.31% (2/8), pp96 --threads 6 +0.83% (5/8),
-continuous auto32 -0.42% (5/12) â€” all flat inside box noise. Both targets
+continuous auto32 -0.42% (5/12) - all flat inside box noise. Both targets
 clear the ~78% bar in both batches. scripts/test.cmd passes 100% tests.
 Raw: reports/ab-wave58-shortexplicit-*.txt.
 
