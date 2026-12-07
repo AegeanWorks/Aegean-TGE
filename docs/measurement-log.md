@@ -13154,3 +13154,27 @@ needs a different arithmetic (e.g. VNNI-intrinsic dot with packed
 operand layouts priced against the KL 1.57e-3 precedent), not
 another schedule of the same ops.
 
+
+## 2026-12-06 - VNNI dpbusd plane dot: micro +1.6%/+2.7% required shapes, rejected (wave 162)
+
+Bench-gated spike: Q4_K weights pre-unpacked to u8 planes per call,
+main term via VPDPBUSD (u8 x i8 -> i32) + mullo by sub-block scale,
+bias term unchanged (hadd path, plain activations). Integer-exact:
+bit-identical to x2 proven by memcmp parity test (100 shapes; the
+first attempt's interleaved nibble unpack was wrong - the block
+layout is planar per 64-elem group, low nibbles first).
+
+Micro (interleaved bench batch, 6 rounds): gate 8960x1536x512
+**+1.6%**, down-as-Q4 1536x8960x512 **+2.7%**, wo64 +6.0% (sub-ms),
+head-as-Q4 151936x1536x128 **-3.9%**. Under the +3% bar on both
+required shapes. dpbusd+mullo trades even with maddubs+madd here
+(same instruction count on the critical port mix; plane reads add
+traffic). REJECTED, spike fully reverted, suite 204/204 at HEAD.
+No fidelity question arises (bit-identical kernel).
+
+Prefill arithmetic-variant space is now exhausted at micro gate:
+bit-identical restructures (119/131/154/155/156), reassociated fold
+(159), packed layouts both arithmetics (155/160), VNNI planes (162).
+The remaining gap to llama.cpp on this host is not reachable by
+loop/operand restructuring of the same arithmetic.
+
