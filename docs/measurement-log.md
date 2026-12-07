@@ -13178,3 +13178,26 @@ bit-identical restructures (119/131/154/155/156), reassociated fold
 The remaining gap to llama.cpp on this host is not reachable by
 loop/operand restructuring of the same arithmetic.
 
+
+## 2026-12-06 - Q6_K VNNI plane dot: micro +2.2% down / +0.9% head, rejected at gate (wave 163)
+
+Bench-gated spike: Q6_K weights pre-unpacked to u8 planes per call,
+main term via VPDPBUSD + mullo-by-subscale (per-lane-group scale
+vectors), bias via unchanged q8sclsub integer fold. Bit-identical
+to x2 proven by memcmp parity test (100 shapes; an initial
+variable-index extract_epi16 scale bug was caught by the test and
+fixed via scalar-array reads).
+
+Micro (interleaved bench batch, 6 rounds): down-as-Q6
+1536x8960x512 **+2.2%**, head-as-Q6 151936x1536x128 **+0.9%**, wo64
++2.8% (sub-ms). Under the >=+3%-on-both-shapes directed gate.
+dpbusd+mullo trades even with maddubs+madd on this microarchitecture
+(same instruction count on the critical mix; plane reads add
+traffic). REJECTED, spike fully reverted, suite 204/204 at HEAD.
+No fidelity question arises (bit-identical kernel).
+
+VNNI-intrinsic arithmetic is now measured in both arithmetics
+(Q4 wave 162: +1.6%/+2.7%/-3.9% head; Q6 wave 163: +2.2%/+0.9%) -
+the instruction-level dot advantage does not exist on this host
+once scale application and operand unpacking are priced in.
+
