@@ -563,12 +563,15 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
     return 2;
   }
 
-  // Greedy prompts with repeated 4-grams give prompt-lookup a real anchor, so
-  // enable the lossless speculative path automatically for them. Explicit
-  // --speculative still forces it; --no-speculative, a chosen attention
-  // schedule, sparse attention and GPU offload opt out.
+  // Prompts with repeated 4-grams give prompt-lookup a real anchor, so
+  // enable the lossless speculative path automatically for them. Greedy
+  // uses the fused path; temperature in (0, 0.7] uses sampled speculation
+  // (wave 147/148: +78% at temp 0.3, +20% at 0.7 locked, -6.4% at 0.8 -
+  // acceptance collapses past the crossover). Explicit --speculative
+  // still forces it at any temperature; --no-speculative, a chosen
+  // attention schedule, sparse attention and GPU offload opt out.
   const bool auto_speculative =
-      !speculative && !no_speculative && sampling.temperature <= 0.0F &&
+      !speculative && !no_speculative && sampling.temperature <= 0.7F &&
       attention_mode == tge::models::AttentionMode::Auto && !sparse.enabled &&
       gpu_mode == "off" &&
       (prompt_ids.empty()

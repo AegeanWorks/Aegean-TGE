@@ -622,4 +622,11 @@ scripts/test.cmd passed.
 - **Context**: kq8d integer decode scopes were all opt-in. Wave 142 repriced head,down at +19% plain decode but KL 7.1e-3/top-1 93.2% (not flippable); wave 143 showed head alone carries nearly all of that KL (6.285e-3). Down alone was untested in the current kernel era.
 - **Decision**: Default the down scope on in generate only (library set_kq8d stays off; fidelity command unchanged; --kq8d off/head/attn select explicitly).
 - **Consequences**: Plain greedy decode +11.85% median (12/12, gate cleared) on 1.5B Q4_K_M, +12.26% median on 3B (4/6, state-swing window); fidelity KL 6.393e-04, top-1 1005/1023 (98.2%) - better than the accepted kq8-prefill default price (1.568e-3 / 97.6%). Greedy streams diverge from float at near-ties (first flip ~token 8 on the pricing prompt); teacher-forced top-1 is the priced metric, per precedent.
+### ADR-082: Sampled speculation auto-enables for temperature <= 0.7 on repetitive prompts
+- **Date**: 2026-12-06
+- **Status**: Accepted
+- **Context**: Auto-speculation was greedy-only (temperature <= 0 gate), leaving low-temperature sampling - the common code-generation regime - on the plain path. Sampled speculation is distribution-exact by construction, so the only question was economics vs temperature.
+- **Decision**: Widen the auto-spec condition to temperature <= 0.7 under the existing repeated-n-gram anchor; explicit --speculative still forces any temperature, --no-speculative opts out.
+- **Consequences**: Paired A/Bs: temp 0.3 locked +78.3% (8/8, gate cleared), temp 0.7 locked +19.58% (5/6), temp 0.8 locked -6.44% (0/6, gate cleared negative - hence the 0.7 gate), temp 0.4 varied prose +4.81% (5/6). Suite 204/204.
+
 

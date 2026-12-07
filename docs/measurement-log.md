@@ -12833,3 +12833,30 @@ touched: single-stream decode DRAM-bound with integer kernels at
 their measured rates, locked speculation width-optimized,
 continuous matvec-bound at 95-96%.
 
+
+## 2026-12-06 - Sampled speculation auto-enabled for temp <= 0.7 on repetitive prompts: +78.3% @0.3, +19.6% @0.7, -6.4% @0.8 (waves 147-148)
+
+Sampled speculation (temperature > 0) was never auto-enabled: the
+auto-spec condition gated on temperature <= 0, leaving low-temperature
+sampling (the common code-gen regime) on the plain path unless users
+passed --speculative. Paired interleaved A/Bs, same binary, locked
+repetition prompt, --seed 42 (`reports/w147-ab-sampt03.ps1` et al.):
+
+| cell | spec vs plain median | wins | gate |
+|---|---:|---:|---|
+| temp 0.3 locked, 8 pairs | **+78.3%** | 8/8 | cleared |
+| temp 0.7 locked, 6 pairs | **+19.58%** | 5/6 | not cleared (dev 8.67) |
+| temp 0.8 locked, 6 pairs | **-6.44%** | 0/6 | cleared (negative) |
+| temp 0.4 varied prose, 6 pairs | +4.81% | 5/6 | not cleared |
+
+Acceptance at temp <= 0.6 on locked prompts is ~5.9 drafts/step
+(distribution is peaked); at 0.8 it collapses and wide verify rows
+are wasted (wave 140 mechanism). Sampled speculation is
+distribution-exact by construction, so enabling it changes no
+fidelity pricing - only RNG stream consumption vs plain sampling.
+
+Verdict: LANDED. Auto-spec condition widened from temperature <= 0
+to <= 0.7 under the existing repeated-n-gram anchor (explicit
+--speculative still forces any temperature; --no-speculative opts
+out). Suite 204/204.
+
