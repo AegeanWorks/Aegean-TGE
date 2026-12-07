@@ -12998,3 +12998,31 @@ removes the per-token bias chain itself (e.g. precomputed per-row
 bias vectors in a repacked weight layout - a format change, not a
 loop restructure), measured first in bench batch.
 
+
+## 2026-12-06 - Packed per-row bias-vector layout spike: micro flat-to-negative, rejected (wave 155)
+
+The log's named prefill mechanism (repacked layout with precomputed
+per-row bias vectors removing the bias chain), implemented bench-gated
+first: per-(row,block) PackedQ4Block {mins_and_scales epi16 vector,
+d, dmin} precomputed once per call; quad groups reuse it, pair/tail
+fall back to the exact x2/x1 dots. Bit-identical by construction and
+in fact (new memcmp parity test vs x2, rows{1,2,3,5,64} x
+cols{256,1024} x tokens{1..9,16} - which also caught and fixed a
+thread_local over-aligned-vector crash in the spike entry).
+
+Micro gate (interleaved bench batch, 6 rounds, median-of-middle,
+same binary): gate 8960x1536x512 **-0.3%**, down-shape-as-Q4
+1536x8960x512 **-2.1%**, wo control +2.2%, head-shape-as-Q4 +1.5%.
+All under the +3% bar on both required shapes; the scalar unpack and
+half converts were already compiler-CSE'd/shared across quad tokens,
+and the packed side array adds its own load traffic. REJECTED, spike
+fully reverted, suite 204/204 at HEAD.
+
+With waves 119/131/154, every operand-sharing and bias-chain
+restructure of the integer prefill kernel has now measured flat or
+negative bit-exactly. The remaining prefill gap is not a loop-shape
+problem on this ISA; reopen trigger stands as recorded in wave 154
+(a layout that removes the bias chain arithmetically - e.g. folding
+mins into pre-scaled int16 weight planes at load - priced first in
+bench batch, not assumed).
+
