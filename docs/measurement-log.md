@@ -13053,3 +13053,30 @@ must change the arithmetic grouping (fidelity-priced, like kq8d) -
 e.g. folding mins into pre-scaled int16 weight planes at load with
 reassociated accumulation, priced by KL/top-1 before any speed claim.
 
+
+## 2026-12-06 - Warm-async 32 lanes rejected (-2.88% median, 2/4); fold-mins prefill variant closed by op-count (waves 157-158)
+
+Wave 157 (lanes). 32 vs default 16 lanes, true-cold protocol
+(14 GiB eviction per run), --warm-async both arms (env override),
+4 pairs (`reports/w157-ab-cold.ps1`, `reports/ab-w157-cold.json`):
+base median total 47.6 s, cand 46.8 s by medians but median paired
+saving **-1.37 s (-2.88%)**, wins 2/4 - load phases interleaved
+(18.6-22.3 s both arms). 16 lanes stands; env override retained.
+
+Wave 158 (fold-mins prefill). The log's reopen trigger was folding
+mins into pre-scaled planes with reassociated accumulation. Op-count
+closes it without a spike: per (block, token) the work is two
+madd chains (main scales, bias mins) + two fmadds, because the
+per-block float coefficients d_w and dmin_w differ - no single
+integer accumulator can absorb both (cross-block deferral of the
+bias sum is mathematically invalid with per-block dmin weights).
+Folding the two fmadds into mul/sub/mul/add is MORE float ops (7 vs
+4) and breaks bit-identity for negative gain; folding mins into the
+maddubs operand (maddubs(m-expanded, a)) replaces 1 madd with
+2 maddubs-class ops per chunk-token - also more. The only removable
+op in the chain was the bsums hadd, measured flat in wave 156.
+Verdict: closed by arithmetic + wave-156 measurement; no code spent.
+Reopen only if a future kernel removes the per-block bias term
+structurally (e.g. zero-point-free weight format), which is a
+format change, not a loop restructure.
+
