@@ -12959,3 +12959,17 @@ cold-start flag; --warm-pages (sequential) kept for single-stream
 environments. Neither is default-on (cold-only benefit, host-
 dependent). Suite 204/204.
 
+
+## 2026-12-06 - Warm-async lane count 8 -> 16: median -3.97% cold total (3/4 pairs), promoted (wave 153)
+
+True-cold A/B (14 GiB eviction protocol, wave 151/152 method),
+--warm-async at 8 lanes (default) vs TGE_WARM_LANES=16, 4 pairs
+alternating, metric total load+prefill+decode wall
+(`reports/w153-ab-cold.ps1`, `reports/ab-w153-cold.json`): base
+median 48.8 s, cand 46.3 s, median saving **1.94 s (+3.97%)**, wins
+3/4. Load phase drives it (cand 18.0-19.5 s vs base 18.8-22.8 s;
+pair 4 prefill also faster 17.9 s vs 26.4 s under junk-churn state).
+16 lanes is now the async default (env TGE_WARM_LANES still
+overrides 1..32 for experimentation); warm-cache cost unchanged in
+kind (~0.15 s sanity load).
+

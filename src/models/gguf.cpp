@@ -1,6 +1,7 @@
 #include "tge/models/gguf.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <thread>
 #include <stdexcept>
@@ -453,7 +454,15 @@ File File::open(const std::string& path, bool load_large_arrays,
     // parallelism without mmap fault storms - cf. wave 150).
     const std::uint64_t total = static_cast<std::uint64_t>(size.QuadPart);
     constexpr std::uint64_t kChunk = 4u << 20;
-    constexpr unsigned kLanes = 8;
+    // Wave 153: 16 lanes beat 8 on true-cold totals (median -3.97%,
+    // 3/4 pairs); TGE_WARM_LANES still overrides for experimentation.
+    unsigned kLanes = 16;
+    if (const char* lanes_env = std::getenv("TGE_WARM_LANES")) {
+      const int parsed = std::atoi(lanes_env);
+      if (parsed >= 1 && parsed <= 32) {
+        kLanes = static_cast<unsigned>(parsed);
+      }
+    }
     std::vector<std::thread> pool;
     pool.reserve(kLanes);
     for (unsigned lane = 0; lane < kLanes; ++lane) {
@@ -521,6 +530,13 @@ File File::open(const std::string& path, bool load_large_arrays,
     constexpr std::uint64_t kChunk = 4u << 20;
     constexpr unsigned kLanes = 8;
     const std::uint64_t total = static_cast<std::uint64_t>(status.st_size);
+    unsigned kLanes = 16;
+    if (const char* lanes_env = std::getenv("TGE_WARM_LANES")) {
+      const int parsed = std::atoi(lanes_env);
+      if (parsed >= 1 && parsed <= 32) {
+        kLanes = static_cast<unsigned>(parsed);
+      }
+    }
     std::vector<std::thread> pool;
     pool.reserve(kLanes);
     for (unsigned lane = 0; lane < kLanes; ++lane) {
