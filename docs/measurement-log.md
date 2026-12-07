@@ -13225,3 +13225,29 @@ With waves 155/156/159/162/163 this closes the operand-repack
 family in both arithmetics: pre-scaling operands never pays its
 own traffic on this host.
 
+
+## 2026-12-06 - Q6 int16-plane bias spike: micro +2.1% down / -0.6% head, rejected (wave 165)
+
+Implemented the directed Q6 variant bench-gated: per-(row,block)
+byte planes holding scales[i/16]+128 (base-128 digits lo/hi;
+full bytes saturate maddubs i16 - caught by the closeness test and
+fixed), bias accumulated via maddubs(plane, act) + madd(ones, ...)
+integer sums folded into the main accumulator at block end
+(reassociated vs q8sclsub lane subtraction; closeness <1e-4 vs x2
+passes on 100 shapes - an initial scale-extraction bug via
+variable-index extract_epi16 was caught by the parity test and
+fixed with scalar-array reads).
+
+Micro (interleaved bench batch, 6 rounds): down-as-Q6
+1536x8960x512 **+2.1%**, head-as-Q6 151936x1536x128 **-0.6%**, wo64
++38.3% (sub-ms noise scale). Under the >=+3%-on-both-shapes gate.
+REJECTED, spike fully reverted, suite 204/204 at HEAD. No fidelity
+question arises (gate failed first; reassociation diffs measured
+~1e-5 relative in the closeness test).
+
+With waves 154-165, the prefill operand-repack family is closed in
+both arithmetics and both bias forms (packed weights, packed
+activations, planes, VNNI dots, folded accumulators): every variant
+measured flat-to-negative at micro or e2e. The 0.60x llama.cpp gap
+on this host is not an operand-layout problem.
+
