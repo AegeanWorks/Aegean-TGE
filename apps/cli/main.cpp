@@ -140,7 +140,8 @@ void print_usage(std::FILE* stream = stdout) {
       "        --kq8d S         integer decode scopes: head|down|attn|ffn|gate|up|head,down|off\n"
       "                         (down+gate default on in generate; float restore via off)\n"
       "                         (default off; lossy near-tie logits, see README)\n"
-      "        --kv T           KV cache type: f32|f16|i8|auto (default f32)\n"
+      "        --kv T           KV cache type: f32|f16|i8|auto (default auto:\n"
+      "                         f16 above ~1024 prompt tokens, else f32)\n"
       "        --gpu M          auto|off|on GPU offload (default off; auto=on\n"
       "                         when a backend is ready, see measurement-log)\n"
       "        --prefetch       fault weights before first token, report ms\n"
@@ -2418,7 +2419,11 @@ int run_generate(int argc, char** argv) {
   bool kq8d_up = false;
   bool kv_half = false;
   bool kv_q8 = false;
-  bool kv_auto = false;
+  // Wave 168: auto is the generate default, resolved on actual prompt
+  // length below (f16 above ~1024 prompt tokens, else f32). Explicit
+  // --kv f32|f16|i8 still selects exactly; fidelity/sessions/continuous
+  // keep their requested defaults.
+  bool kv_auto = true;
   bool prefetch = false;
   bool tokenizer_cache = false;
   std::string tokenizer_cache_dir;
@@ -2679,7 +2684,17 @@ int run_generate(int argc, char** argv) {
     return 2;
   }
   if (kv_auto) {
-    kv_half = tge::models::Qwen2::auto_kv_half(context_limit);
+    // Wave 168: key on actual prompt length, not the allocated context
+    // (4096 by default would select f16 even for a 4-token prompt,
+    // where conversion overhead can lose). Ids prompts count exactly;
+    // text prompts estimate at ~4 chars/token (BPE English) - a
+    // perf-tier heuristic, never a correctness input. Measured decode:
+    // +1.9% at 531 tokens, +1.6% at 1059, +3.8% at 2115 (wave 168;
+    // quiet-box batches +2.0%/+7.8% at 2048, KL 1.658e-6).
+    const std::size_t prompt_tokens_est =
+        prompt.empty() ? prompt_text.size() / 4 : prompt.size();
+    kv_half = prompt_tokens_est > 1024 &&
+              tge::cpu::detect().features.f16c;
     kv_q8 = false;
   }
   std::string resolved_tokenizer_cache;
