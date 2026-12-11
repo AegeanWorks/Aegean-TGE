@@ -2107,6 +2107,11 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
     }
     model->set_threads(threads_per_session);
     model->set_pin_threads(pin_threads);
+    // Wave 169: sessions decode takes the shipped generate kq8d defaults
+    // (down+gate, waves 144/166) so this bench measures the product
+    // decode configuration, not the float library path. Fidelity pricing
+    // is the waves 144/166 evidence; library/fidelity defaults stay off.
+    model->set_kq8d(false, true, false, false, true, false);
     models.push_back(std::move(model));
   }
   const auto load_end = Clock::now();
