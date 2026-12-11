@@ -645,3 +645,10 @@ scripts/test.cmd passed.
 - **Decision**: Default the gate scope on in generate alongside down (library set_kq8d and fidelity stay off unless asked; --kq8d off/down restores float gate). ffn and up stay opt-in at their wave-166 prices.
 - **Consequences**: Plain greedy decode +5.94% median (12/12, gate cleared) on Qwen2.5-1.5B Q4_K_M and +5.82% (6/6, gate cleared, ids identical) on Llama-3.2-3B Q4_K_M over the down-only default; no-flag ids byte-identical to explicit down,gate. scripts/test.cmd passed (204/204).
 
+### ADR-085: Generate --kv auto defaults on, keyed on prompt length
+- **Date**: 2026-12-11
+- **Status**: Accepted
+- **Context**: --kv auto keyed on allocated context (4096 default), selecting f16 even for 4-token prompts where conversion can lose (2026-11-21 entry), so f16 stayed opt-in despite quiet-box decode batches +2.0%/+7.8% at 2048 ctx (35W/13L combined) at KL 1.658e-6. Wave 168 cells on 0.5B Q4_K_M: f16 decode +1.93% @531 tok (6/6), +1.56% @1059 (6/8), +3.79% @2115 (7/8, noise gate not cleared under memory pressure; direction corroborated by the quiet batches and wave 167 f16 arm +5.7%).
+- **Decision**: Generate defaults to --kv auto resolved on actual prompt length (ids exact; text estimated at ~4 chars/token; threshold >1024 tokens; F16C-guarded f32 fallback). Explicit --kv f32|f16|i8 unchanged; fidelity/sessions/continuous keep requested/context-keyed defaults.
+- **Consequences**: Long-prompt decode takes the f16 margin automatically; short prompts stay on the f32 path. Fidelity subset (0.5B Q4_K_M): KL 3.033e-06, top-1 255/255 - ~200x below the wave-144 down-scope price. Free-running ids can flip at near-ties (token 6 at 2115 tok), per wave-144 doctrine. scripts/test.cmd passed (204/204).
+

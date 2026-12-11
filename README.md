@@ -287,7 +287,9 @@ run at the cost of a measured 1.6e-3 KL and 12/497 top-1 flips, so the default
 stays f32 (`--vnni` needs AVX-VNNI). `--kv f16` stores the KV cache as IEEE
 half (`--kv f16` needs F16C): it halves KV memory and
 prices at 1.658e-6 mean KL with 497/497 top-1 and identical free-running ids,
-while its speed is not a uniform win; the default stays f32. `bench continuous`
+while its speed is not a uniform win at short context; generate
+selects it automatically above ~1024 prompt tokens (wave 168,
+`--kv auto` default; `--kv f32` restores). `bench continuous`
 keeps four KV slots active in one model and decodes the active requests in one
 weight pass; 8×32 measures 58.3 t/s aggregate against 42.2 for four concurrent
 models, with identical ids. `--sequences auto` sizes the slots from live memory

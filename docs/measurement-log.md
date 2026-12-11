@@ -13346,3 +13346,46 @@ discarded; all numbers above are Start-Process runs
 'reports/w167-3b512.json', 'reports/w167-pp2048.json').
 No code changed; suite untouched at wave-166 HEAD.
 
+
+## 2026-12-11 - Generate --kv auto defaults on, keyed on prompt length (wave 168)
+
+f16 KV decode measured +2.0%/+7.8% at 2048 ctx in two quiet 24-pair
+batches (2026-11-21, combined 35W/13L, KL 1.658e-6, top-1 497/497)
+but stayed opt-in: --kv auto keyed on the ALLOCATED context (4096
+default), so it selected f16 even for a 4-token prompt where
+conversion overhead can lose. Wave 168 keys auto on actual prompt
+length instead and makes it the generate default: ids prompts count
+exactly, text prompts estimate at ~4 chars/token, threshold >1024
+tokens, F16C-guarded fallback to f32. Explicit --kv values and the
+fidelity/sessions/continuous paths are unchanged (their auto stays
+context-keyed via Qwen2::auto_kv_half).
+
+Gate cells (0.5B Q4_K_M - fits the current 0.55 GiB usable budget
+under other-tenant memory pressure; interleaved Start-Process
+pairs, file redirection, --n 128):
+
+| prompt tokens | f32 median | f16 median | median delta | wins |
+|---:|---:|---:|---:|---:|
+| 531 | 92.14 | 94.57 | +1.93% | 6/6 |
+| 1059 | 89.16 | 90.53 | +1.56% | 6/8 |
+| 2115 | 81.98 | 85.29 | +3.79% | 7/8 |
+
+Noise gate not cleared in this window (max pair deviation exceeds
+the median delta at every cell - memory-pressure variance); the
+direction matches both quiet-box 2048 batches above and the wave
+167 f16 arm (+5.7% adjacent pairs at 1653 tok, matched 6 threads).
+Fidelity subset (0.5B Q4_K_M, --kv f16, 255 positions): KL mean
+3.033e-06, worst 3.784e-05, top-1 255/255. Free-running ids flip at
+near-ties (first flip token 6 at 2115 tok), same doctrine as wave
+144; the teacher-forced price is ~200x below the down scope.
+Verified as-shipped: short prompt resolves kv=f32 (auto), 2115-token
+prompt resolves kv=f16 (auto).
+
+Verdict: LANDED (ADR-085). Suite 204/204. Evidence:
+reports/w168-kv-ab.ps1, reports/w168-p512.json, reports/w168-p1024.json,
+reports/w168-p2048.json. Queued: bench sessions still decodes
+single rows on the float path (no set_kq8d call) - aligning it with
+the generate down+gate defaults is the next sessions wave; blocked
+this window by the memory budget (1.5B weights 1.04 GiB > 0.55 GiB
+usable under other-tenant pressure).
+
