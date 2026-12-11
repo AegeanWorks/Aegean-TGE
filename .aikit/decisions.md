@@ -652,3 +652,10 @@ scripts/test.cmd passed.
 - **Decision**: Generate defaults to --kv auto resolved on actual prompt length (ids exact; text estimated at ~4 chars/token; threshold >1024 tokens; F16C-guarded f32 fallback). Explicit --kv f32|f16|i8 unchanged; fidelity/sessions/continuous keep requested/context-keyed defaults.
 - **Consequences**: Long-prompt decode takes the f16 margin automatically; short prompts stay on the f32 path. Fidelity subset (0.5B Q4_K_M): KL 3.033e-06, top-1 255/255 - ~200x below the wave-144 down-scope price. Free-running ids can flip at near-ties (token 6 at 2115 tok), per wave-144 doctrine. scripts/test.cmd passed (204/204).
 
+### ADR-086: Bench sessions adopts generate kq8d defaults (down+gate)
+- **Date**: 2026-12-11
+- **Status**: Accepted
+- **Context**: bench sessions never called set_kq8d, so its single-row decode ran the float fused path while generate ships integer down+gate (waves 144/166) - the bench measured a configuration no product path uses and under-reported concurrent throughput by the down+gate margin.
+- **Decision**: command_sessions_bench sets down+gate per session model, mirroring generate defaults exactly. Library (set_kq8d) and fidelity defaults stay off; explicit generate scopes unchanged.
+- **Consequences**: Interleaved A/B on 1.5B Q4_K_M (--tokens 64, --threads 6): 2 sessions aggregate +16.22% median (8/8, noise gate cleared), 4 sessions +18.82% (6/6, gate cleared); session independence held in every run. Fidelity price is waves 144/166 evidence (KL 8.284e-04 full corpus for down+gate). scripts/test.cmd passed (204/204).
+

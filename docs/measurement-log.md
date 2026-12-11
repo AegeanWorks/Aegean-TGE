@@ -13389,3 +13389,37 @@ the generate down+gate defaults is the next sessions wave; blocked
 this window by the memory budget (1.5B weights 1.04 GiB > 0.55 GiB
 usable under other-tenant pressure).
 
+
+## 2026-12-11 - Bench sessions decode adopts generate kq8d defaults (down+gate): +16.22% aggregate 2x6, +18.82% 4x6 (wave 169)
+
+command_sessions_bench loaded per-session models and set threads/pin
+but never set_kq8d, so concurrent-session decode ran the float fused
+path while generate ships the integer down+gate scopes (waves
+144/166). The bench therefore under-reported shipped sessions
+throughput and measured a configuration no product path uses.
+Alignment: set_kq8d(false, true, false, false, true, false) per
+session model (down+gate on, head/attn/ffn/up off - exactly the
+generate defaults). Library and fidelity defaults stay off; the
+fidelity price is the waves 144/166 evidence (down KL 6.393e-04,
+down+gate KL 8.284e-04 full corpus).
+
+A/B (wave-168 binary vs wave-169 binary, 1.5B Q4_K_M, --tokens 64,
+--threads 6, interleaved Start-Process pairs, warmups discarded;
+reports/w169-sessions-ab.ps1):
+
+| cell | base median agg | cand median agg | median delta | wins | gate |
+|---|---:|---:|---:|---:|---|
+| 2 sessions x6 | 41.36 | 47.29 t/s | +16.22% | 8/8 | cleared (dev 1.89) |
+| 4 sessions x6 | 44.42 | 53.24 t/s | +18.82% | 6/6 | cleared (dev 1.42) |
+
+Session independence held in every run (all transcripts identical
+within each run). Transcripts differ base-vs-cand at near-ties,
+same doctrine as waves 144/166. The gain matches the sequential
+single-stream stack (+11.85% down, then +5.94% gate = ~+18%
+compounded) because sessions plain rows are single-row decode;
+speculative stretches inside the bench loop dilute it slightly at
+2 sessions and not at 4 in these windows.
+
+Verdict: LANDED (ADR-086). Suite 204/204. Evidence:
+reports/w169-s2.json, reports/w169-s4.json.
+
