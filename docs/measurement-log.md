@@ -13292,3 +13292,57 @@ Verdict: LANDED. gate defaults on in generate alongside down (ADR-084);
 subset) and up (KL 1.568e-03 subset) stay opt-in, repriced here.
 Suite 204/204. Evidence: reports/w166-fid-*.txt.
 
+
+## 2026-12-11 - Head-to-head vs llama.cpp cd8427d re-measured (wave 167): prefill 73-74% matched, decode 123-194% matched; defaults 92% / 272%
+
+Pinned tree re-cloned at cd8427d018c07eefab6c110f7f115c31ec4c6157
+(the old %TEMP%/kilo copy was gone), built MinGW-GCC 16.2.0 with
+-D_WIN32_WINNT=0x0A00 (the cpp-httplib guard of section 28al; the
+.rsrc merge link notice is benign). Same model files, warm page
+cache, interleaved pairs (4 per cell, order alternated, warmups
+discarded), Start-Process file redirection (see artifact note).
+TGE f32 KV default vs llama f16 KV default, declared; TGE prompt
+is the repeated-sentence file at 443 tokens (pp512 cell) / 1653
+tokens (pp2048 cell) vs llama-bench exact 512/2048 (rates are
+per-token). llama-bench -r 3.
+
+Matched 6 threads (TGE --threads 6 --prefill-threads 6, llama -t 6):
+
+| cell | llama pp/tg | TGE pp/tg | TGE/llama pp | TGE/llama tg |
+|---|---:|---:|---:|---:|
+| 1.5B Q4_K_M pp512/tg128 | 170.24 / 17.69 | 124.80 / 34.24 | 73.3% | 193.6% |
+| 1.5B pp2048/tg128 (TGE 1653 tok) | 157.14 / 18.16 | 116.45 / 29.71 | 74.1% | 163.6% |
+| 1.5B pp2048 --kv f16 arm | (same llama col) | 116.65 / 31.39 | 74.2% | 172.9% |
+| 3B Q4_K_M pp512/tg128 | 81.61 / 12.91 | 59.50 / 15.91 | 72.9% | 123.2% |
+
+Product defaults (TGE no flags: 14 decode / 16 prefill threads;
+llama-bench no -t: 8 threads), 1.5B pp512/tg128: llama 175.87 /
+16.03 vs TGE 160.95 / 43.63 = **91.5% prefill, 272.2% decode**.
+
+Against section 36 (2026-11-02, 3B matched: pp 46%, tg 95%):
+prefill ratio improved 46% -> 72.9% (the kq8 integer-prefill waves),
+decode moved from parity to ahead at matched threads on both
+models (123% 3B, 164-194% 1.5B). The remaining prefill gap is the
+known kernel-internal wall (waves 154-165 exhausted same-arithmetic
+restructures). Decode direction keeps the section 28al caveat:
+both engines here are MinGW-GCC builds; historical MSVC-vs-MSVC
+was decode parity at much lower thread counts, so part of the
+decode margin may be GCC codegen on the llama side rather than
+engine design. Prefill ordering is consistent across every window
+and build ever recorded.
+
+Artifact note (invalidated first attempt, rerun): under the
+current harness shell, PowerShell '& exe > file' redirection runs
+TGE ~6x slow (decode 7.2-7.5 t/s vs 45-48 t/s via Start-Process
+-RedirectStandardOutput, same binary/args back-to-back 3/3;
+llama-bench unaffected at its normal rates; tge bench mem/gemv
+unaffected). This is the wave-115 pipe artifact amplified;
+Start-Process redirection is required for TGE generate timings
+in this harness until the shell plumbing changes. The first
+pp512/def512 cells under PS redirection (TGE pp 48 / tg 7.3) are
+discarded; all numbers above are Start-Process runs
+('reports/w167-llama-ab.ps1', 'reports/w167-default-ab.ps1',
+'reports/w167-pp512.json', 'reports/w167-def512.json',
+'reports/w167-3b512.json', 'reports/w167-pp2048.json').
+No code changed; suite untouched at wave-166 HEAD.
+
