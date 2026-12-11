@@ -638,3 +638,10 @@ scripts/test.cmd passed.
 - **Decision**: Add warm_sequential to gguf::File::open / Qwen2::load warm_pages (default off everywhere) and a generate --warm-pages flag. No default change: warm-cache cost is ~2 s/load.
 - **Consequences**: True-cold A/B (14 GiB eviction protocol): median total wall 54.5 s -> 36.7 s (-32.54%, 4/4 pairs); ids bit-identical. Warm invocations pay ~2 s if the flag is passed - documented opt-in for cold-start-sensitive deployments.
 
+### ADR-084: kq8d gate scope defaults on in generate
+- **Date**: 2026-12-11
+- **Status**: Accepted
+- **Context**: Single-row decode gate/up never took the integer kq8d row kernel (only head/down/attn scopes existed), despite gate/up being ~42% of the decode profile. Wave 166 priced the new scopes: ffn (gate+up) +15.39% plain decode but KL 2.894e-03 subset / worst 0.461; up-only KL 1.568e-03 subset; gate-only full-corpus KL 8.284e-04 / top-1 1004/1023 vs down-only 6.393e-04 / 1005/1023 (wave 144) - silu dampens gate-branch error.
+- **Decision**: Default the gate scope on in generate alongside down (library set_kq8d and fidelity stay off unless asked; --kq8d off/down restores float gate). ffn and up stay opt-in at their wave-166 prices.
+- **Consequences**: Plain greedy decode +5.94% median (12/12, gate cleared) on Qwen2.5-1.5B Q4_K_M and +5.82% (6/6, gate cleared, ids identical) on Llama-3.2-3B Q4_K_M over the down-only default; no-flag ids byte-identical to explicit down,gate. scripts/test.cmd passed (204/204).
+

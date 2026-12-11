@@ -193,6 +193,8 @@ aegean-tge/
 | kq8d opt-in, `--kq8d head` | f32 KV: mean KL 1.874e-4, top-1 393/399 at 399 positions; 2,399 positions top-1 98.83%; head matvec 3.3-3.6x |
 | kq8d opt-in, `--kq8d head,down` | f32 KV: mean KL 9.711e-4, top-1 390/399 at 399 positions; 2,399 positions top-1 97.67%; default off |
 | kq8d opt-in, `--kq8d attn` | f32 KV: mean KL 1.000e-3, top-1 195/199 at 199 positions; 1,199-position top-1 97.83%; decode median 1.017x at 1.2k, not stackable with head+down |
+| kq8d `down,gate` (generate default, waves 144/166) | plain decode +11.85% (down) then +5.94% (gate) median, 12/12 each on 1.5B Q4_K_M; full-corpus KL 8.284e-04, top-1 1004/1023 |
+| kq8d opt-in, `--kq8d down,ffn` | plain decode +15.39% median (12/12, gate cleared); KL 2.894e-03 / top-1 248/255 (subset); default off |
 | Quantized formats | Q8_0, Q5_0, Q5_1, Q4_0, Q4_K, Q5_K, Q6_K |
 | Context | 4096 by default, `--context` up to 32768 |
 | Tests | 204 cases, all passing |
@@ -267,8 +269,9 @@ its 8k working set is cache-resident). Decode defaults also use the full
 chunks per KV head above 1k positions. `--kq8d S` is the opt-in lossy
 decode tier: `head` routes the 308 MiB LM-head projection through the
 integer kq8d row kernel, `down` does the same for the FFN down
-projection, `attn` routes the four attention projections, `head,down`
-enables both of the first two; the default is off. On f32 KV the
+projection, `attn` routes the four attention projections, `ffn` routes gate+up
+and `gate`/`up` either one; in generate `down`+`gate` default on
+(waves 144/166), the remaining scopes are opt-in. On f32 KV the
 399-position fidelity is 1.874e-4 mean KL / 393-399 top-1 for `head`,
 9.711e-4 / 390-399 for `head,down`, and 1.000e-3 / 195-199 (97.99%) for
 `attn`; at 2,399 positions the top-1 is 98.83%, 97.67% and 97.83%
@@ -276,8 +279,8 @@ respectively. The gain is decode-only (head matvec 3.3-3.6x,
 end-to-end decode about 1.3x at 4k for `head,down`; `attn` is a
 standalone near-noise decode scope at ~+1.7% median on a 1.2k prompt,
 not additive with head+down — the three-scope stack fails the top-1
-bar); it changes near-tie logits, so it is off by default and priced by
-`tge fidelity --kq8d`.
+bar); it changes near-tie logits, so non-default scopes are opt-in and
+priced by `tge fidelity --kq8d`.
 `--vnni` selects the AVX-VNNI batch kernels with one activation
 quantization per distinct vector; it lifts prefill 14-19 percent on the best
 run at the cost of a measured 1.6e-3 KL and 12/497 top-1 flips, so the default

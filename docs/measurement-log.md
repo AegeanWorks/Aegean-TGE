@@ -13251,3 +13251,44 @@ activations, planes, VNNI dots, folded accumulators): every variant
 measured flat-to-negative at micro or e2e. The 0.60x llama.cpp gap
 on this host is not an operand-layout problem.
 
+
+## 2026-12-11 - kq8d gate scope defaults on in generate (+5.94% plain decode, KL 8.28e-04); ffn/up stay opt-in (wave 166)
+
+Single-row decode gate/up (42% of the decode shape profile) never took
+the integer Q4_K/Q6_K x Q8_K row kernel: only head/down/attn scopes
+existed. Hypothesis: gate/up on gemv_dequant_kq8_row[_grouped] buys the
+same mechanism as the wave-144 down scope, at a price set by silu
+damping. Implemented scopes ffn (gate+up grouped, one fork/quantize),
+gate and up (per-matrix), via set_kq8d ffn/gate/up params and --kq8d
+ffn|gate|up comma tokens in generate+fidelity. Library/fidelity
+defaults stay off.
+
+Fidelity (scalar oracle, architecture.md; 255-position subset first,
+down-only subset KL 6.970e-04 / worst 1.283e-02 / 249/255):
+ffn alone 2.224e-03 / 0.456 / 251/255; down,ffn 2.894e-03 / 0.461 /
+248/255 (max|diff| 5.91); down,up 1.568e-03 / 0.149 / 250/255;
+down,gate 1.064e-03 / 0.0475 / 253/255. Full 1023-position down,gate:
+KL mean **8.284e-04**, worst 4.754e-02, top-1 **1004/1023 (98.14%)**
+vs down-only full-corpus 6.393e-04 / 1005/1023 (wave 144) - inside
+the accepted kq8-prefill default price (1.568e-3 / 97.6%).
+
+Speed (plain greedy, --no-speculative, file-redirected interleaved
+pairs, HEAD binary = down-only default as base):
+wave 166, --kq8d down,ffn vs base, 1.5B Q4_K_M, 12 pairs: median
+38.34 -> 43.99 t/s, median delta **+15.39%**, wins 12/12, noise gate
+cleared ('reports/w166-ab-kq8dffn.ps1', 'reports/ab-w166-kq8dffn.json').
+Wave 166b, --kq8d down,gate vs base, same shape, 12 pairs: 39.08 ->
+41.18 t/s, median delta **+5.94%**, wins 12/12, noise gate cleared
+('reports/w166b-ab-kq8dgate.ps1', 'reports/ab-w166b-kq8dgate.json').
+As-shipped default (no flag) 6 pairs: +4.96% median, 6/6 (gate not
+cleared at n=6); no-flag ids byte-identical to explicit down,gate ids.
+3B confirm (Llama-3.2-3B Q4_K_M, short prompt, down,gate, 6 pairs):
+21.99 -> 23.29 t/s, median **+5.82%**, wins 6/6, gate cleared, ids
+identical 64/64 ('reports/w166d-ab-3b.ps1',
+'reports/ab-w166d-3b-kq8dgate.json').
+
+Verdict: LANDED. gate defaults on in generate alongside down (ADR-084);
+--kq8d off/down restores float gate. ffn (+15.39% at KL 2.894e-03
+subset) and up (KL 1.568e-03 subset) stay opt-in, repriced here.
+Suite 204/204. Evidence: reports/w166-fid-*.txt.
+
