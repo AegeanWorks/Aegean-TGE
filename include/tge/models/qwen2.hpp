@@ -264,17 +264,23 @@ class Qwen2 {
     bool batch_integer() const { return batch_integer_; }
 
     /// Opt-in integer decode kernels for the LM head, the FFN down
-    /// projection and the attention projections. All are lossy on near-tie
-    /// logits; the measured fidelity tiers and usage guidance are in the
-    /// README and measurement log.
-    void set_kq8d(bool head, bool down, bool attn = false) {
+    /// projection, the FFN gate/up pair and the attention projections.
+    /// All are lossy on near-tie logits; the measured fidelity tiers and
+    /// usage guidance are in the README and measurement log.
+    void set_kq8d(bool head, bool down, bool attn = false,
+                  bool ffn = false, bool gate = false, bool up = false) {
       kq8d_head_ = head;
       kq8d_down_ = down;
       kq8d_attn_ = attn;
+      kq8d_gate_ = ffn || gate;
+      kq8d_up_ = ffn || up;
     }
     bool kq8d_head() const { return kq8d_head_; }
     bool kq8d_down() const { return kq8d_down_; }
     bool kq8d_attn() const { return kq8d_attn_; }
+    bool kq8d_ffn() const { return kq8d_gate_ && kq8d_up_; }
+    bool kq8d_gate() const { return kq8d_gate_; }
+    bool kq8d_up() const { return kq8d_up_; }
 
   /// True when the KV cache is stored as IEEE half.
   bool kv_half() const { return kv_half_; }
@@ -541,6 +547,8 @@ class Qwen2 {
     bool kq8d_head_ = false;
     bool kq8d_down_ = false;
     bool kq8d_attn_ = false;
+    bool kq8d_gate_ = false;
+    bool kq8d_up_ = false;
   bool kv_half_ = false;
   bool kv_q8_ = false;
   bool use_gpu_requested_ = false;

@@ -2762,12 +2762,22 @@ TGE_NOINLINE const float* Qwen2::forward_impl(int sequence, int token,
     if constexpr (Grouped) {
       const Matrix* gate_up_matrices[] = {&layer.w_gate, &layer.w_up};
       float* gate_up_outputs[] = {gate_.data(), up_.data()};
-      grouped =
-          grouped_q8_matvec(gate_up_matrices, h_.data(), gate_up_outputs, 2);
+      // Integer K-quant decode first: one fork and one quantize for the
+      // pair, mirroring the wq/wk/wv triple above. Falls through to the
+      // Q8_0 group and then the per-matrix calls.
+      if (kq8d_gate_ && kq8d_up_ && !scalar_kernels_ &&
+          cpu::detect().features.avx2) {
+        grouped = grouped_kq8_matvec(gate_up_matrices, h_.data(),
+                                     gate_up_outputs, 2);
+      }
+      if (!grouped) {
+        grouped =
+            grouped_q8_matvec(gate_up_matrices, h_.data(), gate_up_outputs, 2);
+      }
     }
     if (!grouped) {
-      matvec(layer.w_gate, h_.data(), gate_.data(), q_ffn_ptr);
-      matvec(layer.w_up, h_.data(), up_.data(), q_ffn_ptr);
+      matvec(layer.w_gate, h_.data(), gate_.data(), q_ffn_ptr, kq8d_gate_);
+      matvec(layer.w_up, h_.data(), up_.data(), q_ffn_ptr, kq8d_up_);
     }
     silu_gated(gate_.data(), up_.data(), ffn);
     const cpu::Q8Quantized q_down =

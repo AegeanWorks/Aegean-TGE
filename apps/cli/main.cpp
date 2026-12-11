@@ -137,8 +137,8 @@ void print_usage(std::FILE* stream = stdout) {
       "        --vnni           AVX-VNNI Q8 batch kernels (activation reused)\n"
       "        --kernel kq8     integer Q4_K/Q6_K x Q8_K prefill kernels (default on)\n"
       "        --kernel float   float dequant prefill kernels (default off)\n"
-      "        --kq8d S         integer decode scopes: head|down|attn|head,down|off\n"
-      "                         (down default on in generate; float restore via off)\n"
+      "        --kq8d S         integer decode scopes: head|down|attn|ffn|gate|up|head,down|off\n"
+      "                         (down+gate default on in generate; float restore via off)\n"
       "                         (default off; lossy near-tie logits, see README)\n"
       "        --kv T           KV cache type: f32|f16|i8|auto (default f32)\n"
       "        --gpu M          auto|off|on GPU offload (default off; auto=on\n"
@@ -152,7 +152,7 @@ void print_usage(std::FILE* stream = stdout) {
       "        --kernel kq8     compare against the integer Q4_K/Q6_K x Q8_K prefill kernel (default on)\n"
       "        --kernel float   compare against the float dequant prefill kernels (default off)\n"
       "        --kq8d S         compare against opt-in integer decode scopes:\n"
-      "                         head|down|attn|head,down (default off)\n"
+      "                         head|down|attn|ffn|gate|up|head,down (default off)\n"
       "        --kv T           KV cache type: f32|f16|i8|auto (default f32)\n"
       "        --gpu M          auto|off|on GPU offload (default off; auto=on\n"
       "                         when a backend is ready, see measurement-log)\n"
@@ -524,7 +524,8 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
                      tge::models::AttentionMode attention_mode,
                      bool speculative, bool no_speculative, bool vnni,
                      bool kq8, bool kq8d_head,
-                     bool kq8d_down, bool kq8d_attn, bool kv_half, bool kv_q8,
+                     bool kq8d_down, bool kq8d_attn, bool kq8d_ffn,
+                     bool kq8d_gate, bool kq8d_up, bool kv_half, bool kv_q8,
                      bool kv_auto, bool prefetch, int prefill_threads,
                      bool pin_threads,
                      tge::models::SparseConfig sparse,
@@ -633,7 +634,8 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
   // at long context. No pin is needed.
   model->set_vnni(vnni);
   model->set_kq8(kq8);
-  model->set_kq8d(kq8d_head, kq8d_down, kq8d_attn);
+  model->set_kq8d(kq8d_head, kq8d_down, kq8d_attn, kq8d_ffn, kq8d_gate,
+                  kq8d_up);
   if (sparse.enabled) {
     try {
       model->set_sparse_config(sparse);
@@ -2406,6 +2408,14 @@ int run_generate(int argc, char** argv) {
   // (set_kq8d) and the fidelity command stay off unless asked.
   bool kq8d_down = true;
   bool kq8d_attn = false;
+  bool kq8d_ffn = false;
+  // Wave 166: gate scope also defaults on for generate (plain decode
+  // +5.94% median 12/12 gate-cleared on 1.5B; full-corpus fidelity KL
+  // 8.284e-04 / top-1 1004/1023 vs down-only 6.393e-04 / 1005/1023 -
+  // inside the accepted kq8-prefill price). --kq8d off/down restores
+  // float gate; ffn/up stay opt-in (KL 2.894e-03 / 1.568e-03 subset).
+  bool kq8d_gate = true;
+  bool kq8d_up = false;
   bool kv_half = false;
   bool kv_q8 = false;
   bool kv_auto = false;
@@ -2572,6 +2582,9 @@ int run_generate(int argc, char** argv) {
       kq8d_head = false;
       kq8d_down = false;
       kq8d_attn = false;
+      kq8d_ffn = false;
+      kq8d_gate = false;
+      kq8d_up = false;
       const std::string scopes(value);
       std::size_t pos = 0;
       bool ok_scopes = !scopes.empty();
@@ -2587,6 +2600,12 @@ int run_generate(int argc, char** argv) {
           kq8d_down = true;
         } else if (token == "attn") {
           kq8d_attn = true;
+        } else if (token == "ffn") {
+          kq8d_ffn = true;
+        } else if (token == "gate") {
+          kq8d_gate = true;
+        } else if (token == "up") {
+          kq8d_up = true;
         } else if (token == "off" && scopes == "off") {
           // all scopes false already
         } else {
@@ -2599,7 +2618,7 @@ int run_generate(int argc, char** argv) {
       }
       if (!ok_scopes) {
         std::fprintf(stderr,
-                     "generate: --kq8d takes head|down|attn|head,down|off\n");
+                     "generate: --kq8d takes head|down|attn|ffn|gate|up|head,down|off\n");
         return 2;
       }
     } else if (std::strcmp(flag, "--top-k") == 0) {
@@ -2680,7 +2699,8 @@ int run_generate(int argc, char** argv) {
                           print_ids, sampling, context_limit, print_text,
                           vocabulary, attention_mode, speculative,
                           no_speculative, vnni, kq8, kq8d_head, kq8d_down,
-                          kq8d_attn, kv_half, kv_q8,
+                          kq8d_attn, kq8d_ffn, kq8d_gate, kq8d_up,
+                          kv_half, kv_q8,
                           kv_auto, prefetch, prefill_threads, pin_threads != 0,
                           sparse, gpu_mode, disable_fuse, disable_skip,
                           resolved_tokenizer_cache, fused_width, warm_pages,
@@ -2796,6 +2816,7 @@ int run_mem_bench(int argc, char** argv, int first) {
 int command_fidelity(const std::string& path, const std::string& corpus_path,
                      int context, int max_tokens, int threads, bool vnni,
                      bool kq8, bool kq8d_head, bool kq8d_down, bool kq8d_attn,
+                     bool kq8d_ffn, bool kq8d_gate, bool kq8d_up,
                      bool kv_half, bool kv_q8, bool kv_auto,
                      tge::models::SparseConfig sparse,
                      const std::string& gpu_mode) {
@@ -2858,7 +2879,8 @@ int command_fidelity(const std::string& path, const std::string& corpus_path,
   reference->set_scalar_kernels(true);
   candidate->set_vnni(vnni);
   candidate->set_kq8(kq8);
-  candidate->set_kq8d(kq8d_head, kq8d_down, kq8d_attn);
+  candidate->set_kq8d(kq8d_head, kq8d_down, kq8d_attn, kq8d_ffn, kq8d_gate,
+                      kq8d_up);
   // The candidate may request the GPU; the reference never does, so any KL
   // prices the GPU numerics against the exact scalar oracle.
   candidate->set_use_gpu(gpu_mode != "off");
@@ -3013,6 +3035,9 @@ int run_fidelity(int argc, char** argv) {
   bool kq8d_head = false;
   bool kq8d_down = false;
   bool kq8d_attn = false;
+  bool kq8d_ffn = false;
+  bool kq8d_gate = false;
+  bool kq8d_up = false;
   bool kv_half = false;
   bool kv_q8 = false;
   bool kv_auto = false;
@@ -3094,6 +3119,9 @@ int run_fidelity(int argc, char** argv) {
       kq8d_head = false;
       kq8d_down = false;
       kq8d_attn = false;
+      kq8d_ffn = false;
+      kq8d_gate = false;
+      kq8d_up = false;
       const std::string scopes(value);
       std::size_t pos = 0;
       bool ok_scopes = !scopes.empty();
@@ -3109,6 +3137,12 @@ int run_fidelity(int argc, char** argv) {
           kq8d_down = true;
         } else if (token == "attn") {
           kq8d_attn = true;
+        } else if (token == "ffn") {
+          kq8d_ffn = true;
+        } else if (token == "gate") {
+          kq8d_gate = true;
+        } else if (token == "up") {
+          kq8d_up = true;
         } else if (token == "off" && scopes == "off") {
           // all scopes false already
         } else {
@@ -3121,7 +3155,7 @@ int run_fidelity(int argc, char** argv) {
       }
       if (!ok_scopes) {
         std::fprintf(stderr,
-                     "fidelity: --kq8d takes head|down|attn|head,down|off\n");
+                     "fidelity: --kq8d takes head|down|attn|ffn|gate|up|head,down|off\n");
         return 2;
       }
     } else if (std::strcmp(flag, "--sparse-window") == 0) {
@@ -3158,7 +3192,8 @@ int run_fidelity(int argc, char** argv) {
   }
   return command_fidelity(model_path, corpus_path, context, max_tokens,
                           threads, vnni, kq8, kq8d_head, kq8d_down, kq8d_attn,
-                          kv_half, kv_q8, kv_auto, sparse, gpu_mode);
+                          kq8d_ffn, kq8d_gate, kq8d_up, kv_half, kv_q8,
+                          kv_auto, sparse, gpu_mode);
 }
 
 }  // namespace
