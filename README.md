@@ -305,9 +305,9 @@ weight pass; 8×32 measures 58.3 t/s aggregate against 42.2 for four concurrent
 models, with identical ids. `--sequences auto` sizes the slots from live memory
 headroom at full context instead (8 slots when the budget allows, a warning when
 it does not) and never shrinks context to preserve a slot count. `bench sessions` keeps the wave-169 down+gate
-scopes: enabling additional kq8d scopes there (head or up) hit
-intermittent heap corruption in two concurrent sessions with multi-row
-speculative verification (ADR-090). Numbers:
+scopes: its fused multi-row speculation path can corrupt the heap on some
+token streams under two concurrent sessions, and enabling additional kq8d
+scopes (head or up) changes the stream and exposes it (ADR-090). Numbers:
 [docs/measurement-log.md](docs/measurement-log.md);
 method and caveats: [docs/benchmarks.md](docs/benchmarks.md).
 

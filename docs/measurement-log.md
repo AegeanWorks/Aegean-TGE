@@ -13578,3 +13578,17 @@ exact write is not localized and the causal link is not separated.
 Verdict: REJECTED. bench sessions keeps the wave-169 down+gate scopes;
 enabling head/up there is a crash blocker (ADR-090). Evidence:
 reports/w173-sessions-crash.txt. Suite 204/204.
+
+Follow-up (independent read-only review plus two experiments):
+- The verifier path does not call the kq8d head: verify_draft_logits
+  (src/models/qwen2.cpp:3336) runs prefill_run with all_logits and the output
+  layer goes through batch_matvec; the row entry's hoisted thread_local
+  pointer is safe because parallel_for joins before returning.
+- Base scopes (down+gate) at 2x6x192 tokens with verify-max 32: 0/12
+  failures, so longer multi-row speculation alone is clean.
+- The head does change the token stream: a seed-128 greedy run diverges at
+  token 11 (69077 vs 36278). The extra scope therefore changes which drafts
+  the sessions bench accepts, and the fault sits in its fused multi-row path.
+Verdict unchanged: sessions keep down+gate; the kq8d row kernel is not the
+suspect (ADR-090). Evidence: reports/w173-sessions-crash.txt,
+reports/w173-base-192-stress.txt.

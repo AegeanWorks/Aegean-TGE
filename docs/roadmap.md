@@ -140,12 +140,12 @@ management (0.3) cannot be deferred behind GPU work (0.4).
 
 ## Known state limits (2026-11-08)
 
-- `bench sessions` keeps the wave-169 down+gate scopes. Enabling
-  additional kq8d scopes in two concurrent sessions with the multi-row
-  speculative verifier hit intermittent heap corruption (head 3/24, up
-  1/20 at 2x6x64; 0/15 at one session or verify-max 1). The generate path
-  keeps head+up; the sessions crash is a dedicated concurrency fix
-  (ADR-090).
+- `bench sessions` keeps the wave-169 down+gate scopes. Its fused
+  multi-row speculation path can corrupt the heap under two concurrent
+  sessions on some token streams; extra kq8d scopes change the stream and
+  expose it (head 3/24, up 1/20 at 2x6x64; base 0/25 at 64 and 0/12 at
+  192 tokens; 0/15 at one session or verify-max 1). The row kernel and
+  verifier path are clean; the sessions harness needs the fix (ADR-090).
 
 These are deliberate gaps recorded by the state-machine audit; they are not
 regressions in the shipped paths:
