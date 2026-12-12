@@ -13423,3 +13423,54 @@ speculative stretches inside the bench loop dilute it slightly at
 Verdict: LANDED (ADR-086). Suite 204/204. Evidence:
 reports/w169-s2.json, reports/w169-s4.json.
 
+
+
+## 2026-12-11 - kq8d per-32 activation layout: ffn,down default (+4.2% within-binary, KL 2.897e-04 / 392/399) (wave 170)
+
+The Q4_K/Q6_K single-row decode kernel quantized activations per 256
+values (Q8_K) while the weight side carries 6-bit per-32 scales. The
+per-32 activation layout had been measured report-only in the 2026-11-11
+cycle (ffn,down 6.015e-4 / 392/399, ~1.25x) but never integrated. Wave
+170 adds Q8K32Block (one symmetric scale per 32 values, per-16 sums for
+the Q6_K minus-32 term, per-32 sums for the Q4_K min term),
+quantize_row_q8k32, dot_q4k_q8k32 and dot_q6k_q8k32; the single-row and
+grouped-row decode entries now use it. Batch/prefill (per-256 Q8_K) is
+untouched.
+
+Micro (bench batch, interleaved rounds):
+| shape | per-256 | per-32 | delta |
+| q4k 4096x4096 | 0.276 ms | 0.281 ms | +1.8% slower |
+| q4k 8960x1536 (gate/up) | 0.280 ms | 0.321 ms | +14.6% slower |
+| q6k 151936x1536 (head) | 3.935 ms | 3.651 ms | -7.2% faster |
+
+The Q4_K narrow shape pays for the per-32 scale application; Q6_K gains.
+
+Fidelity (1.5B Q4_K_M, scalar oracle, architecture.md, f32 KV):
+| tier | positions | mean KL | top-1 | verdict |
+| ffn,down | 399 | 2.897e-04 | 392/399 (98.25%) | pass (bar 1.6e-3 / 97.6%) |
+| head,ffn,down | 399 | 1.310e-03 | 388/399 (97.24%) | fail by 2 |
+| head,down | 199 | 1.284e-03 | 193/199 (96.98%) | fail |
+| head,up,down | 199 | 1.377e-03 | 193/199 | fail |
+
+Full corpus (1023 positions): ffn,down KL 2.474e-04 / top-1 1006/1023
+(98.34%) vs wave-166 down,gate 8.284e-04 / 1004/1023 - 3.3x lower KL
+and slightly ahead on top-1. The LM head (Q6_K, 151936x1536) stays
+float: per-32 improves its fidelity 4x over per-256, but the per-32 max
+tier still misses the top-1 bar.
+
+Speed (plain greedy, --no-speculative, 1.5B Q4_K_M, 6 threads, n=192,
+interleaved same-binary pairs): down,gate -> ffn,down median +4.20%,
+6/8 wins, max pair deviation 4.33 (noise gate not cleared; the host ran
+Windows Defender plus a fluid-simulation tenant). A cross-binary run
+gave +4.16% (5/8) and a second -4.01% (1/6); binary placement alone
+moved the same-code `off` arm by ~10%, so only the same-binary delta is
+reported. Direction is corroborated by wave 166 (up +6.8% over
+down,gate under per-256) and the Q4_K micro.
+
+Verdict: LANDED. Generate defaults to down+gate+up (= down+ffn);
+--kq8d off/down/head restore the previous scopes. As-shipped ids are
+byte-identical to explicit --kq8d ffn,down and differ from down,gate
+after the first near-tie (token 42 at n=128). Suite 204/204.
+Queued: per-16 activation scales for the Q6_K head (the blocker to the
+1.38x max tier) and a same-binary per-256/per-32 switch to price the
+per-32 layout on gate without the cross-binary confound.

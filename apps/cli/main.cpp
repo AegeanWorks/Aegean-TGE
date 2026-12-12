@@ -138,7 +138,7 @@ void print_usage(std::FILE* stream = stdout) {
       "        --kernel kq8     integer Q4_K/Q6_K x Q8_K prefill kernels (default on)\n"
       "        --kernel float   float dequant prefill kernels (default off)\n"
       "        --kq8d S         integer decode scopes: head|down|attn|ffn|gate|up|head,down|off\n"
-      "                         (down+gate default on in generate; float restore via off)\n"
+      "                         (down+gate+up default on in generate; float restore via off)\n"
       "                         (default off; lossy near-tie logits, see README)\n"
       "        --kv T           KV cache type: f32|f16|i8|auto (default auto:\n"
       "                         f16 above ~1024 prompt tokens, else f32)\n"
@@ -2419,9 +2419,12 @@ int run_generate(int argc, char** argv) {
   // +5.94% median 12/12 gate-cleared on 1.5B; full-corpus fidelity KL
   // 8.284e-04 / top-1 1004/1023 vs down-only 6.393e-04 / 1005/1023 -
   // inside the accepted kq8-prefill price). --kq8d off/down restores
-  // float gate; ffn/up stay opt-in (KL 2.894e-03 / 1.568e-03 subset).
+  // float gate; wave 170 defaults up on too (see below).
   bool kq8d_gate = true;
-  bool kq8d_up = false;
+  // Wave 170: the per-32 kq8d layout makes the up scope fidelity-safe, so
+  // generate defaults to down+gate+up (= down+ffn). Head stays float:
+  // the per-32 max tier misses the 97.6% top-1 class bar (388/399 on 1.5B).
+  bool kq8d_up = true;
   bool kv_half = false;
   bool kv_q8 = false;
   // Wave 168: auto is the generate default, resolved on actual prompt

@@ -144,6 +144,68 @@ void quantize_row_q8k(const float* x, Q8KBlock* y, int count) {
   }
 }
 
+// Per-32 Q8 activation layout for the kq8d single-row decode path. One
+// symmetric scale per 32-value chunk matches the K-quant weight side's
+// 6-bit per-32 scales; sums16 carry the two 16-value halves the Q6_K
+// minus-32 correction needs, sums32 the Q4_K min term. Decode-only: the
+// batch/prefill kernel keeps the per-256 Q8_K layout.
+struct Q8K32Block {
+  float d[8] = {};
+  std::int8_t qs[256] = {};
+  std::int16_t sums32[8] = {};
+  std::int16_t sums16[16] = {};
+};
+static_assert(sizeof(Q8K32Block) == sizeof(float) * 8 + 256 +
+                                      8 * sizeof(std::int16_t) +
+                                      16 * sizeof(std::int16_t));
+
+void quantize_row_q8k32(const float* x, Q8K32Block* y, int count) {
+  const int blocks = count / 256;
+  for (int i = 0; i < blocks; ++i) {
+    y[i] = Q8K32Block{};
+    for (int g = 0; g < 8; ++g) {
+      const float* chunk = x + g * 32;
+      float amax = 0.0F;
+      int first = 0;
+      for (int j = 0; j < 32; ++j) {
+        const float absolute = std::fabs(chunk[j]);
+        if (absolute > amax) {
+          amax = absolute;
+          first = j;
+        }
+      }
+      if (amax == 0.0F) {
+        continue;
+      }
+      const float iscale = -127.0F / chunk[first];
+      y[i].d[g] = 1.0F / iscale;
+      std::int8_t* q = y[i].qs + g * 32;
+      int sum32 = 0;
+      for (int j = 0; j < 32; ++j) {
+        const int v = nearest_int(iscale * chunk[j]);
+        q[j] = static_cast<std::int8_t>(v < 127 ? v : 127);
+        sum32 += q[j];
+        y[i].sums16[g * 2 + (j >> 4)] += q[j];
+      }
+      y[i].sums32[g] = static_cast<std::int16_t>(sum32);
+    }
+    x += 256;
+  }
+}
+
+inline void unpack_q4k_scale_min(const std::uint8_t* scales, int index,
+                                 std::uint8_t& sc, std::uint8_t& m) {
+  if (index < 4) {
+    sc = static_cast<std::uint8_t>(scales[index] & 63);
+    m = static_cast<std::uint8_t>(scales[index + 4] & 63);
+  } else {
+    sc = static_cast<std::uint8_t>((scales[index + 4] & 0x0F) |
+                                   (((scales[index - 4] >> 6) & 3) << 4));
+    m = static_cast<std::uint8_t>((scales[index + 4] >> 4) |
+                                  (((scales[index] >> 6) & 3) << 4));
+  }
+}
+
 inline __m256i mm256_set_m128i(__m128i lo, __m128i hi) {
   return _mm256_inserti128_si256(_mm256_castsi128_si256(lo), hi, 1);
 }
@@ -589,6 +651,117 @@ float dot_q6k_q8k(const Q6KBlock* x, const Q8KBlock* y, int blocks) {
   return hsum_float_8(acc);
 }
 
+// Per-32 Q4_K x Q8 dot: each 32-value chunk carries its own activation
+// scale, so the weight's per-32 scale/min pair stays matched end to end.
+float dot_q4k_q8k32(const Q4KBlock* x, const Q8K32Block* y, int blocks) {
+  const __m256i m4 = _mm256_set1_epi8(0x0F);
+  const __m256i ones = _mm256_set1_epi16(1);
+  __m256 acc = _mm256_setzero_ps();
+  float min_term = 0.0F;
+
+  for (int i = 0; i < blocks; ++i) {
+    const float dw = half_to_float_fast(x[i].d_bits);
+    const float dminw = half_to_float_fast(x[i].dmin_bits);
+    const std::uint8_t* q4 = x[i].qs;
+    const std::int8_t* q8 = y[i].qs;
+
+    for (int g = 0; g < 8; ++g) {
+      std::uint8_t sc = 0;
+      std::uint8_t mn = 0;
+      unpack_q4k_scale_min(x[i].scales, g, sc, mn);
+
+      const __m256i q4bits = _mm256_loadu_si256(
+          reinterpret_cast<const __m256i*>(q4 + (g / 2) * 32));
+      const __m256i nibbles =
+          (g & 1) != 0
+              ? _mm256_and_si256(_mm256_srli_epi16(q4bits, 4), m4)
+              : _mm256_and_si256(q4bits, m4);
+      const __m256i q8v = _mm256_loadu_si256(
+          reinterpret_cast<const __m256i*>(q8 + g * 32));
+
+      const __m256i p16 = _mm256_maddubs_epi16(nibbles, q8v);
+      const __m256i p32 = _mm256_madd_epi16(ones, p16);
+      acc = _mm256_fmadd_ps(
+          _mm256_cvtepi32_ps(p32),
+          _mm256_set1_ps(y[i].d[g] * dw * static_cast<float>(sc)), acc);
+      min_term += y[i].d[g] * dminw * static_cast<float>(mn) *
+                  static_cast<float>(y[i].sums32[g]);
+    }
+  }
+
+  return hsum_float_8(acc) - min_term;
+}
+// Per-32 Q6_K x Q8 dot: same decode as dot_q6k_q8k, but the minus-32
+// correction is taken per 32-value chunk from the per-16 sums.
+float dot_q6k_q8k32(const Q6KBlock* x, const Q8K32Block* y, int blocks) {
+  const __m256i m3 = _mm256_set1_epi8(3);
+  const __m256i m15 = _mm256_set1_epi8(15);
+  const __m256i m12 = _mm256_set1_epi8(12);
+  const __m256i m48 = _mm256_set1_epi8(48);
+  const __m256i mneg64 = _mm256_set1_epi8(-64);
+
+  __m256 acc = _mm256_setzero_ps();
+  float offset = 0.0F;
+
+  for (int i = 0; i < blocks; ++i) {
+    const float dw = half_to_float_fast(x[i].d_bits);
+    const std::uint8_t* q4 = x[i].ql;
+    const std::uint8_t* qh = x[i].qh;
+    const std::int8_t* q8 = y[i].qs;
+    const __m128i scales =
+        _mm_loadu_si128(reinterpret_cast<const __m128i*>(x[i].scales));
+
+    int g = 0;
+    for (int j = 0; j < 2; ++j) {
+      const __m256i q4bits1 = _mm256_loadu_si256(
+          reinterpret_cast<const __m256i*>(q4));
+      q4 += 32;
+      const __m256i q4bits2 = _mm256_loadu_si256(
+          reinterpret_cast<const __m256i*>(q4));
+      q4 += 32;
+      const __m256i q4bitsH = _mm256_loadu_si256(
+          reinterpret_cast<const __m256i*>(qh));
+      qh += 32;
+
+      const __m256i q4h_0 =
+          _mm256_slli_epi16(_mm256_and_si256(q4bitsH, m3), 4);
+      const __m256i q4h_1 =
+          _mm256_slli_epi16(_mm256_and_si256(q4bitsH, m12), 2);
+      const __m256i q4h_2 = _mm256_and_si256(q4bitsH, m48);
+      const __m256i q4h_3 =
+          _mm256_srli_epi16(_mm256_and_si256(q4bitsH, mneg64), 2);
+
+      const __m256i q4_0 =
+          _mm256_or_si256(_mm256_and_si256(q4bits1, m15), q4h_0);
+      const __m256i q4_1 =
+          _mm256_or_si256(_mm256_and_si256(q4bits2, m15), q4h_1);
+      const __m256i q4_2 = _mm256_or_si256(
+          _mm256_and_si256(_mm256_srli_epi16(q4bits1, 4), m15), q4h_2);
+      const __m256i q4_3 = _mm256_or_si256(
+          _mm256_and_si256(_mm256_srli_epi16(q4bits2, 4), m15), q4h_3);
+      const __m256i q4v[4] = {q4_0, q4_1, q4_2, q4_3};
+      for (int k = 0; k < 4; ++k, ++g) {
+        const __m256i q8v = _mm256_loadu_si256(
+            reinterpret_cast<const __m256i*>(q8 + k * 32));
+        const __m256i p16 = _mm256_maddubs_epi16(q4v[k], q8v);
+        const __m128i scale = _mm_shuffle_epi8(scales, k_scale_shuffle(g));
+        const __m256i p32 =
+            _mm256_madd_epi16(_mm256_cvtepi8_epi16(scale), p16);
+        acc = _mm256_fmadd_ps(_mm256_cvtepi32_ps(p32),
+                              _mm256_set1_ps(y[i].d[g] * dw), acc);
+        offset += 32.0F * y[i].d[g] * dw *
+                  (static_cast<float>(x[i].scales[2 * g]) *
+                       static_cast<float>(y[i].sums16[2 * g]) +
+                   static_cast<float>(x[i].scales[2 * g + 1]) *
+                       static_cast<float>(y[i].sums16[2 * g + 1]));
+      }
+      q8 += 128;
+    }
+  }
+
+  return hsum_float_8(acc) - offset;
+}
+
 // Two activation rows against one Q6_K weight row. Same per-token op order as
 // dot_q6k_q8k, so each output is bit-identical; the ql/qh loads, the six-bit
 // decode and the 16 scale shuffles are shared, as are the two float constants
@@ -1028,11 +1201,15 @@ void gemv_dequant_kq8_row_avx2(const DequantBatchArgs& args,
   const int cols = args.cols;
   const int blocks = cols / 256;
 
-  thread_local std::vector<Q8KBlock> quantized;
+  // Per-32 Q8 activation layout for decode rows. The buffer pointer is
+  // hoisted before the pool lambda; workers read the calling thread's
+  // buffer through that plain pointer, never through a thread_local lookup.
+  thread_local std::vector<Q8K32Block> quantized;
   if (quantized.size() < static_cast<std::size_t>(blocks)) {
     quantized.resize(static_cast<std::size_t>(blocks));
   }
-  quantize_row_q8k(args.input, quantized.data(), cols);
+  quantize_row_q8k32(args.input, quantized.data(), cols);
+  const Q8K32Block* q8 = quantized.data();
 
   const int threads = resolve_thread_count(config.threads);
   core::ThreadPool& pool =
@@ -1044,7 +1221,6 @@ void gemv_dequant_kq8_row_avx2(const DequantBatchArgs& args,
   }
   const int bands = (rows + band_rows - 1) / band_rows;
   const bool is_q4k = args.kind == QuantKind::Q4_K;
-  const Q8KBlock* q8 = quantized.data();
 
   pool.parallel_for(bands, 1, [&](int band) {
     const int begin = band * band_rows;
@@ -1054,10 +1230,10 @@ void gemv_dequant_kq8_row_avx2(const DequantBatchArgs& args,
 
     for (int index = begin; index < end; ++index) {
       args.out[index] =
-          is_q4k ? dot_q4k_q8k(reinterpret_cast<const Q4KBlock*>(row), q8,
-                               blocks)
-                 : dot_q6k_q8k(reinterpret_cast<const Q6KBlock*>(row), q8,
-                               blocks);
+          is_q4k ? dot_q4k_q8k32(reinterpret_cast<const Q4KBlock*>(row), q8,
+                                 blocks)
+                 : dot_q6k_q8k32(reinterpret_cast<const Q6KBlock*>(row), q8,
+                                 blocks);
       row += row_bytes;
     }
   });
@@ -1110,14 +1286,14 @@ void gemv_dequant_kq8_row_grouped_avx2(const DequantBatchArgs* args,
   core::ThreadPool& pool =
       config.pool != nullptr ? *config.pool : core::acquire_pool(threads);
 
-  // One quantize for the whole group; every dot below reads the same scratch
-  // the per-matrix entry would have built.
-  thread_local std::vector<Q8KBlock> quantized;
+  // One per-32 quantize for the whole group; every dot below reads the same
+  // scratch the per-matrix entry would have built.
+  thread_local std::vector<Q8K32Block> quantized;
   if (quantized.size() < static_cast<std::size_t>(blocks)) {
     quantized.resize(static_cast<std::size_t>(blocks));
   }
-  quantize_row_q8k(input, quantized.data(), blocks * 256);
-  const Q8KBlock* q8 = quantized.data();
+  quantize_row_q8k32(input, quantized.data(), blocks * 256);
+  const Q8K32Block* q8 = quantized.data();
 
   struct Task {
     const std::uint8_t* row;
@@ -1181,13 +1357,13 @@ void gemv_dequant_kq8_row_grouped_avx2(const DequantBatchArgs* args,
     if (t.kind == QuantKind::Q4_K) {
       for (int r = 0; r < band_rows; ++r) {
         t.out[r] =
-            dot_q4k_q8k(reinterpret_cast<const Q4KBlock*>(row), q8, blocks);
+            dot_q4k_q8k32(reinterpret_cast<const Q4KBlock*>(row), q8, blocks);
         row += t.row_bytes;
       }
     } else {
       for (int r = 0; r < band_rows; ++r) {
         t.out[r] =
-            dot_q6k_q8k(reinterpret_cast<const Q6KBlock*>(row), q8, blocks);
+            dot_q6k_q8k32(reinterpret_cast<const Q6KBlock*>(row), q8, blocks);
         row += t.row_bytes;
       }
     }

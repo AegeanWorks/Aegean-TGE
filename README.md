@@ -193,6 +193,7 @@ aegean-tge/
 | Block prefill attention (f32/f16 KV) | 8k prompt: prefill 682.7 -> 475.0 s and 600.9 -> 501.7 s (1.44x / 1.20x), attention 1.63-1.88x; ids identical |
 | kq8d opt-in, `--kq8d head` | f32 KV: mean KL 1.874e-4, top-1 393/399 at 399 positions; 2,399 positions top-1 98.83%; head matvec 3.3-3.6x |
 | kq8d opt-in, `--kq8d head,down` | f32 KV: mean KL 9.711e-4, top-1 390/399 at 399 positions; 2,399 positions top-1 97.67%; default off |
+| kq8d per-32 activation layout (wave 170) | 1.5B Q4_K_M `ffn,down` KL 2.897e-04 / top-1 392/399 (98.25%) and 2.474e-04 / 1006/1023 full corpus, default on; same-binary decode +4.20% (6/8); Q6_K head shape -7.2%, narrow Q4_K gate/up +14.6%; head tier still 388/399, stays opt-in |
 | kq8d opt-in, `--kq8d attn` | f32 KV: mean KL 1.000e-3, top-1 195/199 at 199 positions; 1,199-position top-1 97.83%; decode median 1.017x at 1.2k, not stackable with head+down |
 | kq8d `down,gate` (generate default, waves 144/166) | plain decode +11.85% (down) then +5.94% (gate) median, 12/12 each on 1.5B Q4_K_M; full-corpus KL 8.284e-04, top-1 1004/1023 |
 | kq8d opt-in, `--kq8d down,ffn` | plain decode +15.39% median (12/12, gate cleared); KL 2.894e-03 / top-1 248/255 (subset); default off |
@@ -271,8 +272,10 @@ chunks per KV head above 1k positions. `--kq8d S` is the opt-in lossy
 decode tier: `head` routes the 308 MiB LM-head projection through the
 integer kq8d row kernel, `down` does the same for the FFN down
 projection, `attn` routes the four attention projections, `ffn` routes gate+up
-and `gate`/`up` either one; in generate `down`+`gate` default on
-(waves 144/166), the remaining scopes are opt-in. On f32 KV the
+and `gate`/`up` either one; in generate `down`+`gate`+`up` default on
+(waves 144/166/170; the per-32 activation layout prices `down,ffn` at KL
+2.897e-04 / 392/399 and 1006/1023 full corpus on 1.5B), with `head` and
+`attn` opt-in. On f32 KV the
 399-position fidelity is 1.874e-4 mean KL / 393-399 top-1 for `head`,
 9.711e-4 / 390-399 for `head,down`, and 1.000e-3 / 195-199 (97.99%) for
 `attn`; at 2,399 positions the top-1 is 98.83%, 97.67% and 97.83%

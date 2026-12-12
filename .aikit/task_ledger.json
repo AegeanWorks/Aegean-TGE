@@ -1,63 +1,22 @@
 {
   "active_task": {
-    "active_phase": 3,
+    "active_phase": 4,
     "continuations": [],
-    "last_phase": "in_progress",
-    "lease_until": 1796221954.19026,
-    "owner": "vibe:wave119",
-    "started_by": "vibe:wave119",
+    "last_phase": "phase 4",
+    "lease_until": 1797028228.9986,
+    "owner": "commandcode:aegean-tge",
+    "started_by": "commandcode:aegean-tge",
     "status": "in_progress",
-    "task_id": "TGE-GATEUP",
-    "updated_at": 1796214754.19026
+    "task_id": "TGE-KQ8D32",
+    "updated_at": 1797021028.9986,
+    "workspaces": [
+      {
+        "name": "aegean-tge",
+        "path": "projects/aegean-tge"
+      }
+    ]
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "checklists": "passed",
-      "description": "[2/2] LANDED: grouped x2 prefill (one quantize + one fork for wq/wk/wv); bit-exact (203/203, identical firsts); end-to-end flat within noise, landed as strictly-less-work; log entry records the A/B",
-      "files_affected": [],
-      "phase": "verification",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-QKVGRP2",
-      "timestamp": 1796159908.74651,
-      "timestamp_str": "2026-12-02 00:18:28"
-    },
-    {
-      "agent": "vibe:wave119",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-QKVGRP2' completed successfully.",
-      "head": "e915f2035cced1803b80e86f0a594f0ca55cad35",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-QKVGRP2",
-      "timestamp": 1796159949.22917,
-      "timestamp_str": "2026-12-02 00:19:09"
-    },
-    {
-      "agent": "vibe:wave119",
-      "description": "[1/2] Idle-window re-measurement of the two candidates the erratum invalidated: prefetch and 2-dot unroll on the integer kq8d path",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Either a real decode win lands (prefetch or MLP unroll), or the rejections are re-established with valid idle evidence",
-        "mitigation": "203-test suite; transcript identity; ab-lownoise 6 pairs at 12 threads paired against HEAD; land only if median clears +3% with a winning sign test; revert otherwise",
-        "risks": "contract: bit-exact changes only (prefetch is advisory; the unroll keeps per-row dot sequences); dependency: none; concurrency: banding unchanged; state: none",
-        "why": "The 2026-12-02 erratum proved those two experiments measured the float kernel; on the idle machine the integer kernel now measures 124.8 GFLOPS/35 GB/s and the loaded-session rejections are unsupported"
-      },
-      "phase": "planning",
-      "phase_num": 2,
-      "plan_digest": "464d72f0e54e10410f0af48f7147d148d39ff5047badae3cc8b67b3aaea24f9b",
-      "status": "in_progress",
-      "task_id": "TGE-IDLEAB",
-      "timestamp": 1796197341.46529,
-      "timestamp_str": "2026-12-02 10:42:21"
-    },
     {
       "agent": "vibe:wave119",
       "checklists": "passed",
@@ -268,6 +227,126 @@
       "task_id": "TGE-GATEUP",
       "timestamp": 1796214754.19026,
       "timestamp_str": "2026-12-02 15:32:34"
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "description": "[1/2] TGE-KQ8D32: integrate the report-only per-32 Q8 activation layout into the kq8d single-row and grouped-row decode kernels (Q8K32Block, quantize_row_q8k32, dot_q4k_q8k32, dot_q6k_q8k32); keep batch/prefill per-256; default the up scope in generate (down+ffn); price fidelity on 1.5B Q4_K_M and a same-binary decode A/B.\n[2/2] Record the measurement-log entry, ADR-087, README and roadmap; run scripts/test.cmd and aikit check.",
+      "files_affected": [
+        ".aikit/decisions.md",
+        "README.md",
+        "apps/cli/main.cpp",
+        "docs/measurement-log.md",
+        "docs/roadmap.md",
+        "src/cpu/avx2/dequant_batch_kq8_avx2.cpp",
+        ".aikit/reforge.json",
+        ".aikit/reforge.reviews/stage-run-1-1-283eff350137.md",
+        ".aikit/reforge.reviews/stage-run-1-10-44ddbfb1085a.md",
+        ".aikit/reforge.reviews/stage-run-1-2-5d6f02fcf6d8.md",
+        ".aikit/reforge.reviews/stage-run-1-3-3a2e4e35f471.md",
+        ".aikit/reforge.reviews/stage-run-1-4-eac2dc0d117a.md",
+        ".aikit/reforge.reviews/stage-run-1-5-0743d988586a.md",
+        ".aikit/reforge.reviews/stage-run-1-6-5e5fcae509b1.md",
+        ".aikit/reforge.reviews/stage-run-1-7-85be90ebdef3.md",
+        ".aikit/reforge.reviews/stage-run-1-8-c7c26acbaf8c.md",
+        ".aikit/reforge.reviews/stage-run-1-9-143ff8992588.md"
+      ],
+      "impact_assessment": {
+        "benefits": "ffn,down default: KL 2.474e-04/1006/1023 vs 8.284e-04/1004/1023; +4.20% same-binary decode (6/8); Q6_K shapes 7.2% faster",
+        "mitigation": "204-test suite with the kq8d row differential; fidelity 199/399/1023; same-binary interleaved A/B; head stays float",
+        "risks": "contract: row numerics and generate defaults; dependency: none; concurrency: grouped row scratch; state: none; narrow Q4_K shapes +14.6%; head tier still 388/399",
+        "why": "the per-32 layout was report-only since 2026-11-11 and the up scope could not default under per-256; it is the last measured decode lever that also improves fidelity"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "20feeb207d7fed1b4b8c26cb458b9341196b032d0bacae0647ea063f907867ca",
+      "status": "in_progress",
+      "task_id": "TGE-KQ8D32",
+      "timestamp": 1797020990.49738,
+      "timestamp_str": "2026-12-11 23:29:50",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "continued_from": "vibe:wave119",
+      "description": "Superseded by 'TGE-KQ8D32' without --complete or --reset",
+      "phase": "superseded",
+      "phase_num": 3,
+      "status": "superseded",
+      "task_id": "TGE-GATEUP",
+      "timestamp": 1797020990.49738,
+      "timestamp_str": "2026-12-11 23:29:50"
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "checklists": "passed",
+      "description": "[2/2] Verified: per-32 kq8d integrated in both row entries; 204/204 tests; aikit check 4/4; ffn,down 2.897e-04/392/399 and 2.474e-04/1006/1023; same-binary +4.20% (6/8); head tier 388/399 rejected, stays float.",
+      "files_affected": [
+        ".aikit/decisions.md",
+        ".aikit/task_ledger.json",
+        ".aikit/task_ledger_archive.jsonl",
+        "README.md",
+        "apps/cli/main.cpp",
+        "docs/measurement-log.md",
+        "docs/roadmap.md",
+        "src/cpu/avx2/dequant_batch_kq8_avx2.cpp",
+        ".aikit/reforge.json",
+        ".aikit/reforge.reviews/stage-run-1-1-283eff350137.md",
+        ".aikit/reforge.reviews/stage-run-1-10-44ddbfb1085a.md",
+        ".aikit/reforge.reviews/stage-run-1-2-5d6f02fcf6d8.md",
+        ".aikit/reforge.reviews/stage-run-1-3-3a2e4e35f471.md",
+        ".aikit/reforge.reviews/stage-run-1-4-eac2dc0d117a.md",
+        ".aikit/reforge.reviews/stage-run-1-5-0743d988586a.md",
+        ".aikit/reforge.reviews/stage-run-1-6-5e5fcae509b1.md",
+        ".aikit/reforge.reviews/stage-run-1-7-85be90ebdef3.md",
+        ".aikit/reforge.reviews/stage-run-1-8-c7c26acbaf8c.md",
+        ".aikit/reforge.reviews/stage-run-1-9-143ff8992588.md"
+      ],
+      "measurements": [
+        {
+          "artifact": "reports/w170-15b-ffn-down-1023.txt",
+          "baseline": 0.0008284,
+          "candidate": 0.0002474,
+          "command": "tge fidelity --kq8d ffn,down --context 1536 --tokens 1024",
+          "metric": "fidelity mean KL",
+          "qualified": "no",
+          "unit": "nats"
+        },
+        {
+          "artifact": "reports/w170-15b-ffn-down-1023.txt",
+          "baseline": 1004.0,
+          "candidate": 1006.0,
+          "command": "same",
+          "metric": "fidelity top-1 agrees of 1023",
+          "qualified": "no",
+          "unit": "agree"
+        },
+        {
+          "artifact": "reports/w170-inc.json",
+          "baseline": 33.61,
+          "candidate": 35.09,
+          "command": "reports/w170-ab.ps1 -Cell inc -Pairs 8",
+          "metric": "decode t/s, down,gate -> ffn,down",
+          "qualified": "no",
+          "unit": "tok/s median"
+        }
+      ],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-KQ8D32",
+      "timestamp": 1797021028.9986,
+      "timestamp_str": "2026-12-11 23:30:28",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1

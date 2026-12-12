@@ -659,3 +659,11 @@ scripts/test.cmd passed.
 - **Decision**: command_sessions_bench sets down+gate per session model, mirroring generate defaults exactly. Library (set_kq8d) and fidelity defaults stay off; explicit generate scopes unchanged.
 - **Consequences**: Interleaved A/B on 1.5B Q4_K_M (--tokens 64, --threads 6): 2 sessions aggregate +16.22% median (8/8, noise gate cleared), 4 sessions +18.82% (6/6, gate cleared); session independence held in every run. Fidelity price is waves 144/166 evidence (KL 8.284e-04 full corpus for down+gate). scripts/test.cmd passed (204/204).
 
+
+
+### ADR-087: kq8d decode uses per-32 activation scales; the up scope defaults on
+- **Date**: 2026-12-11
+- **Status**: Accepted
+- **Context**: The kq8d single-row decode kernel quantized activations per 256 values while the K-quant weights carry 6-bit per-32 scales. The per-32 layout was measured report-only on 2026-11-11 (ffn,down 6.015e-4 / 392/399, ~1.25x) but never integrated. The FFN up projection could not default on under per-256 (up/ffn KL 1.568e-03/2.894e-03 subset, under the 97.6% class bar).
+- **Decision**: Add Q8K32Block, quantize_row_q8k32, dot_q4k_q8k32 and dot_q6k_q8k32; the single-row and grouped-row kq8d entries use per-32 for Q4_K and Q6_K. Generate defaults to down+gate+up (= down+ffn); the head stays float. Batch/prefill keep per-256 Q8_K.
+- **Consequences**: On 1.5B Q4_K_M, ffn,down prices at KL 2.897e-04 / 392/399 (98.25%) and 2.474e-04 / 1006/1023 (98.34%) at the full corpus (wave-166 down,gate: 8.284e-04 / 1004/1023), passing the class bar. Same-binary decode is +4.20% median (6/8; the noise gate did not clear under host load, and the wave-166 up direction +6.8% corroborates). Per-32 improves Q6_K shapes (-7.2% on the head shape) and costs +14.6% on the narrow Q4_K gate/up shape. The head tier still fails (388/399), so head stays opt-in; per-16 Q6_K activation scales are the queued fix. Suite 204/204.
