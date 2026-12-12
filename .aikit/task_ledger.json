@@ -22,17 +22,6 @@
   "checkpoints": [
     {
       "agent": "vibe:wave119",
-      "description": "idle baselines confirmed within 5%; page-cache cliff documented",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 1,
-      "status": "in_progress",
-      "task_id": "TGE-IDLEBASE",
-      "timestamp": 1796210952.00254,
-      "timestamp_str": "2026-12-02 14:29:12"
-    },
-    {
-      "agent": "vibe:wave119",
       "description": "Superseded by 'TGE-IDLEBASE' without --complete or --reset",
       "phase": "superseded",
       "phase_num": 3,
@@ -442,6 +431,17 @@
       "task_id": "chore-1797086586",
       "timestamp": 1797086586.43422,
       "timestamp_str": "2026-12-12 17:43:06"
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "chore": true,
+      "description": "wave 173 root-cause addendum: base scopes clean at 2x6x192 (0/12); head changes the seed-128 stream at token 11; the fault is the sessions fused multi-row path, not the kq8d kernel",
+      "phase": "chore",
+      "phase_num": 1,
+      "status": "completed",
+      "task_id": "chore-1797088362",
+      "timestamp": 1797088362.38601,
+      "timestamp_str": "2026-12-12 18:12:42"
     }
   ],
   "version": 1
