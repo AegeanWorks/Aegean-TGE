@@ -1249,13 +1249,13 @@ void gemv_dequant_kq8_row_avx2(const DequantBatchArgs& args,
   const int blocks = cols / 256;
 
   // Per-32 Q8 activation layout for Q4_K decode rows and per-16 for Q6_K,
-  // whose weight sub-blocks carry one scale per 16 values. The buffer
-  // pointer is hoisted before the pool lambda; workers read the calling
-  // thread's buffer through that plain pointer, never through a
-  // thread_local lookup.
+  // whose weight sub-blocks carry one scale per 16 values. The scratch is a
+  // plain call-local buffer: parallel_for joins before returning, so it
+  // outlives every worker read. A reused thread_local buffer passed to the
+  // pool corrupted the heap under four concurrent 1.5B sessions (wave 174).
   const bool is_q4k = args.kind == QuantKind::Q4_K;
-  thread_local std::vector<Q8K32Block> quantized32;
-  thread_local std::vector<Q8K16Block> quantized16;
+  std::vector<Q8K32Block> quantized32;
+  std::vector<Q8K16Block> quantized16;
   const Q8K32Block* q8_32 = nullptr;
   const Q8K16Block* q8_16 = nullptr;
   if (is_q4k) {
@@ -1362,8 +1362,8 @@ void gemv_dequant_kq8_row_grouped_avx2(const DequantBatchArgs* args,
       need_q6k = true;
     }
   }
-  thread_local std::vector<Q8K32Block> quantized32;
-  thread_local std::vector<Q8K16Block> quantized16;
+  std::vector<Q8K32Block> quantized32;
+  std::vector<Q8K16Block> quantized16;
   const Q8K32Block* q8_32 = nullptr;
   const Q8K16Block* q8_16 = nullptr;
   if (need_q4k) {

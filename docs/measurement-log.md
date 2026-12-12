@@ -13592,3 +13592,34 @@ Follow-up (independent read-only review plus two experiments):
 Verdict unchanged: sessions keep down+gate; the kq8d row kernel is not the
 suspect (ADR-090). Evidence: reports/w173-sessions-crash.txt,
 reports/w173-base-192-stress.txt.
+
+## 2026-12-12 - kq8d row scratch call-local: sessions heap-corruption fix and parity (+8.20% aggregate, 8/8 gate cleared) (wave 174)
+
+Wave 173 left bench sessions crashing with exit 0xC0000374 when four
+1.5B models decoded concurrently. Isolation on the base down+gate scopes
+at 4x6x64:
+| arm | failures |
+| down+gate, reused thread_local scratch | 5/20 and 6/20 in two runs |
+| all kq8d scopes off | 0/20 |
+| down only (Q6_K per-16) | 2/20 |
+| gate only (Q4_K per-32) | 2/20 |
+| per-band worker-owned quantize | 0/20, but -2.84% (1/8) |
+| call-local heap scratch | 0/68, +0.52% (5/8), ids identical |
+
+The kq8d row kernel reused a thread_local activation buffer and passed
+its pointer to pool workers; the reuse/lifetime corrupted the heap. A
+call-local vector keeps one quantize per call, is joined before it goes
+out of scope, and is numeric-identical.
+
+With the fix, bench sessions mirrors the shipped generate scopes
+(head+down+gate+up). Stress: 4x6 0/20 and 2x6 0/20; fixed base 0/20.
+Sessions A/B 4x6x64 (fixed base down+gate -> parity): 48.67 -> 52.48 t/s
+aggregate, +8.20% median, 8/8 wins, max pair deviation 3.17 (noise gate
+cleared), states independent, generate ids identical. Suite 204/204.
+
+Verdict: LANDED. The row scratch is call-local; batch/prefill entries keep
+their scratch as a separate audit item. Evidence:
+reports/w173-base-4sess-stress.txt, w173-nokq8d-4s.txt,
+w173-downonly.txt, w173-gateonly.txt, w173-perband.txt, w173-local.txt,
+w173-local40.txt, w173-local-ab.json, w174-fixed-base-4s.txt,
+w174-parity-2s.txt, w174-parity-ab.json.

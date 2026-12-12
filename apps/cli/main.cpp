@@ -2107,11 +2107,12 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
     }
     model->set_threads(threads_per_session);
     model->set_pin_threads(pin_threads);
-    // Wave 169: sessions decode takes the shipped generate kq8d defaults
-    // (down+gate, waves 144/166) so this bench measures the product
-    // decode configuration, not the float library path. Fidelity pricing
-    // is the waves 144/166 evidence; library/fidelity defaults stay off.
-    model->set_kq8d(false, true, false, false, true, false);
+    // Wave 174: the row-kernel scratch is call-local, so the sessions bench
+    // can mirror the shipped generate kq8d defaults (head+down+gate+up,
+    // waves 170/171) without the heap corruption that four concurrent 1.5B
+    // models hit with the old reused thread_local scratch (ADR-091).
+    // Library and fidelity defaults stay off.
+    model->set_kq8d(true, true, false, true, true, true);
     models.push_back(std::move(model));
   }
   const auto load_end = Clock::now();
