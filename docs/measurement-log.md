@@ -13560,14 +13560,17 @@ empty stdout. Isolation on the same binary:
 | arm | sessions | threads | verify-max | runs | failures |
 | base binary (down+gate) | 2 | 6 | 32 | 25 | 0 |
 | head-only scopes | 2 | 6 | 32 | 24 | 3 |
+| up-only scopes (down+gate+up) | 2 | 6 | 32 | 20 | 1 |
 | head-only scopes | 1 | 6 | 32 | 15 | 0 |
 | head-only scopes | 2 | 6 | 1 | 15 | 0 |
 
 Down-only Q6_K per-16 already runs in the base sessions (wave 171
 default) and did not crash, so the per-16 layout is not the trigger.
 The verifier itself does not call the kq8d head; both arms speculated
-(22-24 t/s per session), so the head is not merely switching speculation
-on - it changes which drafts are accepted. The failure needs two
+(22-24 t/s per session). An up-only build (no head) also failed 1/20, so
+the trigger is any additional kq8d scope - more integer matvecs per
+token - not the head specifically; the changed token stream and spec
+acceptance only set the exposure. The failure needs two
 concurrent sessions AND the multi-row speculative loop; one session or
 verify-max 1 is clean. No debugger or ASan runtime is installed, so the
 exact write is not localized and the causal link is not separated.
