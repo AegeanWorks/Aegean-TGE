@@ -54,7 +54,8 @@ Remaining for 0.1:
 - [x] Integer-domain Q8 x Q8 inner loop — measured, no gain, reverted (ADR-0006)
 - [x] Two-pass GQA decode attention for f32, f16 and int8 KV (int8: +9.5% at 2k, +17.1% at 3.8k on the 0.5B)
 - [x] F16C block-scale decode in the kq8, fused K-quant and Q8_0 kernels (kq8 prefill +13-24%, fused q4_K decode +5-8%)
-- [x] kq8d per-32 activation layout for Q4_K/Q6_K decode (wave 170): `ffn,down` default, KL 2.897e-04 / 392/399 on 1.5B; the per-32 head tier still misses (388/399), so head stays float
+- [x] kq8d per-32 activation layout for Q4_K decode (wave 170): `ffn,down` default, KL 2.897e-04 / 392/399 on 1.5B; the per-32 Q6_K head missed (388/399) and stayed float
+- [x] kq8d per-16 Q6_K activation layout (wave 171): head+down+gate+up default, `head,ffn,down` KL 7.761e-04 / 390/398 and 999/1022 full corpus on 1.5B; same-binary decode +6.49% (9/12)
 - [x] Reused Q8_K activation scratch in the kq8 batch entry (+4.0-8.8% bench, real prefill +1%)
 - [ ] Closing the remaining llama.cpp prefill gap. Same-window, same thread
   count, 512-token prompt: tge is at parity on Qwen2.5-0.5B Q8_0 (386.7 vs

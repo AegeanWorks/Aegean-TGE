@@ -138,8 +138,8 @@ void print_usage(std::FILE* stream = stdout) {
       "        --kernel kq8     integer Q4_K/Q6_K x Q8_K prefill kernels (default on)\n"
       "        --kernel float   float dequant prefill kernels (default off)\n"
       "        --kq8d S         integer decode scopes: head|down|attn|ffn|gate|up|head,down|off\n"
-      "                         (down+gate+up default on in generate; float restore via off)\n"
-      "                         (default off; lossy near-tie logits, see README)\n"
+      "                         (down+gate+up+head default on in generate; float restore via off)\n"
+      "                         (lossy near-tie logits; attn stays opt-in, see README)\n"
       "        --kv T           KV cache type: f32|f16|i8|auto (default auto:\n"
       "                         f16 above ~1024 prompt tokens, else f32)\n"
       "        --gpu M          auto|off|on GPU offload (default off; auto=on\n"
@@ -2406,7 +2406,12 @@ int run_generate(int argc, char** argv) {
   bool disable_skip = false;
   bool vnni = false;
   bool kq8 = true;
-  bool kq8d_head = false;
+  // Wave 171: per-16 activation scales align the Q6_K head with its weight
+  // sub-blocks: head,ffn,down prices at 390/398 (97.99%) and 999/1022
+  // (97.75%) on 1.5B, clearing the 97.6% class bar (per-32: 387/398,
+  // KL 1.300e-03); the head shape runs 1.4-1.8x faster in isolation and
+  // same-binary decode is +6.49% median (9/12).
+  bool kq8d_head = true;
   // Wave 144: down scope defaults on for generate (plain decode +11.85%
   // median 12/12 gate-cleared on 1.5B, +12.26% on 3B; fidelity KL
   // 6.393e-04 / top-1 1005/1023 - better than the accepted kq8-prefill
@@ -2422,8 +2427,8 @@ int run_generate(int argc, char** argv) {
   // float gate; wave 170 defaults up on too (see below).
   bool kq8d_gate = true;
   // Wave 170: the per-32 kq8d layout makes the up scope fidelity-safe, so
-  // generate defaults to down+gate+up (= down+ffn). Head stays float:
-  // the per-32 max tier misses the 97.6% top-1 class bar (388/399 on 1.5B).
+  // generate defaults to down+gate+up (= down+ffn); wave 171 defaults head
+  // on too (per-16 layout) - float restore via --kq8d off/down/ffn.
   bool kq8d_up = true;
   bool kv_half = false;
   bool kv_q8 = false;

@@ -3,12 +3,12 @@
     "active_phase": 4,
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797028228.9986,
+    "lease_until": 1797080728.96844,
     "owner": "commandcode:aegean-tge",
     "started_by": "commandcode:aegean-tge",
     "status": "in_progress",
-    "task_id": "TGE-KQ8D32",
-    "updated_at": 1797021028.9986,
+    "task_id": "TGE-Q6K16",
+    "updated_at": 1797073528.96844,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -17,64 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "checklists": "passed",
-      "description": "[2/2] Completed: idle re-measurements (prefetch -2.2% 2/6, unroll -1.6% 3/6, both validly REJECTED) plus pinning under load (-30% 0/4, default 0 confirmed); source at HEAD, suite 203",
-      "files_affected": [],
-      "phase": "verification",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-IDLEAB",
-      "timestamp": 1796197904.81939,
-      "timestamp_str": "2026-12-02 10:51:44"
-    },
-    {
-      "agent": "vibe:wave119",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-IDLEAB' completed successfully.",
-      "head": "0a5b49f23f21504aa46d727793b8299e10e5152c",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-IDLEAB",
-      "timestamp": 1796197905.05411,
-      "timestamp_str": "2026-12-02 10:51:45"
-    },
-    {
-      "agent": "vibe:wave119",
-      "description": "[1/2] Find why the default short-admission path costs ~400 ms per re-admission; fix if mechanical",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Fixing it could nearly double continuous throughput at default settings for requests>slots workloads",
-        "mitigation": "203-test suite; transcript identity A/B (the +87% repro is itself the correctness check: identical first lines and content); ab-lownoise pairs; revert on any regression",
-        "risks": "contract: admission outputs (ids, slots) must stay identical; dependency: scheduler-only change, no kernel edits expected; concurrency: unchanged pass structure; state: KV purge timing is the suspect",
-        "why": "The 2026-12-03 discovery: continuous with default 1-token prompts runs 71.5 t/s vs 133.4 t/s through the long admission path on identical transcripts; ~400 ms per re-admission vs ~30 ms expected - the largest unexplained inefficiency in the engine"
-      },
-      "phase": "planning",
-      "phase_num": 2,
-      "plan_digest": "8e2c69d493d9b2637501fe55f2442826f3df0151cc2c1cbe5a6989c1be12c511",
-      "status": "in_progress",
-      "task_id": "TGE-ADMIT",
-      "timestamp": 1796198650.45072,
-      "timestamp_str": "2026-12-02 11:04:10"
-    },
-    {
-      "agent": "vibe:wave119",
-      "description": "",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 2,
-      "status": "in_progress",
-      "task_id": "TGE-ADMIT",
-      "timestamp": 1796199759.94753,
-      "timestamp_str": "2026-12-02 11:22:39"
-    },
     {
       "agent": "vibe:wave119",
       "description": "",
@@ -341,6 +283,93 @@
       "task_id": "TGE-KQ8D32",
       "timestamp": 1797021028.9986,
       "timestamp_str": "2026-12-11 23:30:28",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-KQ8D32' completed successfully.",
+      "head": "ecc892e7c819d61a85bb05274d093a42fe5bd518",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-KQ8D32",
+      "timestamp": 1797071096.20872,
+      "timestamp_str": "2026-12-12 13:24:56"
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "description": "[1/4] Add a per-16 Q8 activation layout (Q8K16Block, quantize_row_q8k16, dot_q6k_q8k16) for Q6_K decode and route Q6_K through it in both row entries; keep Q4_K on per-32 and batch/prefill on per-256. [2/4] Extend the row differential and run scripts/test.cmd. [3/4] Price head,ffn,down fidelity at 399 and 1023 positions on 1.5B Q4_K_M; decide whether the head scope can default. [4/4] Same-binary head on/off decode A/B with a noise gate; record ADR-088, measurement log, README and roadmap; run aikit check.",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "If head,ffn,down clears 97.6%, defaulting head on converts the measured 3.3-3.6x head matvec into ~1.3x end-to-end decode at 4k with no new kernel; if it does not clear, the fidelity frontier is priced and head stays opt-in.",
+        "mitigation": "Reuse the existing float-oracle row differential for Q6_K; keep Q4_K and batch/prefill untouched; price fidelity at both corpora before changing any default; same-binary interleaved A/B with the wave-170 noise gate; revert head to opt-in on any regression; 204-test suite gate.",
+        "risks": "contract: grouped decode must stay byte-identical to per-matrix calls, so Q6_K must dispatch per-16 in both entries; dependency: the wave-170 per-32 layout and the head scope wiring in qwen2.cpp; concurrency: thread-local quantize scratch must stay per-caller and the grouped entry may need two buffers; state: none",
+        "why": "The kq8d head scope is the last large decode lever: its matvec is 3.3-3.6x faster and head,down measured ~1.3x end to end at 4k, but per-32 activation scales leave head,ffn,down at 388/399 top-1 against a 390/399 (97.6%) class bar, so the LM head stays float. Q6_K weights carry one scale per 16 values, so a per-16 activation layout removes the chunk/scale mismatch the per-32 layout still has."
+      },
+      "phase": "in_progress",
+      "phase_num": 2,
+      "plan_digest": "9c295ca69e4ceb50cf8b9a57be6d673f2327454d50e04c4dfb8efa8920551b39",
+      "status": "in_progress",
+      "task_id": "TGE-Q6K16",
+      "timestamp": 1797071163.98958,
+      "timestamp_str": "2026-12-12 13:26:03"
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "checklists": "passed",
+      "description": "[2/4] Implemented Q8K16Block, quantize_row_q8k16 and dot_q6k_q8k16; Q6_K uses per-16 in both row entries, Q4_K keeps per-32, batch/prefill per-256; removed the dead per-32 Q6_K dot. [3/4] head,ffn,down fidelity: 390/398 (97.99%, KL 7.761e-04) vs per-32 387/398 (KL 1.300e-03); 999/1022 (97.75%) full corpus; 0.5B 393/398 (98.74%). [4/4] Same-binary decode +6.02% (6/8) and +6.49% (9/12), 20/20 transcripts identical, noise gate not cleared (host stall); head shape 1.44x. Generate defaults head on; default ids equal explicit head,ffn,down. Suite 204/204; aikit check 4/4.",
+      "files_affected": [
+        ".aikit/decisions.md",
+        "README.md",
+        "apps/cli/main.cpp",
+        "docs/measurement-log.md",
+        "docs/roadmap.md",
+        "include/tge/cpu/kernels.hpp",
+        "src/cpu/avx2/dequant_batch_kq8_avx2.cpp"
+      ],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-Q6K16",
+      "timestamp": 1797072887.69227,
+      "timestamp_str": "2026-12-12 13:54:47",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "checklists": "passed",
+      "description": "[4/4] Final evidence: head,ffn,down 390/398 (97.99%, KL 7.761e-04) vs per-32 387/398 (KL 1.300e-03); 999/1022 (97.75%) full corpus; 0.5B 393/398 (98.74%); default ffn,down 2.109e-04 / 1006/1022, no regression. Same-binary decode +6.49% median (9/12), 12/12 transcripts identical; noise gate not cleared (two base stalls, 18.11 and 13.68 t/s against a 33-37 t/s field); head shape 1.4-1.8x faster. Generate defaults head on; shipped ids equal explicit --kq8d head,ffn,down. Suite 204/204; aikit check 4/4. Independent T3 reviews: muse-ember confirmed the wave-170 per-32 math; subq-savant confirmed the per-16 lane mapping, minus-32 offset, quantizer and grouped routing, and flagged stale doc/speed claims that are now corrected. Evidence: reports/w171-head.json, w171-head-micro.txt, w171-fid-head-398.txt, w171-fid-head-1022.txt, w171-fid-head-05b-398.txt, w171-fid-ffndown-1022.txt. ADR-088 + measurement log + README + roadmap + kernels.hpp.",
+      "files_affected": [
+        ".aikit/decisions.md",
+        "README.md",
+        "apps/cli/main.cpp",
+        "docs/measurement-log.md",
+        "docs/roadmap.md",
+        "include/tge/cpu/kernels.hpp",
+        "src/cpu/avx2/dequant_batch_kq8_avx2.cpp"
+      ],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-Q6K16",
+      "timestamp": 1797073528.96844,
+      "timestamp_str": "2026-12-12 14:05:28",
       "workspaces": [
         {
           "name": "aegean-tge",

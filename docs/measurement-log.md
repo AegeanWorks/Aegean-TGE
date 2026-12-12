@@ -13474,3 +13474,47 @@ after the first near-tie (token 42 at n=128). Suite 204/204.
 Queued: per-16 activation scales for the Q6_K head (the blocker to the
 1.38x max tier) and a same-binary per-256/per-32 switch to price the
 per-32 layout on gate without the cross-binary confound.
+
+## 2026-12-12 - per-16 Q6_K activation layout: the head scope defaults on (+6.49% within-binary, KL 7.761e-04 / 390/398) (wave 171)
+
+Q6_K carries one 6-bit weight scale per 16 values, but wave 170's kq8d
+activation layout scaled per 32. The mismatch left `head,ffn,down` at
+388/399 as documented in wave 170 (387/398 on the pre-edit run here, both
+97.24%) - two flips below the 97.6% class bar - so the 308 MiB LM-head
+projection stayed float. Wave 171 adds Q8K16Block (one symmetric
+scale per 16 values and per-16 sums), quantize_row_q8k16 and
+dot_q6k_q8k16, and routes Q6_K through it in both row entries; Q4_K keeps
+wave-170 per-32 and batch/prefill keep per-256. The now-unused per-32
+Q6_K dot and its sums are removed.
+
+Fidelity (scalar oracle, architecture.md, f32 KV):
+| model | tier | positions | per-32 | per-16 | verdict |
+| 1.5B Q4_K_M | head,ffn,down | 398 | 1.300e-03 / 387/398 (97.24%) | 7.761e-04 / 390/398 (97.99%) | pass (bar 97.6%) |
+| 1.5B Q4_K_M | head,ffn,down | 1022 | not measured | 7.318e-04 / 999/1022 (97.75%) | pass |
+| 0.5B Q4_K_M | head,ffn,down | 398 | not measured | 1.391e-04 / 393/398 (98.74%) | pass |
+| 1.5B Q4_K_M | ffn,down (default) | 1022 | 2.474e-04 / 1006/1023 (98.34%) | 2.109e-04 / 1006/1022 (98.43%) | no regression |
+
+The per-32 head row is the same machine run immediately before the kernel
+edit; the ffn,down per-32 row is wave 170's full-corpus result (1023
+positions). `--tokens 399` prints 398 positions and `--tokens 1023`
+prints 1022.
+
+Speed (plain greedy, --no-speculative, 1.5B Q4_K_M, 6 threads, n=192,
+interleaved same-binary pairs, ffn,down -> head,ffn,down): +6.49% median
+(9/12, base median 33.66, candidate median 35.34, max pair deviation
+19.90). The noise gate did not clear because two base samples stalled on
+host load (18.11 and 13.68 t/s against a 33-37 t/s field); all 12/12
+transcripts were identical. The head shape in isolation
+(bench batch 151936x1536 Q6_K, tokens 1, repeat 10): 4.55-4.66 ms
+per-16 against 6.74-8.12 ms on the fused float path (1.44-1.79x; the
+float arm varies with host load); direction is corroborated by the
+fidelity gain and the earlier 3.3-3.6x head matvec.
+
+Evidence: reports/w171-head.json, reports/w171-head-micro.txt,
+reports/w171-fid-head-398.txt, reports/w171-fid-head-1022.txt,
+reports/w171-fid-head-05b-398.txt, reports/w171-fid-ffndown-1022.txt.
+
+Verdict: LANDED. Generate defaults to down+gate+up+head and the shipped
+ids are identical to explicit --kq8d head,ffn,down; --kq8d off/down/ffn
+restore the previous scopes. The fidelity command keeps every scope off
+unless asked. Suite 204/204.

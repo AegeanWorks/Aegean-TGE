@@ -250,16 +250,18 @@ void gemv_dequant_batch_kq8_avx2(const DequantBatchArgs& args,
                                  const GemvConfig& config);
 
 // Single-row integer Q4_K/Q6_K x Q8_K decode prototype (bench-only, behind
-// `bench batch --kernel kq8d`). Same dots and scalar quantizer as the batch
-// entry, but the activation row lives in a thread-local buffer (never
-// heap-allocated per call) and output needs no token loop.
+// `bench batch --kernel kq8d`). The activation row lives in a thread-local
+// buffer (never heap-allocated per call), quantized per 32 values for Q4_K
+// and per 16 for Q6_K so the activation granularity matches each format's
+// weight sub-blocks; batch/prefill keep the per-256 Q8_K layout.
 void gemv_dequant_kq8_row_avx2(const DequantBatchArgs& args,
                                const GemvConfig& config);
 
 /// Grouped single-row integer decode: one fork-join and one activation
-/// quantize serve several same-input matrices (decode wq/wk/wv share the
-/// hidden state). Every row keeps the exact `gemv_dequant_kq8_row_avx2` dot
-/// sequence, so outputs are bit-identical to calling that entry per matrix.
+/// quantize per layout serve several same-input matrices (decode wq/wk/wv
+/// share the hidden state). Every row keeps the exact
+/// `gemv_dequant_kq8_row_avx2` dot sequence, so outputs are bit-identical to
+/// calling that entry per matrix.
 /// All groups must share one input pointer, tokens == 1 and Q4_K/Q6_K kinds
 /// (mixed kinds allowed; cols must agree). Zero-row groups are skipped.
 void gemv_dequant_kq8_row_grouped_avx2(const DequantBatchArgs* args,
