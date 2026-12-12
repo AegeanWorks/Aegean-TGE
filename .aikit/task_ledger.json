@@ -1,12 +1,15 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1797073559.39332,
+    "completed_head": "3529673d42c5f1475e6fc1724dcc0d9faea0be05",
+    "completed_tree": "6297cfa027b85d1d814503d472ad2b119e3566f5",
     "continuations": [],
     "last_phase": "phase 4",
     "lease_until": 1797080728.96844,
     "owner": "commandcode:aegean-tge",
     "started_by": "commandcode:aegean-tge",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-Q6K16",
     "updated_at": 1797073528.96844,
     "workspaces": [
@@ -17,17 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "description": "",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-ADMIT",
-      "timestamp": 1796200030.78412,
-      "timestamp_str": "2026-12-02 11:27:10"
-    },
     {
       "agent": "vibe:wave119",
       "description": "",
@@ -376,6 +368,23 @@
           "path": "projects/aegean-tge"
         }
       ]
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-Q6K16' completed successfully.",
+      "head": "3529673d42c5f1475e6fc1724dcc0d9faea0be05",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-Q6K16",
+      "timestamp": 1797073559.39332,
+      "timestamp_str": "2026-12-12 14:05:59"
     }
   ],
   "version": 1
