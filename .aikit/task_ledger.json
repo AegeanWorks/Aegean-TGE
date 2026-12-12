@@ -22,17 +22,6 @@
   "checkpoints": [
     {
       "agent": "vibe:wave119",
-      "description": "[2/3] 2D kq8 resolved: already shipped as kq8x2; residual A/B queued",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-2DKQ8",
-      "timestamp": 1796202480.82151,
-      "timestamp_str": "2026-12-02 12:08:00"
-    },
-    {
-      "agent": "vibe:wave119",
       "description": "idle baselines confirmed within 5%; page-cache cliff documented",
       "files_affected": [],
       "phase": "in_progress",
@@ -442,6 +431,17 @@
       "task_id": "TGE-SESSDEF",
       "timestamp": 1797086181.87214,
       "timestamp_str": "2026-12-12 17:36:21"
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "chore": true,
+      "description": "wave 173 addendum: an up-only sessions build also crashed 1/20, so the trigger is any additional kq8d scope, not the head specifically; docs updated",
+      "phase": "chore",
+      "phase_num": 1,
+      "status": "completed",
+      "task_id": "chore-1797086586",
+      "timestamp": 1797086586.43422,
+      "timestamp_str": "2026-12-12 17:43:06"
     }
   ],
   "version": 1
