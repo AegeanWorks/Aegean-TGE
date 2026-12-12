@@ -13548,3 +13548,30 @@ with `--kq8d attn`, but +1.77% is below the +3% default bar, so generate
 keeps head+down+gate+up. Evidence: reports/w172-attn.json,
 reports/w172-ctrl.json, reports/w172-attn-12.json,
 reports/w172-fid-attn-398.txt, reports/w172-fid-attn-2398.txt.
+
+## 2026-12-12 - sessions head scope blocked by intermittent heap corruption under concurrent multi-row speculation (wave 173)
+
+Wave 169 aligned bench sessions to the then-current generate scopes
+(down+gate); waves 170/171 moved generate to head+down+gate+up. The
+sessions bench was retried with the head scope to restore parity.
+
+The candidate crashed with exit 0xC0000374 (STATUS_HEAP_CORRUPTION) and
+empty stdout. Isolation on the same binary:
+| arm | sessions | threads | verify-max | runs | failures |
+| base binary (down+gate) | 2 | 6 | 32 | 25 | 0 |
+| head-only scopes | 2 | 6 | 32 | 24 | 3 |
+| head-only scopes | 1 | 6 | 32 | 15 | 0 |
+| head-only scopes | 2 | 6 | 1 | 15 | 0 |
+
+Down-only Q6_K per-16 already runs in the base sessions (wave 171
+default) and did not crash, so the per-16 layout is not the trigger.
+The verifier itself does not call the kq8d head; both arms speculated
+(22-24 t/s per session), so the head is not merely switching speculation
+on - it changes which drafts are accepted. The failure needs two
+concurrent sessions AND the multi-row speculative loop; one session or
+verify-max 1 is clean. No debugger or ASan runtime is installed, so the
+exact write is not localized and the causal link is not separated.
+
+Verdict: REJECTED. bench sessions keeps the wave-169 down+gate scopes;
+enabling head/up there is a crash blocker (ADR-090). Evidence:
+reports/w173-sessions-crash.txt. Suite 204/204.
