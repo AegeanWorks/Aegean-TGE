@@ -13518,3 +13518,33 @@ Verdict: LANDED. Generate defaults to down+gate+up+head and the shipped
 ids are identical to explicit --kq8d head,ffn,down; --kq8d off/down/ffn
 restore the previous scopes. The fidelity command keeps every scope off
 unless asked. Suite 204/204.
+
+## 2026-12-12 - attn scope re-priced under the per-16 head: fidelity passes, +1.77% stays opt-in (wave 172)
+
+Wave 145 failed the kq8d full stack at 2,399 positions (top-1 97.33%)
+and the README recorded `attn` as non-additive with head+down. Wave 171's
+per-16 Q6_K head changed the error budget, so the stack was re-priced
+with f32 KV on the current tree.
+
+Fidelity (1.5B Q4_K_M, scalar oracle, architecture.md):
+| tier | positions | mean KL | top-1 | verdict |
+| head,ffn,down (default) | 398 | 7.761e-04 | 390/398 (97.99%) | pass |
+| + attn | 398 | 8.604e-04 | 392/398 (98.49%) | pass |
+| head,ffn,down (default) | 1198 | 7.385e-04 | 1170/1198 (97.66%) | pass |
+| + attn | 1198 | 8.384e-04 | 1175/1198 (98.08%) | pass |
+| + attn | 2398 | 8.467e-04 | 2352/2398 (98.08%) | pass (wave 145: 97.33%) |
+| + attn, 0.5B Q4_K_M | 398 | 1.391e-04 | 393/398 (98.74%) | unchanged (attn tensors not K-quant) |
+
+Speed (plain greedy, --no-speculative, 1.5B Q4_K_M, 6 threads, n=192,
+interleaved same-binary pairs, head,ffn,down -> +attn): +1.77% median,
+9/12 wins, base 33.34 -> 33.39 t/s, 12/12 identical transcripts. A
+same-code control in the same window was -1.04% median (3/8), so the
+harness is unbiased and the effect is real but sub-bar. An earlier
+12-pair run under heavy host load (base 13.01 t/s) showed +16.83% and is
+discarded as load-amplified.
+
+Verdict: KEPT OPT-IN. The full stack is now fidelity-safe and available
+with `--kq8d attn`, but +1.77% is below the +3% default bar, so generate
+keeps head+down+gate+up. Evidence: reports/w172-attn.json,
+reports/w172-ctrl.json, reports/w172-attn-12.json,
+reports/w172-fid-attn-398.txt, reports/w172-fid-attn-2398.txt.

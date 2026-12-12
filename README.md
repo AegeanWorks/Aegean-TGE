@@ -195,6 +195,7 @@ aegean-tge/
 | kq8d opt-in, `--kq8d head,down` | f32 KV: mean KL 9.711e-4, top-1 390/399 at 399 positions; 2,399 positions top-1 97.67%; default off |
 | kq8d per-16 Q6_K activation layout (wave 171) | 1.5B Q4_K_M `head,ffn,down` KL 7.761e-04 / top-1 390/398 (97.99%) and 7.318e-04 / 999/1022 full corpus, head default on; same-binary decode +6.49% (9/12), transcripts identical; 0.5B KL 1.391e-04 / 393/398; per-32 Q6_K dot removed |
 | kq8d per-32 activation layout (wave 170) | 1.5B Q4_K_M `ffn,down` KL 2.897e-04 / top-1 392/399 (98.25%) and 2.474e-04 / 1006/1023 full corpus, default on; same-binary decode +4.20% (6/8); Q6_K head shape -7.2%, narrow Q4_K gate/up +14.6%; head tier still 388/399, stays opt-in |
+| kq8d attn re-priced (wave 172) | 1.5B Q4_K_M `head,ffn,down,attn`: 392/398, 1,175/1,198, 2,352/2,398 (98.08%), KL 8.4e-4; +1.77% decode (9/12), fidelity-safe but stays opt-in below the 3% bar |
 | kq8d opt-in, `--kq8d attn` | f32 KV: mean KL 1.000e-3, top-1 195/199 at 199 positions; 1,199-position top-1 97.83%; decode median 1.017x at 1.2k, not stackable with head+down |
 | kq8d `down,gate` (generate default, waves 144/166) | plain decode +11.85% (down) then +5.94% (gate) median, 12/12 each on 1.5B Q4_K_M; full-corpus KL 8.284e-04, top-1 1004/1023 |
 | kq8d opt-in, `--kq8d down,ffn` | plain decode +15.39% median (12/12, gate cleared); KL 2.894e-03 / top-1 248/255 (subset); default off |
@@ -285,8 +286,11 @@ top-1 for `head`, 9.711e-4 / 390-399 for `head,down`, and 1.000e-3 /
 3.3-3.6x, end-to-end decode about 1.3x at 4k for `head,down`; `attn` is
 a standalone near-noise decode scope at ~+1.7% median on a 1.2k prompt,
 not additive with head+down — the three-scope stack fails the top-1
-bar); it changes near-tie logits, so a non-default scope stays opt-in and
-every scope is priced by `tge fidelity --kq8d`.
+bar); `attn` adds +1.77% median on 1.5B and now passes fidelity stacked
+on the default (392/398, 1175/1198, 2352/2398 = 98.08%), but stays
+opt-in below the +3% default bar. It changes near-tie logits, so a
+non-default scope stays opt-in and every scope is priced by
+`tge fidelity --kq8d`.
 `--vnni` selects the AVX-VNNI batch kernels with one activation
 quantization per distinct vector; it lifts prefill 14-19 percent on the best
 run at the cost of a measured 1.6e-3 KL and 12/497 top-1 flips, so the default
