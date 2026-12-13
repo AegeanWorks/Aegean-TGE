@@ -13245,9 +13245,38 @@ REJECTED, spike fully reverted, suite 204/204 at HEAD. No fidelity
 question arises (gate failed first; reassociation diffs measured
 ~1e-5 relative in the closeness test).
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8c1c849596ca8d39e37c32312458f99087f8f3c76de9b709485e59f143ffbe87 -->
+
 With waves 154-165, the prefill operand-repack family is closed in
 both arithmetics and both bias forms (packed weights, packed
 activations, planes, VNNI dots, folded accumulators): every variant
 measured flat-to-negative at micro or e2e. The 0.60x llama.cpp gap
 on this host is not an operand-layout problem.
+
+## 2026-12-13 - Repetition penalty small-window allocation removal
+
+On Linux x86-64, Intel Xeon @ 2.50 GHz, GCC 15.2 `-O3`, an isolated
+`apply_repeat_penalty` microbenchmark used a 32,000-score vocabulary,
+penalty 1.000001, no model, one thread, and histories of `(i % unique) * 7 % 32000`.
+Each result is the median of 12 samples, in four alternating before/after
+rounds, with 50,000 calls per sample (10,000 for the 256-token window).
+Baseline is commit `a5cbd48800390e2c9d3dff3d27fac9e0aa1fad5d`.
+
+| Window / unique tokens | Before ns/call | After ns/call | Before / after |
+|---|---:|---:|---:|
+| 4 / 4 | 226.0 | 41.7 | 5.43x |
+| 64 / 64 | 3815.1 | 183.6 | 20.79x |
+| 64 / 8 | 917.8 | 104.2 | 8.81x |
+| 65 / 65 | 3929.8 | 3939.9 | 1.00x |
+| 256 / 256 | 17768.8 | 15984.0 | 1.11x |
+
+This measures the penalty function only, not generation throughput; host
+variance was substantial (e.g. 256-token before samples 15,987-24,887 ns).
+The larger windows retain the original allocation-based path. No model or
+Windows end-to-end performance measurement was available in this sandbox.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 

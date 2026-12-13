@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <numeric>
 #include <vector>
@@ -153,6 +154,69 @@ TGE_TEST(repetition_penalty_uses_one_recent_occurrence) {
   // Only the newest occurrence is in the window and it is penalised once:
   // 2.0 / 1.05 = 1.905 > 1.9. Compounding over the history would pick token 1.
   TGE_CHECK(draw(scratch, logits, 2, params, history) == 0);
+}
+
+TGE_TEST(repetition_penalty_matches_distinct_history_reference) {
+  constexpr int count = 257;
+  std::vector<int> history(270);
+  for (int i = 0; i < static_cast<int>(history.size()); ++i) {
+    // Repeated valid ids, plus negative and out-of-range ids.
+    history[static_cast<std::size_t>(i)] =
+        i % 11 == 0 ? -1 : (i % 13 == 0 ? count : (i * 97 % 29));
+  }
+  for (const int window : {0, 1, 4, 63, 64, 65, 256, 400}) {
+    for (const float penalty : {0.5F, 1.0F, 1.1F}) {
+      tge::models::SamplingParams params;
+      params.penalty_window = window;
+      params.repeat_penalty = penalty;
+      std::vector<float> expected(count);
+      for (int i = 0; i < count; ++i) {
+        expected[static_cast<std::size_t>(i)] = (i % 9 - 4) * 0.25F;
+      }
+      expected[0] = -0.0F;
+      auto actual = expected;
+      const int begin = window > 0
+                            ? std::max(0, static_cast<int>(history.size()) - window)
+                            : 0;
+      if (penalty != 1.0F) {
+        std::vector<int> visited;
+        for (int i = static_cast<int>(history.size()) - 1; i >= begin; --i) {
+          const int token = history[static_cast<std::size_t>(i)];
+          if (token < 0 || token >= count ||
+              std::find(visited.begin(), visited.end(), token) != visited.end()) {
+            continue;
+          }
+          visited.push_back(token);
+          float& value = expected[static_cast<std::size_t>(token)];
+          value = value > 0.0F ? value / penalty : value * penalty;
+        }
+      }
+      tge::models::apply_repeat_penalty(actual, count, params, history.data(),
+                                        static_cast<int>(history.size()));
+      TGE_CHECK(std::memcmp(actual.data(), expected.data(),
+                            count * sizeof(float)) == 0);
+    }
+  }
+}
+
+TGE_TEST(repetition_penalty_handles_colliding_token_ids) {
+  constexpr int count = 16384;
+  std::vector<int> history;
+  for (int token = 0; token < count && history.size() < 64; ++token) {
+    if ((static_cast<std::uint32_t>(token) * 2654435769u >> 25) == 0) {
+      history.push_back(token);
+    }
+  }
+  TGE_REQUIRE(history.size() == 64);
+  tge::models::SamplingParams params;
+  params.repeat_penalty = 2.0F;
+  std::vector<float> scores(count, 4.0F);
+  tge::models::apply_repeat_penalty(scores, count, params, history.data(),
+                                    static_cast<int>(history.size()));
+  for (int token = 0; token < count; ++token) {
+    const bool present = std::find(history.begin(), history.end(), token) != history.end();
+    TGE_CHECK(scores[static_cast<std::size_t>(token)] == (present ? 2.0F : 4.0F));
+  }
 }
 
 TGE_TEST(sampling_top_p_lowers_the_floor_for_its_nucleus) {
