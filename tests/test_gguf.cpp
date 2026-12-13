@@ -1649,6 +1649,25 @@ TGE_TEST(spm_selects_the_best_scoring_path) {
   TGE_CHECK(tokenizer->decode({3, 5}) == " c");
 }
 
+TGE_TEST(spm_preserves_merge_and_byte_fallback_sequences) {
+  // Expected IDs are from the pre-optimization encoder. Include repeated
+  // merges, score ties, byte fallback, spaces, and literal control tokens.
+  for (const bool ties : {false, true}) {
+    const TempFile temp(ties ? build_spm_vocab({1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f})
+                             : build_spm_vocab(), "tge_gguf_spm_sequences.gguf");
+    const tge::gguf::File file = tge::gguf::File::open(temp.path());
+    std::string error;
+    const auto tokenizer = tge::models::Tokenizer::from_gguf(file, error);
+    TGE_REQUIRE(tokenizer != nullptr);
+    TGE_CHECK(tokenizer->encode("ababa") == std::vector<int>({4, 1, 2, 0}));
+    TGE_CHECK(tokenizer->encode("a b c") == std::vector<int>({4, 3, 1, 3, 5}));
+    TGE_CHECK(tokenizer->encode("abababab") == std::vector<int>({4, 1, 2, 2, 2}));
+    TGE_CHECK(tokenizer->encode("a  ab") == std::vector<int>({4, 3, 4, 1}));
+    TGE_CHECK(tokenizer->encode("abcontrolab") == std::vector<int>({4, 1, 6, 4, 1}));
+    TGE_CHECK(tokenizer->encode("cccc") == std::vector<int>({3, 5, 5, 5, 5}));
+  }
+}
+
 TGE_TEST(spm_missing_byte_piece_fails_loudly) {
   // Regression: bytes without a byte piece were silently dropped from the
   // SPM emit loop. This fixture has a byte piece only for 'c', so "d"

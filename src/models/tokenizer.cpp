@@ -7,7 +7,6 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
-#include <map>
 #include <queue>
 #include <stdexcept>
 #include <utility>
@@ -1284,20 +1283,15 @@ std::vector<int> Tokenizer::encode_spm(const std::string& text) const {
     }
   };
   std::priority_queue<Bigram, std::vector<Bigram>, BestFirst> work;
-  // Split records for symbols that never became a piece: resegment replays
-  // the merge that built them, or falls back to bytes.
-  std::map<std::string, std::pair<int, int>> rev_merge;
-
-  const auto symbol_text = [&normalized, &symbols](int index) {
-    const Symbol& symbol = symbols[static_cast<std::size_t>(index)];
-    return normalized.substr(symbol.start, symbol.length);
-  };
   const auto try_add_bigram = [&](int left, int right) {
     if (left < 0 || right < 0) {
       return;
     }
-    const std::string text =
-        symbol_text(left) + symbol_text(right);
+    // Adjacent live symbols always cover contiguous spans of normalized.
+    const Symbol& first = symbols[static_cast<std::size_t>(left)];
+    const Symbol& second = symbols[static_cast<std::size_t>(right)];
+    const std::string text = normalized.substr(first.start,
+                                                first.length + second.length);
     const auto found = vocab_.find(text);
     if (found == vocab_.end()) {
       return;
@@ -1308,7 +1302,6 @@ std::vector<int> Tokenizer::encode_spm(const std::string& text) const {
     bigram.score = scores_[static_cast<std::size_t>(found->second)];
     bigram.size = text.size();
     work.push(bigram);
-    rev_merge[text] = std::make_pair(left, right);
   };
   for (int index = 1; index < static_cast<int>(symbols.size()); ++index) {
     try_add_bigram(index - 1, index);
@@ -1333,43 +1326,29 @@ std::vector<int> Tokenizer::encode_spm(const std::string& text) const {
     try_add_bigram(bigram.left, left.next);
   }
 
-  // Emit each surviving symbol: a vocab piece when it is one, otherwise a
-  // replay of its recorded split down to pieces, otherwise its bytes.
+  // Every merged symbol was looked up successfully in the unchanged vocab.
+  // An unknown surviving symbol is therefore an initial UTF-8 symbol: emit
+  // its bytes using the byte fallback table.
   std::vector<int> ids;
-  std::vector<int> todo;
   for (int index = 0; index >= 0;) {
     const Symbol& symbol = symbols[static_cast<std::size_t>(index)];
     const int next = symbol.next;
     if (symbol.length > 0) {
-      todo.push_back(index);
-      while (!todo.empty()) {
-        const int current = todo.back();
-        todo.pop_back();
-        const Symbol& part = symbols[static_cast<std::size_t>(current)];
-        const std::string part_text =
-            normalized.substr(part.start, part.length);
-        const auto found = vocab_.find(part_text);
-        if (found != vocab_.end()) {
-          ids.push_back(found->second);
-          continue;
-        }
-        const auto split = rev_merge.find(part_text);
-        if (split == rev_merge.end()) {
-          for (std::size_t offset = 0; offset < part.length; ++offset) {
-            const int byte_id = byte_token_[static_cast<unsigned char>(
-                normalized[part.start + offset])];
-            // Same contract as the BPE path: an unencodable byte is a
-            // corrupt vocabulary, not skippable text.
-            if (byte_id < 0) {
-              throw std::invalid_argument(
-                  "encode_spm: byte has no vocabulary entry");
-            }
-            ids.push_back(byte_id);
+      const std::string part_text = normalized.substr(symbol.start, symbol.length);
+      const auto found = vocab_.find(part_text);
+      if (found != vocab_.end()) {
+        ids.push_back(found->second);
+      } else {
+        for (std::size_t offset = 0; offset < symbol.length; ++offset) {
+          const int byte_id = byte_token_[static_cast<unsigned char>(
+              normalized[symbol.start + offset])];
+          // An unencodable byte is a corrupt vocabulary, not skippable text.
+          if (byte_id < 0) {
+            throw std::invalid_argument(
+                "encode_spm: byte has no vocabulary entry");
           }
-          continue;
+          ids.push_back(byte_id);
         }
-        todo.push_back(split->second.second);
-        todo.push_back(split->second.first);
       }
     }
     index = next;
