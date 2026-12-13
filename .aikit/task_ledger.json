@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1797150335.36601,
-    "completed_head": "29db576ee28627c47e8bff009f1579451c55fc31",
-    "completed_tree": "26b6e7eac7c3571335d27ebeb26ff6e36b8e1587",
+    "completed_at": 1797152106.50735,
+    "completed_head": "d3806440dc57faaf03c8b422c54305291c37629d",
+    "completed_tree": "caea1f5eebbcc8af28692a04e036be93f67986dc",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797157516.89919,
+    "lease_until": 1797159277.72703,
     "owner": "commandcode:aegean-tge",
     "started_by": "commandcode:aegean-tge",
     "status": "completed",
-    "task_id": "TGE-LONGPER",
-    "updated_at": 1797150316.89919,
+    "task_id": "TGE-PERFUSE",
+    "updated_at": 1797152077.72703,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,75 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "commandcode:aegean-tge",
-      "checklists": "passed",
-      "description": "[2/4] Implemented Q8K16Block, quantize_row_q8k16 and dot_q6k_q8k16; Q6_K uses per-16 in both row entries, Q4_K keeps per-32, batch/prefill per-256; removed the dead per-32 Q6_K dot. [3/4] head,ffn,down fidelity: 390/398 (97.99%, KL 7.761e-04) vs per-32 387/398 (KL 1.300e-03); 999/1022 (97.75%) full corpus; 0.5B 393/398 (98.74%). [4/4] Same-binary decode +6.02% (6/8) and +6.49% (9/12), 20/20 transcripts identical, noise gate not cleared (host stall); head shape 1.44x. Generate defaults head on; default ids equal explicit head,ffn,down. Suite 204/204; aikit check 4/4.",
-      "files_affected": [
-        ".aikit/decisions.md",
-        "README.md",
-        "apps/cli/main.cpp",
-        "docs/measurement-log.md",
-        "docs/roadmap.md",
-        "include/tge/cpu/kernels.hpp",
-        "src/cpu/avx2/dequant_batch_kq8_avx2.cpp"
-      ],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-Q6K16",
-      "timestamp": 1797072887.69227,
-      "timestamp_str": "2026-12-12 13:54:47",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "checklists": "passed",
-      "description": "[4/4] Final evidence: head,ffn,down 390/398 (97.99%, KL 7.761e-04) vs per-32 387/398 (KL 1.300e-03); 999/1022 (97.75%) full corpus; 0.5B 393/398 (98.74%); default ffn,down 2.109e-04 / 1006/1022, no regression. Same-binary decode +6.49% median (9/12), 12/12 transcripts identical; noise gate not cleared (two base stalls, 18.11 and 13.68 t/s against a 33-37 t/s field); head shape 1.4-1.8x faster. Generate defaults head on; shipped ids equal explicit --kq8d head,ffn,down. Suite 204/204; aikit check 4/4. Independent T3 reviews: muse-ember confirmed the wave-170 per-32 math; subq-savant confirmed the per-16 lane mapping, minus-32 offset, quantizer and grouped routing, and flagged stale doc/speed claims that are now corrected. Evidence: reports/w171-head.json, w171-head-micro.txt, w171-fid-head-398.txt, w171-fid-head-1022.txt, w171-fid-head-05b-398.txt, w171-fid-ffndown-1022.txt. ADR-088 + measurement log + README + roadmap + kernels.hpp.",
-      "files_affected": [
-        ".aikit/decisions.md",
-        "README.md",
-        "apps/cli/main.cpp",
-        "docs/measurement-log.md",
-        "docs/roadmap.md",
-        "include/tge/cpu/kernels.hpp",
-        "src/cpu/avx2/dequant_batch_kq8_avx2.cpp"
-      ],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-Q6K16",
-      "timestamp": 1797073528.96844,
-      "timestamp_str": "2026-12-12 14:05:28",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-Q6K16' completed successfully.",
-      "head": "3529673d42c5f1475e6fc1724dcc0d9faea0be05",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-Q6K16",
-      "timestamp": 1797073559.39332,
-      "timestamp_str": "2026-12-12 14:05:59"
-    },
     {
       "agent": "commandcode:aegean-tge",
       "description": "[1/3] Re-price the attn scope stacked on the per-16 default: 1.5B Q4_K_M head,ffn,down,attn vs head,ffn,down at 398 and 1,199 positions (f32 KV), then 2,399 if the 1,199 bar holds; 398 on 0.5B Q4_K_M. [2/3] If the stack clears 97.6% top-1, default attn on and run a same-binary A/B (default vs +attn); otherwise record the rejection with its numbers and keep attn opt-in. [3/3] Record ADR-089, measurement log, README and roadmap; run scripts/test.cmd and aikit check.",
@@ -435,6 +366,71 @@
       "task_id": "TGE-LONGPER",
       "timestamp": 1797150335.36601,
       "timestamp_str": "2026-12-13 11:25:35"
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "description": "[1/3] Use the detected output cycle in the fused greedy steady state: when auto_output_period is set, fill the fused draft slots along the cycle instead of the 4-gram lookup, falling back to lookup when no cycle is known. [2/3] Verify ids against --no-speculative on the 7-token Dragon refrain and the 1-2 cycle; A/B Dragon and run the prose control; 204-test suite. [3/3] Record ADR-094, the measurement log, README and roadmap; run aikit check.",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Expected a larger gain on 1-32 token cycles with byte-identical ids; the lookup path remains the fallback and prose is untouched.",
+        "mitigation": "Cycle drafts only when the period is known and the generated length covers it; verifier decides every token; ids vs --no-speculative; prose control; 204-test suite and 4/4 gates.",
+        "risks": "contract: greedy ids; a stale cycle only causes rejected drafts and a fallback; dependency: auto_output_period from wave 176 and the fused path; concurrency: none; state: none",
+        "why": "Wave 176's cycle drafter only serves the non-fused six-row path; after the first full accept the fused steady state falls back to the 4-gram lookup, which leaves long-cycle acceptance on the table."
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "81ebfb0056619793c6d177471586f374daf748017554a5aae94446fcbf7a5491",
+      "status": "in_progress",
+      "task_id": "TGE-PERFUSE",
+      "timestamp": 1797151660.6272,
+      "timestamp_str": "2026-12-13 11:47:40",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "checklists": "passed",
+      "description": "[1/3] Fused greedy steady state now fills fused_width-1 drafts along auto_output_period when known, instead of the 4-gram lookup; lookup remains the fallback. [2/3] Dragon A/B 35.8 -> 55.16 t/s, +53.55%, 8/8, ids identical (max dev 25.21; host load failed the strict gate); 1-2 cycle 36.59 -> 113.82, +211.08% (2/2, gate cleared); prose 36.04 -> 36.48 (+1.14%, 3/4, no arming); suite 204/204. [3/3] ADR-094 + amendment to ADR-093, log, README, roadmap; check 4/4.",
+      "files_affected": [
+        "apps/cli/main.cpp",
+        "README.md",
+        "docs/measurement-log.md",
+        "docs/roadmap.md",
+        ".aikit/decisions.md"
+      ],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-PERFUSE",
+      "timestamp": 1797152077.72703,
+      "timestamp_str": "2026-12-13 11:54:37",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-PERFUSE' completed successfully.",
+      "head": "d3806440dc57faaf03c8b422c54305291c37629d",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-PERFUSE",
+      "timestamp": 1797152106.50735,
+      "timestamp_str": "2026-12-13 11:55:06"
     }
   ],
   "version": 1
