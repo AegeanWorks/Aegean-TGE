@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1797113575.31323,
-    "completed_head": "66ba6c15d77422ffa8ef13dceafbe18eeaf0c10a",
-    "completed_tree": "996826c9cda66af2226ea69d23455746ceab2fce",
+    "completed_at": 1797149060.11448,
+    "completed_head": "9f1a848f5d69d012d2aef1fc96c45f551aaf05f3",
+    "completed_tree": "ba138b41130acc7e2219c7ccd9633112fa60eeba",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797120620.44271,
+    "lease_until": 1797156245.03281,
     "owner": "commandcode:aegean-tge",
     "started_by": "commandcode:aegean-tge",
     "status": "completed",
-    "task_id": "TGE-KQ8FIX",
-    "updated_at": 1797113420.44271,
+    "task_id": "TGE-OUTSPEC",
+    "updated_at": 1797149045.03281,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,70 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "vibe:wave119",
-      "description": "[2/2] rejected: true effect ~+1-2% under the +3% bar; sources+binaries preserved",
-      "files_affected": [],
-      "phase": "in_progress",
-      "phase_num": 3,
-      "status": "in_progress",
-      "task_id": "TGE-GATEUP",
-      "timestamp": 1796214754.19026,
-      "timestamp_str": "2026-12-02 15:32:34"
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "description": "[1/2] TGE-KQ8D32: integrate the report-only per-32 Q8 activation layout into the kq8d single-row and grouped-row decode kernels (Q8K32Block, quantize_row_q8k32, dot_q4k_q8k32, dot_q6k_q8k32); keep batch/prefill per-256; default the up scope in generate (down+ffn); price fidelity on 1.5B Q4_K_M and a same-binary decode A/B.\n[2/2] Record the measurement-log entry, ADR-087, README and roadmap; run scripts/test.cmd and aikit check.",
-      "files_affected": [
-        ".aikit/decisions.md",
-        "README.md",
-        "apps/cli/main.cpp",
-        "docs/measurement-log.md",
-        "docs/roadmap.md",
-        "src/cpu/avx2/dequant_batch_kq8_avx2.cpp",
-        ".aikit/reforge.json",
-        ".aikit/reforge.reviews/stage-run-1-1-283eff350137.md",
-        ".aikit/reforge.reviews/stage-run-1-10-44ddbfb1085a.md",
-        ".aikit/reforge.reviews/stage-run-1-2-5d6f02fcf6d8.md",
-        ".aikit/reforge.reviews/stage-run-1-3-3a2e4e35f471.md",
-        ".aikit/reforge.reviews/stage-run-1-4-eac2dc0d117a.md",
-        ".aikit/reforge.reviews/stage-run-1-5-0743d988586a.md",
-        ".aikit/reforge.reviews/stage-run-1-6-5e5fcae509b1.md",
-        ".aikit/reforge.reviews/stage-run-1-7-85be90ebdef3.md",
-        ".aikit/reforge.reviews/stage-run-1-8-c7c26acbaf8c.md",
-        ".aikit/reforge.reviews/stage-run-1-9-143ff8992588.md"
-      ],
-      "impact_assessment": {
-        "benefits": "ffn,down default: KL 2.474e-04/1006/1023 vs 8.284e-04/1004/1023; +4.20% same-binary decode (6/8); Q6_K shapes 7.2% faster",
-        "mitigation": "204-test suite with the kq8d row differential; fidelity 199/399/1023; same-binary interleaved A/B; head stays float",
-        "risks": "contract: row numerics and generate defaults; dependency: none; concurrency: grouped row scratch; state: none; narrow Q4_K shapes +14.6%; head tier still 388/399",
-        "why": "the per-32 layout was report-only since 2026-11-11 and the up scope could not default under per-256; it is the last measured decode lever that also improves fidelity"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "20feeb207d7fed1b4b8c26cb458b9341196b032d0bacae0647ea063f907867ca",
-      "status": "in_progress",
-      "task_id": "TGE-KQ8D32",
-      "timestamp": 1797020990.49738,
-      "timestamp_str": "2026-12-11 23:29:50",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "continued_from": "vibe:wave119",
-      "description": "Superseded by 'TGE-KQ8D32' without --complete or --reset",
-      "phase": "superseded",
-      "phase_num": 3,
-      "status": "superseded",
-      "task_id": "TGE-GATEUP",
-      "timestamp": 1797020990.49738,
-      "timestamp_str": "2026-12-11 23:29:50"
-    },
     {
       "agent": "commandcode:aegean-tge",
       "checklists": "passed",
@@ -470,6 +406,71 @@
       "task_id": "TGE-KQ8FIX",
       "timestamp": 1797113575.31323,
       "timestamp_str": "2026-12-13 01:12:55"
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "description": "[1/3] Add greedy output-period arming to generate: when the prompt gate did not arm speculation, detect three confirmed cycles in the generated tokens and require the next-token argmax to match the period before enabling the existing lossless verifier; --no-speculative and the prompt n-gram gate stay. [2/3] Verify greedy ids are identical to --no-speculative, run the 204-test suite, and A/B a one-token periodic-output prompt (Dragon, n=192) plus a non-periodic prose control. [3/3] Record ADR-092, the measurement log, README and roadmap; run aikit check.",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Expected ~2x on periodic outputs (code, lists, repeated structures) with byte-identical greedy ids and no new kernel; non-periodic outputs keep the baseline path.",
+        "mitigation": "Require three confirmed cycles and an argmax match before arming; compare ids against --no-speculative at n=192; include a non-periodic control; keep --no-speculative; 204-test suite and 4/4 gates.",
+        "risks": "contract: greedy ids must stay identical; a false period only wastes verify rows and cannot change the output; dependency: the existing prompt-lookup drafter and fused path; concurrency: none; state: enabling mid-stream must leave position/history/KV consistent",
+        "why": "The automatic speculative path arms only on repeated prompt n-grams, so a non-repetitive prompt whose continuation becomes periodic gets no speculation even though the verifier drafts from generated history. The sessions bench shows 22 vs 6 t/s on exactly that shape."
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "ad21be5b09059785f124d3d61a4b476bc47b503d971d5323114b53cc22242cd3",
+      "status": "in_progress",
+      "task_id": "TGE-OUTSPEC",
+      "timestamp": 1797147548.06841,
+      "timestamp_str": "2026-12-13 10:39:08",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "checklists": "passed",
+      "description": "[1/3] Added greedy output-period arming: after nine generated tokens, detect_period (cap 4) plus a next-token argmax match enables the existing lossless verifier when the prompt gate did not; a locked-draft first-token miss now falls back to prompt_lookup_draft instead of suppressing it. [2/3] Greedy ids identical to --no-speculative on the periodic and prose workloads; prompt-gated workload unchanged; suite 204/204. [3/3] 'Repeat the word yes forever:' 43.79 -> 144.31 t/s (3.30x); interleaved A/B +327% median (8/8, ids identical; noise gate not cleared under host load); prose control flat (30.67 -> 31.86, 3/4, no arming); resolved line prints speculation=auto. ADR-092, log, README, roadmap; check 4/4.",
+      "files_affected": [
+        "apps/cli/main.cpp",
+        "README.md",
+        "docs/measurement-log.md",
+        "docs/roadmap.md",
+        ".aikit/decisions.md"
+      ],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-OUTSPEC",
+      "timestamp": 1797149045.03281,
+      "timestamp_str": "2026-12-13 11:04:05",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-OUTSPEC' completed successfully.",
+      "head": "9f1a848f5d69d012d2aef1fc96c45f551aaf05f3",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-OUTSPEC",
+      "timestamp": 1797149060.11448,
+      "timestamp_str": "2026-12-13 11:04:20"
     }
   ],
   "version": 1
