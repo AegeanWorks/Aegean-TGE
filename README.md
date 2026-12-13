@@ -131,6 +131,7 @@ aegean-tge/
 | Concurrent sessions, 1.5B Q4_K_M (wave 169) | 2x6: 41.36 -> 47.29 t/s aggregate (+16.22%, 8/8 gate cleared); 4x6: 44.42 -> 53.24 (+18.82%, 6/6); transcripts independent |
 | Concurrent sessions, 1.5B Q4_K_M (wave 174) | 4x6: 48.67 -> 52.48 t/s aggregate (+8.20%, 8/8, noise gate cleared), states independent; sessions mirrors generate head+down+gate+up after the call-local row scratch fix (ADR-091) |
 | Speculative decode, story prompt | 49.9-56.4 t/s vs 28.1-30.1 normal (1.66-2.00x); ids identical |
+| Periodic-output speculative auto-arm (wave 175) | 1.5B Q4_K_M, non-repetitive "Repeat the word yes forever:" prompt: 43.79 -> 144.31 t/s (3.30x); A/B +327% (8/8, ids identical); prose control flat |
 | Register-resident 64-wide QK key | architecture.md 3093 tokens: attention -12.61% (6/6), -14.81% (6/6), -15.81% (6/6); ids identical |
 | General-period continuous speculation (1-4) | Seed-25 period-3: 23.66 -> 40.42 t/s aggregate (+70.86%, 4/4); transcript identical |
 | General-period sessions speculation (1-4) | Seed-25 period-3: 15.66 -> 34.40 t/s aggregate (+119.67%, 4/4); period-3/4 transcripts identical |
@@ -247,9 +248,11 @@ against another engine).
 change against the scalar oracle. Prompt-lookup speculative decoding runs the
 verifier through the same per-row attention path as a sequential decode, so it
 keeps the selected schedule (Auto's grouped path at long context); greedy
-prompts with a repeated 4-gram enable it automatically (a one-line stderr note
-and the resolved line show it), `--no-speculative` disables that automatic
-path, and `--speculative` forces it. It engages for greedy decoding (with or without
+prompts with a repeated 4-gram enable it automatically, and a greedy
+continuation that locks into a 1-4 token cycle is armed after nine tokens
+even when the prompt has no repeat (a one-line stderr note and the resolved
+line show it), `--no-speculative` disables both automatic paths, and
+`--speculative` forces it. It engages for greedy decoding (with or without
 repeat penalty — penalized positions verify against the penalized argmax
 with the same history a sequential decode would see, so ids stay
 byte-identical) and for any temperature sampling, including top-k/top-p/

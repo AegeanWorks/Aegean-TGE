@@ -123,6 +123,7 @@ planning.
 - [x] Concurrent sessions benchmark; per-session thread pools
 - [x] Prompt-lookup speculative decoding (greedy, temperature-only sampling,
   repeat penalty; greedy ids bit-identical, sampled distribution preserved)
+- [x] Greedy output-period auto-arm (wave 175): a non-repetitive prompt whose continuation locks into a 1-4 token cycle arms the verifier after nine tokens; 3.30x on the test workload with identical ids, prose flat
 - [x] f16 KV cache (`--kv f16`): KV halved; mean KL 1.658e-6, top-1 497/497, ids identical; speed mixed; opt-in
 - [x] int8 KV cache (`--kv i8`): KV quartered vs f32; mean KL 3.2e-4, top-1 31/31, text identical; +32% 2048 decode on Llama-3B (5.80 -> 7.63 t/s); opt-in
 - [x] Continuous batching: 4 per-sequence KV slots, `forward_batch`, admission; 58.3 vs 42.2 t/s; paged/mixed prefill-decode remains

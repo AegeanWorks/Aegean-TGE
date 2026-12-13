@@ -13623,3 +13623,31 @@ reports/w173-base-4sess-stress.txt, w173-nokq8d-4s.txt,
 w173-downonly.txt, w173-gateonly.txt, w173-perband.txt, w173-local.txt,
 w173-local40.txt, w173-local-ab.json, w174-fixed-base-4s.txt,
 w174-parity-2s.txt, w174-parity-ab.json.
+
+## 2026-12-12 - generate arms greedy speculation on a periodic output (+3.30x, ids identical) (wave 175)
+
+The automatic path armed only on repeated prompt n-grams, so a
+non-repetitive prompt whose continuation locked into a short cycle got no
+speculation although the verifier drafts from generated history.
+
+Workload: Qwen2.5-1.5B Q4_K_M, prompt `Repeat the word yes forever:`
+(no repeated 4-gram), greedy, 192 tokens, 6 threads. The continuation is
+" Yes." forever (period 2).
+- Plain (--no-speculative): 43.79 t/s.
+- Armed by the output period: 144.31 t/s (3.30x), ids byte-identical.
+- Interleaved 8-pair A/B: 15.66 -> 78.81 t/s median, +327.3%, 8/8 wins,
+  8/8 identical transcripts; host-load variance (max pair deviation 53.26)
+  failed the strict noise gate, but the effect is 5x with a clean sign test.
+- Non-periodic prose control: 30.67 -> 31.86 t/s (+2.82%, 3/4, no arming),
+  ids identical.
+- Prompt-gated control (`The quick brown fox ... The quick brown fox ...`):
+  40.32 -> 137.15 t/s in a single paired run, ids identical.
+
+Implementation: after nine generated tokens, `detect_period` (cap 4) and
+a next-token argmax check arm the existing lossless verifier when the
+prompt gate did not. If the locked-period drafter's first token misses,
+the general lookup drafter is tried instead of being suppressed; that
+phase fallback is what made this workload accept.
+
+Verdict: LANDED. Greedy only; sampled and --no-speculative unchanged.
+Evidence: reports/w175-outspec.json, reports/w175-prose.json.

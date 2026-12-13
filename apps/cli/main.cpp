@@ -124,7 +124,7 @@ void print_usage(std::FILE* stream = stdout) {
       "        --speculative    force prompt-lookup speculation: greedy +-penalty,\n"
       "                         temperature-only sampling (other cuts fall back);\n"
       "                         greedy prompts with repeated 4-grams are automatic\n"
-      "        --no-speculative disable the automatic repetitive-prompt path\n"
+      "        --no-speculative disable automatic prompt/output speculation\n"
       "        --fused-width N  speculative verifier sweep rows when locked\n"
       "                         (default 24; baseline lock entry stays 6)\n"
       "        --warm-pages     stream weights through page cache at load\n"
@@ -570,16 +570,20 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
   }
 
   // Prompts with repeated 4-grams give prompt-lookup a real anchor, so
-  // enable the lossless speculative path automatically for them. Greedy
+  // enable the lossless speculative path automatically for them. A greedy
+  // continuation that locks into a 1-4 token cycle is armed later in the
+  // decode loop even when the prompt has no repeats (wave 175). Greedy
   // uses the fused path; temperature in (0, 0.7] uses sampled speculation
   // (wave 147/148: +78% at temp 0.3, +20% at 0.7 locked, -6.4% at 0.8 -
   // acceptance collapses past the crossover). Explicit --speculative
   // still forces it at any temperature; --no-speculative, a chosen
   // attention schedule, sparse attention and GPU offload opt out.
-  const bool auto_speculative =
+  const bool auto_eligible =
       !speculative && !no_speculative && sampling.temperature <= 0.7F &&
       attention_mode == tge::models::AttentionMode::Auto && !sparse.enabled &&
-      gpu_mode == "off" &&
+      gpu_mode == "off";
+  const bool auto_speculative =
+      auto_eligible &&
       (prompt_ids.empty()
            ? tge::cli::repeated_word_ngrams(prompt_text, 4, 2)
            : tge::cli::repeated_token_ngrams(prompt_ids, 4, 2));
@@ -681,7 +685,8 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
                     ? (gpu_mode == "off" ? "off" : "ready")
                     : "unavailable";
     if (!speculative) {
-      state.speculation = "off";
+      state.speculation =
+          (auto_eligible && sampling.temperature <= 0.0F) ? "auto" : "off";
     } else if (sampling.temperature <= 0.0F) {
       state.speculation = "greedy";
     } else {
@@ -805,7 +810,7 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
   // Greedy speculation works with or without the repeat penalty: argmax is
   // deterministic, so verifying penalized argmaxes keeps output identical.
   // (Sampled paths handle the penalty separately below.)
-  const bool speculate = speculative && sampling.temperature <= 0.0F;
+  bool speculate = speculative && sampling.temperature <= 0.0F;
   // Sampled speculation targets the same distribution plain sampling draws,
   // including the top-k/top-p/min-p cuts (the cut is applied to every row
   // before the accept rule). Repeat penalty is allowed: it is
@@ -836,8 +841,25 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
   // chain and behave exactly like the baseline. --no-fuse forces the baseline
   // path for same-binary A/B (Appendix A3); TGE_NO_FUSE=1 is the env fallback.
   bool fused = false;
+  // Wave 175: a non-repetitive prompt can still produce a periodic
+  // continuation. Arm the same lossless verifier once three cycles and the
+  // next-token argmax agree; greedy only and --no-speculative opts out.
+  bool auto_output_spec = auto_eligible && sampling.temperature <= 0.0F;
   while (static_cast<int>(generated.size()) < count &&
          (generated.empty() || !config.is_end_token(generated.back()))) {
+    if (!speculative && auto_output_spec && generated.size() >= 9) {
+      const int period = tge::cli::detect_period(
+          generated.data(), static_cast<int>(generated.size()));
+      if (period > 0 &&
+          tge::models::Qwen2::argmax(logits, vocab_size) ==
+              generated[generated.size() - static_cast<std::size_t>(period)]) {
+        speculative = true;
+        speculate = true;
+        std::fprintf(stderr,
+                     "generate: periodic output enables speculative decoding "
+                     "(--no-speculative disables)\n");
+      }
+    }
     if (!disable_fuse && fused && speculate && position + fused_width <=
                                  model->max_context()) {
       int drafts[tge::models::Qwen2::kVerifierMaxRows - 1];
@@ -1010,7 +1032,11 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
               draft[0];
         }
       }
-      if (!used_skip && prompt_lookup_draft(history, draft, 6, &verify_rows)) {
+      // If the locked-period draft misses the current argmax, do not let
+      // it suppress the general lookup drafter: the two can disagree on
+      // the phase, and the verifier only needs a first-token match.
+      if ((!used_skip || !first_ok) &&
+          prompt_lookup_draft(history, draft, 6, &verify_rows)) {
         if (no_penalty) {
           first_ok =
               tge::models::Qwen2::argmax(logits, vocab_size) == draft[0];
