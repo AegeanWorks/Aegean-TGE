@@ -1378,7 +1378,7 @@ std::vector<int> Tokenizer::encode(const std::string& text,
   if (text.empty()) {
     return ids;
   }
-  if (!match_special) {
+  if (!match_special || control_by_first_.empty()) {
     return encode_plain(text);
   }
 
@@ -1387,7 +1387,23 @@ std::vector<int> Tokenizer::encode(const std::string& text,
   // goes through the ordinary byte-pair path.
   std::size_t plain_start = 0;
   std::size_t position = 0;
+  bool single_first = control_by_first_.size() == 1;
+  const char first = single_first ? control_by_first_.begin()->first : '\0';
+  int consecutive_candidates = 0;
   while (position < text.size()) {
+    if (single_first) {
+      const std::size_t start = position;
+      position = text.find(first, start);
+      if (position == std::string::npos) {
+        break;
+      }
+      // When every position is a candidate, repeated find calls cost more
+      // than the ordinary scan. Switch back after a short dense run.
+      consecutive_candidates = position == start ? consecutive_candidates + 1 : 0;
+      if (consecutive_candidates >= 8) {
+        single_first = false;
+      }
+    }
     const int match = match_control(text, position);
     if (match < 0) {
       ++position;
