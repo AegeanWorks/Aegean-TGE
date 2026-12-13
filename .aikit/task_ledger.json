@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1797149060.11448,
-    "completed_head": "9f1a848f5d69d012d2aef1fc96c45f551aaf05f3",
-    "completed_tree": "ba138b41130acc7e2219c7ccd9633112fa60eeba",
+    "completed_at": 1797150335.36601,
+    "completed_head": "29db576ee28627c47e8bff009f1579451c55fc31",
+    "completed_tree": "26b6e7eac7c3571335d27ebeb26ff6e36b8e1587",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797156245.03281,
+    "lease_until": 1797157516.89919,
     "owner": "commandcode:aegean-tge",
     "started_by": "commandcode:aegean-tge",
     "status": "completed",
-    "task_id": "TGE-OUTSPEC",
-    "updated_at": 1797149045.03281,
+    "task_id": "TGE-LONGPER",
+    "updated_at": 1797150316.89919,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,108 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "commandcode:aegean-tge",
-      "checklists": "passed",
-      "description": "[2/2] Verified: per-32 kq8d integrated in both row entries; 204/204 tests; aikit check 4/4; ffn,down 2.897e-04/392/399 and 2.474e-04/1006/1023; same-binary +4.20% (6/8); head tier 388/399 rejected, stays float.",
-      "files_affected": [
-        ".aikit/decisions.md",
-        ".aikit/task_ledger.json",
-        ".aikit/task_ledger_archive.jsonl",
-        "README.md",
-        "apps/cli/main.cpp",
-        "docs/measurement-log.md",
-        "docs/roadmap.md",
-        "src/cpu/avx2/dequant_batch_kq8_avx2.cpp",
-        ".aikit/reforge.json",
-        ".aikit/reforge.reviews/stage-run-1-1-283eff350137.md",
-        ".aikit/reforge.reviews/stage-run-1-10-44ddbfb1085a.md",
-        ".aikit/reforge.reviews/stage-run-1-2-5d6f02fcf6d8.md",
-        ".aikit/reforge.reviews/stage-run-1-3-3a2e4e35f471.md",
-        ".aikit/reforge.reviews/stage-run-1-4-eac2dc0d117a.md",
-        ".aikit/reforge.reviews/stage-run-1-5-0743d988586a.md",
-        ".aikit/reforge.reviews/stage-run-1-6-5e5fcae509b1.md",
-        ".aikit/reforge.reviews/stage-run-1-7-85be90ebdef3.md",
-        ".aikit/reforge.reviews/stage-run-1-8-c7c26acbaf8c.md",
-        ".aikit/reforge.reviews/stage-run-1-9-143ff8992588.md"
-      ],
-      "measurements": [
-        {
-          "artifact": "reports/w170-15b-ffn-down-1023.txt",
-          "baseline": 0.0008284,
-          "candidate": 0.0002474,
-          "command": "tge fidelity --kq8d ffn,down --context 1536 --tokens 1024",
-          "metric": "fidelity mean KL",
-          "qualified": "no",
-          "unit": "nats"
-        },
-        {
-          "artifact": "reports/w170-15b-ffn-down-1023.txt",
-          "baseline": 1004.0,
-          "candidate": 1006.0,
-          "command": "same",
-          "metric": "fidelity top-1 agrees of 1023",
-          "qualified": "no",
-          "unit": "agree"
-        },
-        {
-          "artifact": "reports/w170-inc.json",
-          "baseline": 33.61,
-          "candidate": 35.09,
-          "command": "reports/w170-ab.ps1 -Cell inc -Pairs 8",
-          "metric": "decode t/s, down,gate -> ffn,down",
-          "qualified": "no",
-          "unit": "tok/s median"
-        }
-      ],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQ8D32",
-      "timestamp": 1797021028.9986,
-      "timestamp_str": "2026-12-11 23:30:28",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-KQ8D32' completed successfully.",
-      "head": "ecc892e7c819d61a85bb05274d093a42fe5bd518",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-KQ8D32",
-      "timestamp": 1797071096.20872,
-      "timestamp_str": "2026-12-12 13:24:56"
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "description": "[1/4] Add a per-16 Q8 activation layout (Q8K16Block, quantize_row_q8k16, dot_q6k_q8k16) for Q6_K decode and route Q6_K through it in both row entries; keep Q4_K on per-32 and batch/prefill on per-256. [2/4] Extend the row differential and run scripts/test.cmd. [3/4] Price head,ffn,down fidelity at 399 and 1023 positions on 1.5B Q4_K_M; decide whether the head scope can default. [4/4] Same-binary head on/off decode A/B with a noise gate; record ADR-088, measurement log, README and roadmap; run aikit check.",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "If head,ffn,down clears 97.6%, defaulting head on converts the measured 3.3-3.6x head matvec into ~1.3x end-to-end decode at 4k with no new kernel; if it does not clear, the fidelity frontier is priced and head stays opt-in.",
-        "mitigation": "Reuse the existing float-oracle row differential for Q6_K; keep Q4_K and batch/prefill untouched; price fidelity at both corpora before changing any default; same-binary interleaved A/B with the wave-170 noise gate; revert head to opt-in on any regression; 204-test suite gate.",
-        "risks": "contract: grouped decode must stay byte-identical to per-matrix calls, so Q6_K must dispatch per-16 in both entries; dependency: the wave-170 per-32 layout and the head scope wiring in qwen2.cpp; concurrency: thread-local quantize scratch must stay per-caller and the grouped entry may need two buffers; state: none",
-        "why": "The kq8d head scope is the last large decode lever: its matvec is 3.3-3.6x faster and head,down measured ~1.3x end to end at 4k, but per-32 activation scales leave head,ffn,down at 388/399 top-1 against a 390/399 (97.6%) class bar, so the LM head stays float. Q6_K weights carry one scale per 16 values, so a per-16 activation layout removes the chunk/scale mismatch the per-32 layout still has."
-      },
-      "phase": "in_progress",
-      "phase_num": 2,
-      "plan_digest": "9c295ca69e4ceb50cf8b9a57be6d673f2327454d50e04c4dfb8efa8920551b39",
-      "status": "in_progress",
-      "task_id": "TGE-Q6K16",
-      "timestamp": 1797071163.98958,
-      "timestamp_str": "2026-12-12 13:26:03"
-    },
     {
       "agent": "commandcode:aegean-tge",
       "checklists": "passed",
@@ -471,6 +369,72 @@
       "task_id": "TGE-OUTSPEC",
       "timestamp": 1797149060.11448,
       "timestamp_str": "2026-12-13 11:04:20"
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "description": "[1/3] Add a generate-only long-period detector (1..32 confirmed cycles) and use it for the output-period arming; keep the sessions/continuous 1-4 detector and their four-entry pattern arrays untouched. [2/3] Verify greedy ids against --no-speculative on a 7-token periodic continuation (Dragon), rerun the 1-2 token periodic and prose controls, and run the 204-test suite. [3/3] A/B the 7-token workload; record ADR-093, the measurement log, README and roadmap; run aikit check.",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Expected 2-4x on longer-period continuations with byte-identical greedy ids; the 1-4 and prose paths stay unchanged.",
+        "mitigation": "Require three confirmed cycles plus a next-token argmax match; cap the period at 32; verify ids against --no-speculative; include prose and 1-2 token controls; 204-test suite and 4/4 gates.",
+        "risks": "contract: greedy ids; a false three-cycle coincidence only wastes verify rows and cannot change output; cost: the detector scans up to 32 periods per token until it arms; dependency: the 4-gram lookup drafter; concurrency: none; state: none",
+        "why": "Wave 175 arms only 1-4 token cycles. Common periodic continuations (a seven-token refrain, a repeated code line) have longer periods, and prompt_lookup drafts from any repeated 4-gram, so the verifier can already serve them once the detector arms."
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "plan_digest": "1cd9c4cb9aede3fc1b4445b8451d98c8d20c201a73861c59a36a4777131898ac",
+      "status": "in_progress",
+      "task_id": "TGE-LONGPER",
+      "timestamp": 1797149223.1462,
+      "timestamp_str": "2026-12-13 11:07:03",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "checklists": "passed",
+      "description": "[1/3] Added generate-only detect_period_up_to (1..32 confirmed cycles) and used it for output-period arming; sessions/continuous keep the 1-4 detector and four-entry arrays. Added a cycle drafter: period>2 drafts the next six tokens along the detected cycle, with the lookup fallback on a first-token miss. [2/3] Dragon (7-cycle) 34.41 -> 56.02 t/s (1.63x), ids identical; A/B 12.86 -> 18.11 t/s, +41.37%, 8/8, max deviation 1.62 (gate cleared), 8/8 identical; 1-2 cycle +147.7% (2/2, gate cleared); prose -0.13% (3/6, no arming); suite 204/204. [3/3] ADR-093 + amendment to ADR-092, log, README, roadmap; check 4/4.",
+      "files_affected": [
+        "apps/cli/cli_options.hpp",
+        "apps/cli/main.cpp",
+        "README.md",
+        "docs/measurement-log.md",
+        "docs/roadmap.md",
+        ".aikit/decisions.md"
+      ],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-LONGPER",
+      "timestamp": 1797150316.89919,
+      "timestamp_str": "2026-12-13 11:25:16",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "commandcode:aegean-tge",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-LONGPER' completed successfully.",
+      "head": "29db576ee28627c47e8bff009f1579451c55fc31",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-LONGPER",
+      "timestamp": 1797150335.36601,
+      "timestamp_str": "2026-12-13 11:25:35"
     }
   ],
   "version": 1
