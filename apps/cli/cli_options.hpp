@@ -269,6 +269,29 @@ inline int detect_period(const int* history, int count) {
   return 0;
 }
 
+/// Same confirmed-cycle test as detect_period, for longer continuations
+/// (generate's output-period arming). The sessions/continuous loops keep the
+/// 1-4 cap because their pattern arrays hold four entries.
+inline int detect_period_up_to(const int* history, int count, int max_period) {
+  const int cap = max_period < 1 ? 1 : max_period;
+  for (int period = 1; period <= cap; ++period) {
+    if (count < 3 * period) {
+      continue;
+    }
+    bool ok = true;
+    for (int i = 0; i < 2 * period; ++i) {
+      if (history[count - 1 - i] != history[count - 1 - i - period]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      return period;
+    }
+  }
+  return 0;
+}
+
 inline std::string bench_subcommand_usage(std::string_view subcommand) {
   if (subcommand == "gemm") {
     return "usage: tge bench gemm [--m N] [--n N] [--k N] [--repeat N] "

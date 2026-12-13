@@ -13651,3 +13651,25 @@ phase fallback is what made this workload accept.
 
 Verdict: LANDED. Greedy only; sampled and --no-speculative unchanged.
 Evidence: reports/w175-outspec.json, reports/w175-prose.json.
+
+## 2026-12-12 - generate arms on longer output cycles and drafts along the cycle (+41.37% on a 7-token refrain) (wave 176)
+
+ADR-092 armed only 1-4 token cycles. A 7-token refrain (Dragon) still got
+no speculation even though the history contains repeated 4-grams.
+
+Change: add `detect_period_up_to` (1..32 confirmed cycles) for generate's
+output arming; sessions/continuous keep the 1-4 cap and their four-entry
+pattern arrays. When the period is >2, the greedy path drafts the next six
+tokens directly along the cycle before the locked/lookup drafters; a
+first-token miss falls through to lookup.
+
+Workload: 1.5B Q4_K_M, `Dragon`, greedy, 192 tokens, 6 threads.
+- Paired run: 34.41 -> 56.02 t/s (1.63x), ids identical.
+- Interleaved 8-pair A/B: 12.86 -> 18.11 t/s, +41.37% median, 8/8 wins,
+  max deviation 1.62, noise gate cleared, 8/8 identical transcripts.
+- 1-2 cycle control (`Repeat the word yes forever:`): +147.7% (2/2,
+  gate cleared), ids identical.
+- Non-periodic prose control: -0.13% (3/6, no arming), ids identical.
+
+Verdict: LANDED. Greedy only; sampled and --no-speculative unchanged.
+Evidence: reports/w175-dragon2.json, w175-yesctrl.json, w175-prose3.json.

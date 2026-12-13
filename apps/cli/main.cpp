@@ -571,7 +571,7 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
 
   // Prompts with repeated 4-grams give prompt-lookup a real anchor, so
   // enable the lossless speculative path automatically for them. A greedy
-  // continuation that locks into a 1-4 token cycle is armed later in the
+  // continuation that locks into a 1-32 token cycle is armed later in the
   // decode loop even when the prompt has no repeats (wave 175). Greedy
   // uses the fused path; temperature in (0, 0.7] uses sampled speculation
   // (wave 147/148: +78% at temp 0.3, +20% at 0.7 locked, -6.4% at 0.8 -
@@ -845,16 +845,18 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
   // continuation. Arm the same lossless verifier once three cycles and the
   // next-token argmax agree; greedy only and --no-speculative opts out.
   bool auto_output_spec = auto_eligible && sampling.temperature <= 0.0F;
+  int auto_output_period = 0;
   while (static_cast<int>(generated.size()) < count &&
          (generated.empty() || !config.is_end_token(generated.back()))) {
     if (!speculative && auto_output_spec && generated.size() >= 9) {
-      const int period = tge::cli::detect_period(
-          generated.data(), static_cast<int>(generated.size()));
+      const int period = tge::cli::detect_period_up_to(
+          generated.data(), static_cast<int>(generated.size()), 32);
       if (period > 0 &&
           tge::models::Qwen2::argmax(logits, vocab_size) ==
               generated[generated.size() - static_cast<std::size_t>(period)]) {
         speculative = true;
         speculate = true;
+        auto_output_period = period;
         std::fprintf(stderr,
                      "generate: periodic output enables speculative decoding "
                      "(--no-speculative disables)\n");
@@ -1013,7 +1015,39 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
       // repetition accepts at the 6.00/step ceiling with identical ids;
       // non-locked prompts abstain and behave exactly like before.
       bool used_skip = false;
-      if (!disable_skip && skip_locked_draft(history, draft, 6)) {
+      // The detected output cycle drafts the next six tokens directly, so a
+      // long refrain does not depend on a 4-gram anchor's phase.
+      if (!disable_skip && auto_output_period > 2) {
+        const int n = static_cast<int>(generated.size());
+        if (n >= auto_output_period) {
+          for (int i = 0; i < 6; ++i) {
+            draft[i] = generated[static_cast<std::size_t>(
+                n - auto_output_period + (i % auto_output_period))];
+          }
+          used_skip = true;
+          if (no_penalty) {
+            first_ok =
+                tge::models::Qwen2::argmax(logits, vocab_size) == draft[0];
+          } else {
+            if (static_cast<int>(scores.size()) < vocab_size) {
+              scores.assign(static_cast<std::size_t>(vocab_size), 0.0F);
+            }
+            std::memcpy(scores.data(), logits,
+                        sizeof(float) * static_cast<std::size_t>(vocab_size));
+            tge::models::apply_repeat_penalty(
+                scores, vocab_size, sampling, history.data(),
+                static_cast<int>(history.size()));
+            first_ok =
+                tge::models::Qwen2::argmax(scores.data(), vocab_size) ==
+                draft[0];
+          }
+          if (!first_ok) {
+            used_skip = false;
+          }
+        }
+      }
+      if (!disable_skip && !used_skip &&
+          skip_locked_draft(history, draft, 6)) {
         used_skip = true;
         if (no_penalty) {
           first_ok =
