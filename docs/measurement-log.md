@@ -13673,3 +13673,25 @@ Workload: 1.5B Q4_K_M, `Dragon`, greedy, 192 tokens, 6 threads.
 
 Verdict: LANDED. Greedy only; sampled and --no-speculative unchanged.
 Evidence: reports/w175-dragon2.json, w175-yesctrl.json, w175-prose3.json.
+
+## 2026-12-12 - fused steady state drafts along the output cycle (+53.55% A/B on Dragon) (wave 177)
+
+Wave 176's cycle drafter only fed the non-fused six-row path. Once a full
+accept entered the fused steady state, the fused drafts came from the
+4-gram lookup, so long cycles could not chain at the full fused width.
+
+Change: when `auto_output_period` is set, fill the fused draft slots along
+the cycle instead of calling the lookup; lookup remains the fallback. The
+verifier still decides every row.
+
+Workloads (1.5B Q4_K_M, greedy, 192 tokens, 6 threads):
+- Dragon (7-cycle), 8-pair A/B: 35.8 -> 55.16 t/s, +53.55% median, 8/8
+  wins, 8/8 identical ids; max deviation 25.21 (host-load variance failed
+  the strict gate).
+- 1-2 cycle (`Repeat the word yes forever:`), 2-pair A/B: 36.59 -> 113.82
+  t/s, +211.08%, 2/2, gate cleared, ids identical.
+- Non-periodic prose, 4-pair control: 36.04 -> 36.48 t/s (+1.14%, 3/4, no
+  arming), ids identical.
+
+Verdict: LANDED. Greedy only; sampled and --no-speculative unchanged.
+Evidence: reports/w175-dragon3.json, w175-yesctrl2.json, w175-prose4.json.

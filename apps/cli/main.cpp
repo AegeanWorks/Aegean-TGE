@@ -865,7 +865,19 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
     if (!disable_fuse && fused && speculate && position + fused_width <=
                                  model->max_context()) {
       int drafts[tge::models::Qwen2::kVerifierMaxRows - 1];
-      if (!prompt_lookup_draft(history, drafts, fused_width - 1)) {
+      bool have_cycle_drafts = false;
+      if (auto_output_period > 0 &&
+          static_cast<int>(generated.size()) >= auto_output_period &&
+          fused_width <= tge::models::Qwen2::kVerifierMaxRows) {
+        const int n = static_cast<int>(generated.size());
+        for (int index = 0; index < fused_width - 1; ++index) {
+          drafts[index] = generated[static_cast<std::size_t>(
+              n - auto_output_period + (index % auto_output_period))];
+        }
+        have_cycle_drafts = true;
+      }
+      if (!have_cycle_drafts &&
+          !prompt_lookup_draft(history, drafts, fused_width - 1)) {
         // No drafts: the bonus KV was never written, so one 1-row forward of
         // the last token writes it and recovers current logits, emit one
         // plain token exactly like the single-token path, then resume

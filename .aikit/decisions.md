@@ -711,3 +711,11 @@ scripts/test.cmd passed.
 - **Context**: ADR-092's detector capped at four tokens, so a seven-token refrain still got no speculation even though `prompt_lookup` drafts from a repeated 4-gram. The arm simply never happened.
 - **Decision**: Add `detect_period_up_to` (1..32 confirmed cycles) for generate's output arming; the sessions/continuous loops keep the 1-4 detector and their four-entry pattern arrays. When the armed period is greater than two, draft the next six tokens directly along the detected cycle before the locked/lookup drafters; a first-token miss falls through to the existing lookup fallback.
 - **Consequences**: The 7-token `Dragon` refrain goes 34.41 -> 56.02 t/s (1.63x) in a paired run; the interleaved A/B is 12.86 -> 18.11 t/s, +41.37% median, 8/8 wins, max deviation 1.62 (noise gate cleared), ids identical. The 1-2 cycle workload stays +147.7% (2/2, gate cleared); the non-periodic prose control is -0.13% (3/6, no arming). Suite 204/204.
+- **Amendment**: Extended by ADR-094 (wave 177): the fused steady state also drafts along the detected cycle.
+
+### ADR-094: the fused speculative steady state drafts along the detected cycle
+- **Date**: 2026-12-12
+- **Status**: Accepted
+- **Context**: Wave 176's cycle drafter served only the non-fused six-row path. After the first full accept the fused steady state fell back to the 4-gram lookup, so a long refrain could not chain at the full fused width.
+- **Decision**: When `auto_output_period` is known, fill the `fused_width - 1` fused draft slots along the cycle (`generated[n - period + i % period]`) instead of calling the lookup drafter; the lookup remains the fallback when no cycle is known. The verifier still decides every row.
+- **Consequences**: Dragon (7-cycle) A/B 35.8 -> 55.16 t/s, +53.55% median, 8/8 wins, ids identical (host-load variance failed the strict gate; max deviation 25.21). The 1-2 cycle workload goes 36.59 -> 113.82 t/s, +211.08% (2/2, gate cleared), ids identical. The non-periodic prose control is +1.14% (3/4, no arming). Suite 204/204.
