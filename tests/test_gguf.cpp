@@ -377,6 +377,8 @@ TGE_TEST(tokenizer_state_cache_round_trips) {
 
   const auto check_matches = [&](tge::models::Tokenizer& tokenizer) {
     TGE_CHECK(tokenizer.encode("hello!") == control_ids);
+    TGE_CHECK(tokenizer.encode("!hellohello!") == std::vector<int>({4, 5, 5, 4}));
+    TGE_CHECK(tokenizer.encode("hell!") == std::vector<int>({0, 1, 2, 2, 4}));
     TGE_CHECK(tokenizer.encode("use") == merge_ids);
     TGE_CHECK(tokenizer.decode(plain_ids) == plain_text);
     TGE_CHECK(tokenizer.vocab_size() == reference->vocab_size());
@@ -416,6 +418,53 @@ TGE_TEST(tokenizer_state_cache_round_trips) {
   check_matches(*rebuilt);
 
   std::filesystem::remove_all(cache_dir, ignored);
+}
+
+TGE_TEST(tokenizer_special_scan_handles_shared_prefixes) {
+  // Test no special tokens, one starting byte, and multiple starting bytes.
+  for (int mode = 0; mode < 3; ++mode) {
+    std::vector<std::uint8_t> out;
+    put_u32(out, 0x46554747u);
+    put_u32(out, 3);
+    put_u64(out, 0);
+    put_u64(out, 2);
+    put_string(out, "tokenizer.ggml.tokens");
+    put_u32(out, 9);
+    put_u32(out, 8);
+    put_u64(out, 8);
+    for (const char* piece : {"a", "<", ">", "x", "<x>", "<xx>", "!x!", "!"}) {
+      put_string(out, piece);
+    }
+    put_string(out, "tokenizer.ggml.token_type");
+    put_u32(out, 9);
+    put_u32(out, 5);
+    put_u64(out, 8);
+    for (int i = 0; i < 8; ++i) {
+      put_u32(out, (mode > 0 && (i == 4 || i == 5)) ||
+                           (mode == 2 && i == 6) ? 3 : 1);
+    }
+    const TempFile temp(out, "tge_gguf_special_scan.gguf");
+    const auto file = tge::gguf::File::open(temp.path());
+    std::string error;
+    const auto tokenizer = tge::models::Tokenizer::from_gguf(file, error);
+    TGE_REQUIRE(tokenizer != nullptr);
+    TGE_CHECK(tokenizer->encode("a<a") == std::vector<int>({0, 1, 0}));
+    TGE_CHECK(tokenizer->encode("<x>", false) == std::vector<int>({1, 3, 2}));
+    if (mode > 0) {
+      TGE_CHECK(tokenizer->encode("a<xx><x><a") ==
+                std::vector<int>({0, 5, 4, 1, 0}));
+      TGE_CHECK(tokenizer->encode("<x><xx>") == std::vector<int>({4, 5}));
+      std::vector<int> dense_expected(50, 1);
+      dense_expected.push_back(4);
+      dense_expected.push_back(0);
+      TGE_CHECK(tokenizer->encode(std::string(50, '<') + "<x>a") == dense_expected);
+    } else {
+      TGE_CHECK(tokenizer->encode("a<x>") == std::vector<int>({0, 1, 3, 2}));
+    }
+    if (mode == 2) {
+      TGE_CHECK(tokenizer->encode("a!x!<x>") == std::vector<int>({0, 6, 4}));
+    }
+  }
 }
 
 TGE_TEST(tokenizer_decodes_byte_level_pieces) {
@@ -1647,6 +1696,25 @@ TGE_TEST(spm_selects_the_best_scoring_path) {
   // U+2581 reads back as a space; the byte piece reads back as its byte.
   TGE_CHECK(tokenizer->decode({4}) == " a");
   TGE_CHECK(tokenizer->decode({3, 5}) == " c");
+}
+
+TGE_TEST(spm_preserves_merge_and_byte_fallback_sequences) {
+  // Expected IDs are from the pre-optimization encoder. Include repeated
+  // merges, score ties, byte fallback, spaces, and literal control tokens.
+  for (const bool ties : {false, true}) {
+    const TempFile temp(ties ? build_spm_vocab({1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f})
+                             : build_spm_vocab(), "tge_gguf_spm_sequences.gguf");
+    const tge::gguf::File file = tge::gguf::File::open(temp.path());
+    std::string error;
+    const auto tokenizer = tge::models::Tokenizer::from_gguf(file, error);
+    TGE_REQUIRE(tokenizer != nullptr);
+    TGE_CHECK(tokenizer->encode("ababa") == std::vector<int>({4, 1, 2, 0}));
+    TGE_CHECK(tokenizer->encode("a b c") == std::vector<int>({4, 3, 1, 3, 5}));
+    TGE_CHECK(tokenizer->encode("abababab") == std::vector<int>({4, 1, 2, 2, 2}));
+    TGE_CHECK(tokenizer->encode("a  ab") == std::vector<int>({4, 3, 4, 1}));
+    TGE_CHECK(tokenizer->encode("abcontrolab") == std::vector<int>({4, 1, 6, 4, 1}));
+    TGE_CHECK(tokenizer->encode("cccc") == std::vector<int>({3, 5, 5, 5, 5}));
+  }
 }
 
 TGE_TEST(spm_missing_byte_piece_fails_loudly) {

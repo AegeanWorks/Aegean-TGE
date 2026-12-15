@@ -30,6 +30,36 @@ float next_random(std::uint32_t& state) {
   return static_cast<float>(state >> 8) / 16777216.0F;
 }
 
+// Keep the stack table out of the larger-window path.
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+void apply_small_repeat_penalty(std::vector<float>& scores, int count,
+                                float penalty, const int* history,
+                                int begin, int history_size) {
+  // At most 64 entries keep this 128-slot table at or below half full.
+  std::array<int, 128> seen;
+  seen.fill(-1);
+  for (int index = history_size - 1; index >= begin; --index) {
+    const int token = history[index];
+    if (token < 0 || token >= count) {
+      continue;
+    }
+    std::size_t slot = (static_cast<std::uint32_t>(token) * 2654435769u) >> 25;
+    while (seen[slot] != -1 && seen[slot] != token) {
+      slot = (slot + 1) & 127u;
+    }
+    if (seen[slot] == token) {
+      continue;
+    }
+    seen[slot] = token;
+    float& value = scores[static_cast<std::size_t>(token)];
+    value = value > 0.0F ? value / penalty : value * penalty;
+  }
+}
+
 }  // namespace
 
 void apply_repeat_penalty(std::vector<float>& scores, int count,
@@ -42,6 +72,12 @@ void apply_repeat_penalty(std::vector<float>& scores, int count,
   const int begin = params.penalty_window > 0
                         ? std::max(0, history_size - params.penalty_window)
                         : 0;
+  // Avoid heap allocations for the default window on each decode or verifier row.
+  if (history_size - begin <= 64) {
+    apply_small_repeat_penalty(scores, count, params.repeat_penalty, history,
+                               begin, history_size);
+    return;
+  }
   // One penalty per distinct token, however often it appears in the window.
   std::unordered_set<int> seen;
   seen.reserve(static_cast<std::size_t>(history_size - begin));
