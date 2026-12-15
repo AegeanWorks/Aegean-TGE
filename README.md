@@ -76,6 +76,8 @@ processing. `tge bench mem` measures the raw bandwidth ceiling.
 
 ```text
 aegean-tge/
+├── .gitattributes            <- LF line endings on every platform
+├── .github/                  <- Dependabot configuration
 ├── .gitignore                <- build output and models excluded
 ├── CMakeLists.txt            <- CMake 3.25+, C++20, per-TU ISA flags
 ├── CMakePresets.json         <- release and debug presets (Ninja)
@@ -321,10 +323,10 @@ method and caveats: [docs/benchmarks.md](docs/benchmarks.md).
 
 | Role | Command |
 |---|---|
-| Status, task and gates | `python aikit.py status aegean-tge` |
-| Phase 4: every gate | `python aikit.py check aegean-tge` |
-| Repair memory and map, then check | `python aikit.py fix aegean-tge` |
-| Resume an interrupted task | `python aikit.py resume aegean-tge` |
+| Status, task and gates | `aikit status aegean-tge` |
+| Phase 4: every gate | `aikit check aegean-tge` |
+| Repair memory and map, then check | `aikit fix aegean-tge` |
+| Resume an interrupted task | `aikit resume aegean-tge` |
 
 <!-- aegean:brand-assets:start -->
 ## 🎨 Brand Assets
