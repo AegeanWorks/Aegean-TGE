@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <thread>
 #include <stdexcept>
 #include <utility>
@@ -651,7 +652,11 @@ File File::open(const std::string& path, bool load_large_arrays,
     file.tensors_.push_back(std::move(info));
   }
 
-  const std::uint64_t align = file.alignment_;
+  const std::uint64_t align = file.alignment_ != 0 ? file.alignment_ : 32;
+  if (align - 1 >
+      std::numeric_limits<std::uint64_t>::max() - cursor.offset()) {
+    throw std::runtime_error("gguf: tensor data offset overflows");
+  }
   file.data_offset_ = (cursor.offset() + align - 1) / align * align;
 
   for (std::size_t index = 0; index < file.tensors_.size(); ++index) {

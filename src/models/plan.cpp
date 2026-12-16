@@ -1,6 +1,7 @@
 #include "tge/models/plan.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 
@@ -62,10 +63,25 @@ ModelPlan analyse(const gguf::File& file, int context) {
               return left.bytes > right.bytes;
             });
 
-  // f32 for both K and V, per layer, per token.
-  plan.kv_bytes_per_token =
-      static_cast<std::int64_t>(config.block_count) * config.kv_dim() * 4 * 2;
-  plan.kv_bytes_per_session = plan.kv_bytes_per_token * plan.context;
+  // f32 for both K and V, per layer, per token. Malformed metadata can
+  // describe dimensions whose product overflows; an overflowed plan would
+  // report a tiny KV cost and admit a model that cannot be allocated.
+  const std::int64_t kv_layers = config.block_count;
+  const std::int64_t kv_dim = config.kv_dim();
+  constexpr std::int64_t kKvBytesPerValue = 4 * 2;
+  constexpr std::int64_t kMaxInt64 = std::numeric_limits<std::int64_t>::max();
+  if (kv_dim > 0) {
+    if (kv_layers > kMaxInt64 / (kv_dim * kKvBytesPerValue)) {
+      throw std::runtime_error("model plan: kv cache size overflows");
+    }
+    plan.kv_bytes_per_token = kv_layers * kv_dim * kKvBytesPerValue;
+  }
+  if (plan.context > 0 &&
+      plan.kv_bytes_per_token > kMaxInt64 / plan.context) {
+    throw std::runtime_error("model plan: kv cache size overflows");
+  }
+  plan.kv_bytes_per_session =
+      plan.context > 0 ? plan.kv_bytes_per_token * plan.context : 0;
   return plan;
 }
 
@@ -88,15 +104,28 @@ PlacementDecision place(const ModelPlan& plan, std::int64_t usable_bytes,
     return decision;
   }
 
-  const std::int64_t per_session =
-      plan.kv_bytes_per_token * requested_context;
+  constexpr std::int64_t kMaxInt64 = std::numeric_limits<std::int64_t>::max();
+  bool overflowed = false;
+  std::int64_t per_session = kMaxInt64;
+  if (plan.kv_bytes_per_token > kMaxInt64 / requested_context) {
+    overflowed = true;
+  } else {
+    per_session = plan.kv_bytes_per_token * requested_context;
+  }
   decision.kv_bytes_per_session = per_session;
 
   const int wanted = std::max(1, sessions);
-  const std::int64_t needed =
-      static_cast<std::int64_t>(per_session) * wanted;
+  std::int64_t needed = per_session;
+  if (!overflowed) {
+    if (per_session > kMaxInt64 / wanted) {
+      needed = kMaxInt64;
+      overflowed = true;
+    } else {
+      needed = per_session * wanted;
+    }
+  }
 
-  if (needed <= decision.headroom_after_weights) {
+  if (!overflowed && needed <= decision.headroom_after_weights) {
     decision.max_context = requested_context;
     decision.max_sessions = wanted;
     decision.reason = "requested context and sessions both fit";
@@ -104,12 +133,16 @@ PlacementDecision place(const ModelPlan& plan, std::int64_t usable_bytes,
   }
 
   // Shrink the thing the caller asked for first, then the session count.
-  const int by_sessions = static_cast<int>(decision.headroom_after_weights /
-                                           per_session);
+  // per_session is positive here (the check above rejects non-positive
+  // kv_bytes_per_token, and requested_context > 0). Widening clamps the
+  // division result before the int conversion so a huge budget cannot wrap.
+  const int max_int = std::numeric_limits<int>::max();
+  const int by_sessions = static_cast<int>(std::min<std::int64_t>(
+      decision.headroom_after_weights / per_session, max_int));
   const std::int64_t per_session_budget =
       decision.headroom_after_weights / wanted;
-  const int by_context =
-      static_cast<int>(per_session_budget / plan.kv_bytes_per_token);
+  const int by_context = static_cast<int>(std::min<std::int64_t>(
+      per_session_budget / plan.kv_bytes_per_token, max_int));
 
   decision.max_context = std::min(requested_context, std::max(0, by_context));
   decision.max_sessions =
@@ -117,7 +150,13 @@ PlacementDecision place(const ModelPlan& plan, std::int64_t usable_bytes,
 
   std::ostringstream reason;
   reason << "requested " << requested_context << " tokens x " << wanted
-         << " session(s) needs " << format_bytes(needed) << " of KV but only "
+         << " session(s) needs ";
+  if (overflowed) {
+    reason << "more than the 64-bit KV budget";
+  } else {
+    reason << format_bytes(needed);
+  }
+  reason << " of KV but only "
          << format_bytes(decision.headroom_after_weights) << " is free";
   decision.reason = reason.str();
   return decision;

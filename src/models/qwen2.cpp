@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -387,6 +388,10 @@ Qwen2Config read_config(const gguf::File& file) {
   // instead of dividing by zero or silently mis-grouping later.
   if (config.head_dim <= 0) {
     throw std::runtime_error("model reports no usable head dimension");
+  }
+  if (config.head_dim >
+      std::numeric_limits<int>::max() / config.head_count_kv) {
+    throw std::runtime_error("model reports an oversized key/value dimension");
   }
   if (config.head_count % config.head_count_kv != 0) {
     throw std::runtime_error(

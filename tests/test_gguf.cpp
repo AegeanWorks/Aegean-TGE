@@ -920,6 +920,41 @@ TGE_TEST(config_can_declare_no_stop_ids) {
   TGE_CHECK(config.end_token_ids.empty());
 }
 
+TGE_TEST(config_rejects_oversized_kv_dimension) {
+  // Regression: head_count_kv * key_length overflowed int and wrapped to a
+  // meaningless kv_dim instead of being rejected as malformed metadata.
+  const auto put_uint = [](std::vector<std::uint8_t>& out, const char* key,
+                           std::uint32_t value) {
+    put_string(out, key);
+    put_u32(out, 4);  // u32
+    put_u32(out, value);
+  };
+  std::vector<std::uint8_t> out;
+  put_u32(out, 0x46554747u);
+  put_u32(out, 3);
+  put_u64(out, 0);  // tensors
+  put_u64(out, 8);  // metadata entries
+  put_string(out, "general.architecture");
+  put_u32(out, 8);
+  put_string(out, "qwen2");
+  put_uint(out, "qwen2.block_count", 1);
+  put_uint(out, "qwen2.embedding_length", 65536);
+  put_uint(out, "qwen2.feed_forward_length", 16);
+  put_uint(out, "qwen2.attention.head_count", 65536);
+  put_uint(out, "qwen2.attention.head_count_kv", 65536);
+  put_uint(out, "qwen2.context_length", 16);
+  put_uint(out, "qwen2.attention.key_length", 65536);
+  const TempFile temp(out, "tge_gguf_config_wide.gguf");
+  const tge::gguf::File file = tge::gguf::File::open(temp.path());
+  bool threw = false;
+  try {
+    (void)tge::models::read_config(file);
+  } catch (const std::exception&) {
+    threw = true;
+  }
+  TGE_CHECK(threw);
+}
+
 TGE_TEST(gguf_tensor_range_is_wrap_safe) {
   TGE_CHECK(tge::gguf::tensor_range_fits(96, 0, 68, 164));
   TGE_CHECK(!tge::gguf::tensor_range_fits(

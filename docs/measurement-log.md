@@ -79,6 +79,7 @@ one before and one after, repeated two or three times when the delta is small.
 | 2026-11-02 | int8 KV cache (`--kv i8`) | Llama-3B Q4_K_M 2048 decode | 5.80 t/s | 7.63 t/s (+32% vs f32, +15% vs f16) | **kept opt-in** (KL 3.2e-4, top-1 31/31, text identical) |
 | 2026-12-16 | OpenAI-compatible HTTP server (`tge serve`) | feature addition, no kernel path touched; `measure.ps1` before/after diff | no server; CLI `generate` only | `/health`, `/v1/models`, `/v1/chat/completions` + `/v1/completions` (stream/non-stream); live SmolLM2-135M-Q8_0 chat 2+2 -> "2 + 2 is 4." (19 prompt / 8 completion); tests 208 -> 215 | **kept** (measure diff is run noise, no kernel change) |
 | 2026-12-16 | HTTP server hardening (`tge serve` fixes from review) | feature/correctness, no kernel or generation-loop change; `measure.ps1` before/after | same selected kernels; before gemv 1.330 ms 25.24 t/s, mem read 58.59 GB/s | after gemv 1.412 ms 23.76 t/s, mem read 53.59 GB/s (within documented ±20% machine noise); stop-leak fixed, thread-per-connection with model mutex, SIGPIPE ignored, SO_SNDTIMEO/read deadline, CORS opt-in, 405 consistency, chunked reject, 100-continue, stream usage, seed/max_tokens/n validation; tests 215 | **kept** |
+| 2026-12-16 | GGUF/memory review hardening (KV overflow guards, config/alignment checks) | correctness/safety, no kernel or generation-loop change; `measure.ps1` before/after | same selected kernels; before gemv 1.399 ms 23.98 t/s, mem read 55.55 GB/s | after gemv 1.332 ms 25.19 t/s, mem read 54.76 GB/s (within documented +/-20% noise); plan KV overflow rejected, oversized kv_dim rejected, gguf alignment guard; tests 215 -> 217 | **kept** |
 
 ## 1. f32 GEMM
 
@@ -13847,3 +13848,21 @@ Live check (SmolLM2-135M-Instruct-Q8_0, port 8099): chat stop `4` returned
 a usage chunk and `[DONE]` with no leaked stop byte; `POST /v1/models` and
 `GET /chat/completions` returned 405; chunked request returned 400; `/health`
 answered in 6 ms while a 64-token completion was running. Tests 215/215 pass.
+
+## 2026-12-16 - GGUF/memory review hardening
+
+Review-driven, speed-neutral fixes confined to model-planning, config and GGUF
+metadata paths (`src/models/plan.cpp`, `src/models/qwen2.cpp`,
+`src/models/gguf.cpp`); no kernel, sampler or decode-loop code changed.
+Baseline `scripts/measure.ps1` before the first edit and after the change
+selected the same kernels (`avx2-fma`, 16 logical, 12 decode threads).
+
+Changes: `analyse()` rejects a 64-bit KV size overflow instead of reporting a
+wrapped small budget; `place()` saturates and treats overflowing per-session or
+multi-session KV products as over-budget, and clamps shrink divisions before
+the int conversion; `read_config()` rejects a `head_count_kv * key_length`
+that would overflow `int` in `kv_dim()`; GGUF data-offset rounding guards
+against zero alignment and uint64 overflow. Added two regression tests
+(plan overflow, oversized kv_dim). `measure.ps1` diff: gemv 1.399 ms -> 1.332 ms
+(23.98 -> 25.19 t/s), mem read 55.55 -> 54.76 GB/s, same kernels (within
+documented +/-20% noise). Tests 217/217 pass.

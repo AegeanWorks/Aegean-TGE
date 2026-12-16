@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <limits>
 #include <utility>
 
 #include "harness.hpp"
@@ -155,6 +156,28 @@ TGE_TEST(plan_place_sessions_share_the_kv_budget) {
   TGE_CHECK(one.max_sessions == 1);
   TGE_CHECK(two.max_context == 5);
   TGE_CHECK(two.max_sessions == 2);
+}
+
+TGE_TEST(plan_place_handles_kv_overflow) {
+  // Regression: unchecked 64-bit products could wrap into a small positive
+  // value and admit a model whose KV budget actually overflows.
+  tge::models::ModelPlan plan;
+  plan.parameter_bytes = 0;
+  plan.kv_bytes_per_token = std::numeric_limits<std::int64_t>::max() / 2;
+  plan.context = 16;
+  const tge::models::PlacementDecision decision =
+      tge::models::place(plan, 1024, 4, 1);
+  TGE_CHECK(decision.max_context == 0);
+  TGE_CHECK(decision.max_sessions == 0);
+  TGE_CHECK(decision.kv_bytes_per_session > 0);
+
+  tge::models::ModelPlan wide;
+  wide.kv_bytes_per_token = 1000000000000LL;
+  wide.context = 1000000;
+  const tge::models::PlacementDecision many =
+      tge::models::place(wide, 1000, 1000000, 100000);
+  TGE_CHECK(many.max_context == 0);
+  TGE_CHECK(many.max_sessions == 0);
 }
 
 TGE_TEST(budget_release_beyond_reserved_throws) {
