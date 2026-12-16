@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1797445664.57479,
-    "completed_head": "f63b1b75fefa8b9c26995dae4194e31e05e462c3",
-    "completed_tree": "1da5f8d040ba9f47d895e9c5f0a4874215438271",
+    "completed_at": 1797447740.40753,
+    "completed_head": "c7cb17ec238f98795e73cf1ec860c9cf80e76a95",
+    "completed_tree": "d785022b2e9704b391ee3f75abdb19f46899a7cc",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797452850.17425,
+    "lease_until": 1797454938.26318,
     "owner": "kilo:t3",
     "started_by": "kilo:t3",
     "status": "completed",
-    "task_id": "TGE-MEM-SAFETY",
-    "updated_at": 1797445650.17425,
+    "task_id": "TGE-CLI-HARDEN",
+    "updated_at": 1797447738.26318,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,72 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "commandcode:aegean-tge",
-      "checklists": "passed",
-      "description": "[1/3] Replaced the reused thread_local activation scratch in gemv_dequant_kq8_row_avx2 and the grouped row entry with call-local std::vectors; batch/prefill entries unchanged. [2/3] Isolation: down+gate TLS 5/20 and 6/20 at 4x6; all-kq8d-off 0/20; down-only 2/20; gate-only 2/20; per-band 0/20 but -2.84%; call-local 0/68 and +0.52% (5/8), ids identical. After the fix: base 4x6 0/20, parity 4x6 0/20, 2x6 0/20; suite 204/204. [3/3] Sessions mirrors generate (head+down+gate+up): 4x6 48.67 -> 52.48 t/s aggregate, +8.20% median, 8/8, max deviation 3.17 (noise gate cleared), states independent. ADR-091 + amendment to ADR-090, log, README, roadmap; check 4/4.",
-      "files_affected": [
-        "apps/cli/main.cpp",
-        "src/cpu/avx2/dequant_batch_kq8_avx2.cpp",
-        "README.md",
-        "docs/measurement-log.md",
-        "docs/roadmap.md",
-        ".aikit/decisions.md"
-      ],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-KQ8FIX",
-      "timestamp": 1797113420.44271,
-      "timestamp_str": "2026-12-13 01:10:20",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-KQ8FIX' completed successfully.",
-      "head": "66ba6c15d77422ffa8ef13dceafbe18eeaf0c10a",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-KQ8FIX",
-      "timestamp": 1797113575.31323,
-      "timestamp_str": "2026-12-13 01:12:55"
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "description": "[1/3] Add greedy output-period arming to generate: when the prompt gate did not arm speculation, detect three confirmed cycles in the generated tokens and require the next-token argmax to match the period before enabling the existing lossless verifier; --no-speculative and the prompt n-gram gate stay. [2/3] Verify greedy ids are identical to --no-speculative, run the 204-test suite, and A/B a one-token periodic-output prompt (Dragon, n=192) plus a non-periodic prose control. [3/3] Record ADR-092, the measurement log, README and roadmap; run aikit check.",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Expected ~2x on periodic outputs (code, lists, repeated structures) with byte-identical greedy ids and no new kernel; non-periodic outputs keep the baseline path.",
-        "mitigation": "Require three confirmed cycles and an argmax match before arming; compare ids against --no-speculative at n=192; include a non-periodic control; keep --no-speculative; 204-test suite and 4/4 gates.",
-        "risks": "contract: greedy ids must stay identical; a false period only wastes verify rows and cannot change the output; dependency: the existing prompt-lookup drafter and fused path; concurrency: none; state: enabling mid-stream must leave position/history/KV consistent",
-        "why": "The automatic speculative path arms only on repeated prompt n-grams, so a non-repetitive prompt whose continuation becomes periodic gets no speculation even though the verifier drafts from generated history. The sessions bench shows 22 vs 6 t/s on exactly that shape."
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "ad21be5b09059785f124d3d61a4b476bc47b503d971d5323114b53cc22242cd3",
-      "status": "in_progress",
-      "task_id": "TGE-OUTSPEC",
-      "timestamp": 1797147548.06841,
-      "timestamp_str": "2026-12-13 10:39:08",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "commandcode:aegean-tge",
       "checklists": "passed",
@@ -432,6 +366,64 @@
       "task_id": "TGE-MEM-SAFETY",
       "timestamp": 1797445664.57479,
       "timestamp_str": "2026-12-16 21:27:44"
+    },
+    {
+      "agent": "kilo:t3",
+      "description": "Apply CLI/tests/docs review fixes: strict parse_int/parse_float shared in cli_options.hpp, sampling rejects non-finite temperature, shared kq8d scope parser, bench gemm/batch kernel validation (incl. format-kernel mismatch), sequences>=0, prefill rate guard, tokenizer-cache-dir implies cache, usage/help/comment/env.ps1/README corrections, 4 new tests",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Malformed or out-of-range flags fail cleanly with exit 2 instead of wrapping/sampling uniformly/running a different kernel; helpers unit-tested",
+        "mitigation": "parse/validation paths only; measure.ps1 before/after same kernels within noise; 221 tests pass",
+        "risks": "contract: unknown bench kernel names and mismatched kernel/format now rejected; tokenizer-cache-dir enables cache; no kernel or decode-loop change",
+        "why": "Apply free-model subagent review findings for Aegean TGE CLI, tests and docs"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "status": "in_progress",
+      "task_id": "TGE-CLI-HARDEN",
+      "timestamp": 1797447703.80714,
+      "timestamp_str": "2026-12-16 22:01:43",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "checklists": "passed",
+      "description": "[2/2] 4/4 AIKit gates passed (221 tests); CLI validations smoke-tested",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-CLI-HARDEN",
+      "timestamp": 1797447738.26318,
+      "timestamp_str": "2026-12-16 22:02:18",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-CLI-HARDEN' completed successfully.",
+      "head": "c7cb17ec238f98795e73cf1ec860c9cf80e76a95",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-CLI-HARDEN",
+      "timestamp": 1797447740.40753,
+      "timestamp_str": "2026-12-16 22:02:20"
     }
   ],
   "version": 1
