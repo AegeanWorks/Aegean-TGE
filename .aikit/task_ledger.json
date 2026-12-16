@@ -1,14 +1,17 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1797442518.34042,
+    "completed_head": "1f0319f737eacdd10877307ad2be024f6d6a6335",
+    "completed_tree": "d319b6e8444dd794ba4dec61417ef379ec504ba7",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797449660.25183,
+    "lease_until": 1797449710.0689,
     "owner": "kilo:t3",
     "started_by": "kilo:t3",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-SERVE-HARDEN",
-    "updated_at": 1797442460.25183,
+    "updated_at": 1797442510.0689,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -17,23 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "commandcode:aegean-tge",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-SESSDEF' completed successfully.",
-      "head": "2e1635109970fd78f3cce40dcf8b20107e5014f3",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-SESSDEF",
-      "timestamp": 1797086181.87214,
-      "timestamp_str": "2026-12-12 17:36:21"
-    },
     {
       "agent": "commandcode:aegean-tge",
       "chore": true,
@@ -417,6 +403,23 @@
           "path": "projects/aegean-tge"
         }
       ]
+    },
+    {
+      "agent": "kilo:t3",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-SERVE-HARDEN' completed successfully.",
+      "head": "1f0319f737eacdd10877307ad2be024f6d6a6335",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-SERVE-HARDEN",
+      "timestamp": 1797442518.34042,
+      "timestamp_str": "2026-12-16 20:35:18"
     }
   ],
   "version": 1
