@@ -135,6 +135,11 @@ planning.
 
 OpenAI-compatible server, streaming, CLI, Windows service, packaging.
 
+- [x] `tge serve`: OpenAI-compatible HTTP server (`/health`, `/v1/models`,
+  `/v1/chat/completions`, `/v1/completions`, SSE streaming, ChatML template for
+  Qwen2.5-family models)
+- [ ] Windows service, packaging
+
 ## Constraints that shape the order
 
 The target machine has 16 GiB RAM in a single DIMM and only ~2 GiB free during

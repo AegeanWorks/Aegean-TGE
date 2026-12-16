@@ -38,6 +38,7 @@
 #include "cli_options.hpp"
 #include "draft.hpp"
 #include "info_json.hpp"
+#include "server.hpp"
 
 namespace {
 
@@ -147,6 +148,17 @@ void print_usage(std::FILE* stream = stdout) {
       "        --prefetch       fault weights before first token, report ms\n"
       "        --print-ids      print generated token ids\n"
       "        --text           detokenize and print the generated text\n"
+      "  serve [opts]         OpenAI-compatible HTTP server for one GGUF model\n"
+      "        --model PATH     GGUF model to load\n"
+      "        --host HOST      bind address (default 127.0.0.1)\n"
+      "        --port N         TCP port (default 8080)\n"
+      "        --alias NAME     served model alias (default local-model)\n"
+      "        --context N      KV cache length (default 4096, capped by model)\n"
+      "        --threads N      decode workers (default: physical cores)\n"
+      "        --prefill-threads N prefill workers (default: all logical)\n"
+      "        --kv T           KV cache type: f32|f16|i8|auto (default f32)\n"
+      "        --kernel kq8|float  prefill kernel (default kq8)\n"
+      "        --kq8d on|off    integer decode scopes (default on)\n"
       "  fidelity [opts]      full-scalar oracle vs selected kernels, teacher-forced\n"
       "        --model PATH --corpus PATH\n"
       "        --vnni           compare against the VNNI batch kernels\n"
@@ -3297,6 +3309,95 @@ int run_fidelity(int argc, char** argv) {
                           kv_auto, sparse, gpu_mode);
 }
 
+int run_serve(int argc, char** argv) {
+  if (wants_help(argc, argv, 2)) {
+    std::printf("%s", tge::cli::command_usage("serve").c_str());
+    return 0;
+  }
+  tge::cli::HttpServerOptions options;
+  bool kv_half = false;
+  bool kv_q8 = false;
+  bool kv_auto = false;
+  for (int index = 2; index < argc; ++index) {
+    const char* flag = argv[index];
+    if (std::strcmp(flag, "--help") == 0 || std::strcmp(flag, "-h") == 0) {
+      std::printf("%s", tge::cli::command_usage("serve").c_str());
+      return 0;
+    }
+    if (index + 1 >= argc) {
+      std::fprintf(stderr, "serve: '%s' needs a value\n", flag);
+      return 2;
+    }
+    const char* value = argv[++index];
+    bool ok = true;
+    if (std::strcmp(flag, "--model") == 0) {
+      options.model_path = value;
+    } else if (std::strcmp(flag, "--host") == 0) {
+      options.host = value;
+      ok = !options.host.empty();
+    } else if (std::strcmp(flag, "--port") == 0) {
+      ok = parse_int(value, options.port) && options.port >= 1 &&
+           options.port <= 65535;
+    } else if (std::strcmp(flag, "--alias") == 0) {
+      options.alias = value;
+      ok = !options.alias.empty();
+    } else if (std::strcmp(flag, "--context") == 0) {
+      ok = parse_int(value, options.context) && options.context >= 0;
+    } else if (std::strcmp(flag, "--threads") == 0) {
+      ok = parse_int(value, options.threads) && options.threads >= 0;
+    } else if (std::strcmp(flag, "--prefill-threads") == 0) {
+      ok = parse_int(value, options.prefill_threads) &&
+           options.prefill_threads >= 0;
+    } else if (std::strcmp(flag, "--kv") == 0) {
+      tge::cli::KvSelection selection{kv_half, kv_q8, false};
+      ok = tge::cli::apply_kv(selection, value);
+      if (ok) {
+        kv_half = selection.half;
+        kv_q8 = selection.q8;
+        kv_auto = selection.auto_;
+      }
+    } else if (std::strcmp(flag, "--kernel") == 0) {
+      if (std::strcmp(value, "kq8") == 0) {
+        options.kq8 = true;
+      } else if (std::strcmp(value, "float") == 0) {
+        options.kq8 = false;
+      } else {
+        ok = false;
+      }
+    } else if (std::strcmp(flag, "--kq8d") == 0) {
+      if (std::strcmp(value, "on") == 0) {
+        options.kq8d = true;
+      } else if (std::strcmp(value, "off") == 0) {
+        options.kq8d = false;
+      } else {
+        ok = false;
+      }
+    } else {
+      std::fprintf(stderr, "serve: unknown option '%s'\n", flag);
+      return 2;
+    }
+    if (!ok) {
+      std::fprintf(stderr, "serve: invalid value for '%s'\n", flag);
+      return 2;
+    }
+  }
+  if (options.model_path.empty()) {
+    std::fprintf(stderr, "serve: --model is required\n");
+    return 2;
+  }
+  if (kv_auto) {
+    kv_half = tge::models::Qwen2::auto_kv_half(options.context);
+    kv_q8 = false;
+  }
+  if (kv_half && kv_q8) {
+    std::fprintf(stderr, "serve: --kv takes one of f32|f16|i8\n");
+    return 2;
+  }
+  options.kv_half = kv_half;
+  options.kv_q8 = kv_q8;
+  return tge::cli::run_http_server(options);
+}
+
 }  // namespace
 
 // One-notch priority ladder, kept in the 2026-11-21 measurement log for the
@@ -3596,6 +3697,10 @@ int dispatch_main(int argc, char** argv) {
 
   if (command == "generate") {
     return run_generate(argc, argv);
+  }
+
+  if (command == "serve") {
+    return run_serve(argc, argv);
   }
 
   if (command == "fidelity") {

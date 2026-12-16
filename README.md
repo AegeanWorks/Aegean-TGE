@@ -39,6 +39,7 @@ cmake --build --preset release
 .\build\release\bin\tge.exe gguf <model.gguf>
 .\build\release\bin\tge.exe generate --model <model.gguf> --prompt "The capital of France is" --n 32 --text
 .\build\release\bin\tge.exe generate --model <model.gguf> --prompt "Once upon a time" --n 128 --speculative --text
+.\build\release\bin\tge.exe serve --model <model.gguf> --host 127.0.0.1 --port 8080 --alias local-model
 .\build\release\bin\tge.exe fidelity --model <model.gguf> --corpus docs\architecture.md
 .\build\release\bin\tge.exe bench sessions --model <model.gguf> --sessions 4 --tokens 32 --threads 1
 .\build\release\bin\tge.exe bench gemv --rows 4096 --cols 4096 --repeat 5
@@ -68,6 +69,20 @@ cache hierarchy, system memory, and the resulting memory budget.
 decode token rates. Token ids are supplied directly, so a tokenizer is not
 needed to measure speed; `tge gguf` dumps the metadata and tensors.
 
+`tge serve` runs an OpenAI-compatible HTTP server for one GGUF model:
+`GET /health` returns `{"status":"ok"}`, `GET /v1/models` lists the served
+alias, `POST /v1/chat/completions` accepts OpenAI chat messages (ChatML
+template for Qwen2.5-family models, content tokenized without special-token
+matching so user text cannot forge turns) and `POST /v1/completions` accepts a
+raw prompt. Both generation endpoints support `max_tokens`
+(`max_completion_tokens`), `temperature`, `top_p`, `top_k`, `min_p`,
+`repeat_penalty`, `penalty_window`, `seed`, `stop` (up to 4 strings) and
+`stream` (Server-Sent Events with `data: [DONE]`). `--host`, `--port`,
+`--alias`, `--context`, `--threads`, `--prefill-threads`, `--kv`, `--kernel` and
+`--kq8d` mirror the `generate` options. Requests are served one at a time; a
+request larger than the remaining context is clamped to the window and finishes
+with `finish_reason: "length"`.
+
 `tge bench gemv` measures the decode shape in isolation: one activation vector
 through a weight matrix, streamed once. `tge bench gemm` measures prompt
 processing. `tge bench mem` measures the raw bandwidth ceiling.
@@ -90,7 +105,7 @@ aegean-tge/
 ├── .aikit/                   <- this project's memory: record, ledger, decisions
 ├── assets/                   <- generated logo and social preview
 ├── apps/
-│   └── cli/                  <- `tge` executable: info, bench, gguf, plan, generate, fidelity
+│   └── cli/                  <- `tge` executable: info, bench, gguf, plan, generate, serve, fidelity
 ├── include/
 │   └── tge/
 │       ├── core/             <- detection, dispatch, thread pool
@@ -109,7 +124,6 @@ aegean-tge/
 │   ├── models/               <- GGUF reader and the Qwen2 decoder
 │   └── tensor/               <- reference operations
 ├── tests/                    <- dependency-free harness, run by CTest
-├── reports/                  <- measured idea reports and reimplementation recipes
 ├── docs/                     <- architecture, roadmap, hardware, benchmarks, measurement log, ADRs
 └── scripts/                  <- env.ps1 (toolchain), test.cmd (gate), measure.ps1 (snapshot),
                                 measure_startup.py (load/tokenizer latency)

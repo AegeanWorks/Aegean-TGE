@@ -185,6 +185,9 @@ endif()
 
 add_executable(tge apps/cli/main.cpp)
 target_link_libraries(tge PRIVATE tge_core)
+if(WIN32)
+  target_link_libraries(tge PRIVATE ws2_32)
+endif()
 
 if(TGE_BUILD_TESTS)
   enable_testing()
@@ -205,6 +208,7 @@ if(TGE_BUILD_TESTS)
     tests/test_norm_rope.cpp
     tests/test_gpu_fallback.cpp
     tests/test_cli_options.cpp
+    tests/test_server_protocol.cpp
   )
   target_link_libraries(tge_tests PRIVATE tge_core)
   target_include_directories(tge_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/apps/cli")

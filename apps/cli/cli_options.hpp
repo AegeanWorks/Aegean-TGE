@@ -207,6 +207,15 @@ inline std::string command_usage(std::string_view command) {
            "                     [--repeat-penalty R] [--penalty-window N]\n"
            "                     [--threads N] [--prefill-threads N]\n";
   }
+  if (command == "serve") {
+    return "usage: tge serve --model PATH [--host 127.0.0.1] [--port 8080]\n"
+           "                   [--alias local-model] [--context N]\n"
+           "                   [--threads N] [--prefill-threads N]\n"
+           "                   [--kv f32|f16|i8|auto] [--kernel kq8|float]\n"
+           "                   [--kq8d on|off]\n"
+           "       OpenAI-compatible HTTP server: GET /health, GET /v1/models,\n"
+           "       POST /v1/chat/completions, POST /v1/completions (stream or not)\n";
+  }
   if (command == "fidelity") {
     return "usage: tge fidelity --model PATH --corpus PATH\n"
            "                      [--context N] [--tokens N] [--kv f32|f16|i8|auto]\n"

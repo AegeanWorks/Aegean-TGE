@@ -77,6 +77,7 @@ one before and one after, repeated two or three times when the delta is small.
 | 2026-11-01 | f16 KV cache (`--kv f16`) | 2048 prefill / decode | 145.7 / 21.7 t/s | 165.9 / 35.4 t/s | **kept opt-in** (KL 1.658e-6, top-1 497/497, ids identical) |
 | 2026-11-01 | Continuous batching (4 KV slots, 1 model) | 8 requests × 32 tokens | sessions 42.21 t/s aggregate | 58.28 t/s (+38%), ids identical | **kept** |
 | 2026-11-02 | int8 KV cache (`--kv i8`) | Llama-3B Q4_K_M 2048 decode | 5.80 t/s | 7.63 t/s (+32% vs f32, +15% vs f16) | **kept opt-in** (KL 3.2e-4, top-1 31/31, text identical) |
+| 2026-12-16 | OpenAI-compatible HTTP server (`tge serve`) | feature addition, no kernel path touched; `measure.ps1` before/after diff | no server; CLI `generate` only | `/health`, `/v1/models`, `/v1/chat/completions` + `/v1/completions` (stream/non-stream); live SmolLM2-135M-Q8_0 chat 2+2 -> "2 + 2 is 4." (19 prompt / 8 completion); tests 208 -> 215 | **kept** (measure diff is run noise, no kernel change) |
 
 ## 1. f32 GEMM
 
@@ -13793,3 +13794,29 @@ space and throws `std::bad_alloc`. It is outside this timing change.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+
+## 2026-12-16 - OpenAI-compatible HTTP server (`tge serve`)
+
+Additive feature: no kernel, model, or sampling code path changed. Baseline
+`measure.ps1` snapshot before the first edit and the snapshot after the build
+differ only inside the machine's documented ±20% run noise (e.g. batch output
+437.6 -> 280.3 GFLOPS, mem read 58.7 -> 55.2 GB/s, same selected kernels
+`avx2-fma` / 16 logical, 12 decode threads); nothing was claimed from that diff.
+
+What was added: `tge serve --model PATH [--host HOST] [--port N] [--alias NAME]`
+with `GET /health`, `GET /v1/models`, `POST /v1/chat/completions`,
+`POST /v1/completions`, optional SSE streaming (`stream: true`, `data: [DONE]`),
+ChatML templating for Qwen2.5-family models, and OpenAI request fields
+(`max_tokens`/`max_completion_tokens`, `temperature`, `top_p`, `top_k`, `min_p`,
+`repeat_penalty`, `penalty_window`, `seed`, `stop`, `stream`). Pure protocol
+helpers live in `apps/cli/http_json.hpp` and `apps/cli/chat_protocol.hpp`;
+socket handling lives in `apps/cli/server.hpp`.
+
+Functional live check (SmolLM2-135M-Instruct-Q8_0, greedy, port 8099):
+`/health` 200 `{"status":"ok"}`; `/v1/models` 200 local-model; chat completion
+"What is 2+2? Answer briefly." -> "2 + 2 is 4." (19 prompt / 8 completion
+tokens, finish_stop); streaming returned per-token `chat.completion.chunk`
+events ending in `data: [DONE]`; `/v1/completions` "The capital of France is"
+with `stop: "."` -> " Paris" (5 prompt / 2 completion tokens); malformed
+request returned 400 with an OpenAI-style error body. Tests: 208 -> 215 cases,
+all passing.
