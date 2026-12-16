@@ -1,12 +1,15 @@
 {
   "active_task": {
-    "active_phase": 4,
+    "active_phase": 5,
+    "completed_at": 1797437713.0974,
+    "completed_head": "cb3c09691a285249c9f6128ff710f1006cd5767c",
+    "completed_tree": "76835000a54eac6b29ecdcf6120ff578e7472159",
     "continuations": [],
     "last_phase": "phase 4",
     "lease_until": 1797444885.36834,
     "owner": "kilo:t3",
     "started_by": "kilo:t3",
-    "status": "in_progress",
+    "status": "completed",
     "task_id": "TGE-SERVE",
     "updated_at": 1797437685.36834,
     "workspaces": [
@@ -17,23 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "commandcode:aegean-tge",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-KQ8ATTN' completed successfully.",
-      "head": "e5db3d4b087f19bcb404f1249528b570836f399c",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-KQ8ATTN",
-      "timestamp": 1797083962.2378,
-      "timestamp_str": "2026-12-12 16:59:22"
-    },
     {
       "agent": "commandcode:aegean-tge",
       "description": "[1/3] Snapshot the current binary, align bench sessions decode scopes with the shipped generate defaults (head+down+gate+up instead of down+gate), and rebuild. [2/3] Run interleaved base/candidate A/B on 1.5B Q4_K_M at 2x64 and 4x64 sessions (6 threads/session), 8 pairs each; require independent transcripts and a >3% aggregate median. [3/3] Record ADR-090, measurement log, README sessions row and roadmap; run scripts/test.cmd and aikit check.",
@@ -423,6 +409,23 @@
           "path": "projects/aegean-tge"
         }
       ]
+    },
+    {
+      "agent": "kilo:t3",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-SERVE' completed successfully.",
+      "head": "cb3c09691a285249c9f6128ff710f1006cd5767c",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-SERVE",
+      "timestamp": 1797437713.0974,
+      "timestamp_str": "2026-12-16 19:15:13"
     }
   ],
   "version": 1
