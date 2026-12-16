@@ -28,6 +28,7 @@ struct GenerationRequest {
   std::vector<ChatMessage> messages;
   int max_tokens = 256;
   bool stream = false;
+  bool include_usage = false;
   std::vector<std::string> stop;
   tge::models::SamplingParams sampling;
 };
@@ -221,9 +222,7 @@ inline bool parse_generation_request(const JsonValue& root, bool chat,
       error = "max_tokens must be an integer";
       return false;
     }
-    if (parsed != 0) {
-      max_tokens = parsed;
-    }
+    max_tokens = parsed;
   }
   const JsonValue* max_completion_field = root.find("max_completion_tokens");
   if (max_completion_field != nullptr && !max_completion_field->is_null()) {
@@ -232,15 +231,22 @@ inline bool parse_generation_request(const JsonValue& root, bool chat,
       error = "max_completion_tokens must be an integer";
       return false;
     }
-    if (parsed != 0) {
-      max_tokens = parsed;
-    }
+    max_tokens = parsed;
   }
   if (max_tokens < 1 || max_tokens > 1000000) {
     error = "max_tokens must be between 1 and 1000000";
     return false;
   }
   out.max_tokens = max_tokens;
+
+  const JsonValue* n_field = root.find("n");
+  if (n_field != nullptr && !n_field->is_null()) {
+    int n_value = 1;
+    if (!read_integer_field(root, "n", n_value) || n_value != 1) {
+      error = "only n=1 is supported";
+      return false;
+    }
+  }
 
   float temperature = 0.0F;
   if (!read_number_field(root, "temperature", temperature) || temperature < 0.0F ||
@@ -287,12 +293,16 @@ inline bool parse_generation_request(const JsonValue& root, bool chat,
   }
   out.sampling.penalty_window = penalty_window;
 
-  int seed = 0;
-  if (!read_integer_field(root, "seed", seed)) {
-    error = "seed must be an integer";
-    return false;
+  const JsonValue* seed_field = root.find("seed");
+  if (seed_field != nullptr && !seed_field->is_null()) {
+    if (!seed_field->is_number() || seed_field->number != std::floor(seed_field->number) ||
+        seed_field->number < -9223372036854775808.0 ||
+        seed_field->number > 9223372036854775807.0) {
+      error = "seed must be an integer";
+      return false;
+    }
+    out.sampling.seed = static_cast<std::uint32_t>(static_cast<std::uint64_t>(seed_field->number));
   }
-  out.sampling.seed = static_cast<std::uint32_t>(seed);
 
   const JsonValue* stream = root.find("stream");
   if (stream != nullptr && !stream->is_null()) {
@@ -301,6 +311,22 @@ inline bool parse_generation_request(const JsonValue& root, bool chat,
       return false;
     }
     out.stream = stream->boolean;
+  }
+
+  const JsonValue* stream_options = root.find("stream_options");
+  if (stream_options != nullptr && !stream_options->is_null()) {
+    if (!stream_options->is_object()) {
+      error = "stream_options must be an object";
+      return false;
+    }
+    const JsonValue* include_usage = stream_options->find("include_usage");
+    if (include_usage != nullptr && !include_usage->is_null()) {
+      if (!include_usage->is_bool()) {
+        error = "stream_options.include_usage must be a boolean";
+        return false;
+      }
+      out.include_usage = include_usage->boolean;
+    }
   }
 
   if (!parse_stop_field(root.find("stop"), out.stop, error)) {
@@ -398,6 +424,19 @@ inline std::string format_text_completion_chunk(const std::string& id,
          std::to_string(created) + ",\"model\":" + json_quote(model) +
          ",\"choices\":[{\"index\":0,\"text\":" + json_quote(text) +
          ",\"logprobs\":null,\"finish_reason\":" + reason + "}]}";
+}
+
+inline std::string format_usage_chunk(const std::string& id,
+                                      const std::string& model,
+                                      long long created, int prompt_tokens,
+                                      int completion_tokens) {
+  return "{\"id\":" + json_quote(id) +
+         ",\"object\":\"chat.completion.chunk\",\"created\":" +
+         std::to_string(created) + ",\"model\":" + json_quote(model) +
+         ",\"choices\":[],\"usage\":{\"prompt_tokens\":" +
+         std::to_string(prompt_tokens) + ",\"completion_tokens\":" +
+         std::to_string(completion_tokens) + ",\"total_tokens\":" +
+         std::to_string(prompt_tokens + completion_tokens) + "}}";
 }
 
 }  // namespace tge::cli

@@ -12,6 +12,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -26,6 +27,7 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <csignal>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -52,6 +54,7 @@ struct HttpServerOptions {
   bool eager_vocabulary = true;
   bool kq8 = true;
   bool kq8d = true;
+  bool cors = false;
 };
 
 struct HttpRequest {
@@ -110,6 +113,9 @@ class HttpServer {
       std::fprintf(stderr, "serve: %s\n", error.c_str());
       return 1;
     }
+#if !defined(_WIN32)
+    std::signal(SIGPIPE, SIG_IGN);
+#endif
     const auto load_start = std::chrono::steady_clock::now();
     std::unique_ptr<tge::models::Qwen2> model = tge::models::Qwen2::load(
         options_.model_path, error, options_.context, options_.eager_vocabulary,
@@ -170,11 +176,16 @@ class HttpServer {
       const SocketHandle client =
           accept(listener, reinterpret_cast<sockaddr*>(&peer), &peer_length);
       if (client == kInvalidSocket) {
+        // Back off briefly so a persistent accept failure (fd exhaustion,
+        // closed listener) cannot spin the CPU at 100%.
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
         continue;
       }
       configure_client_socket(client);
-      handle_connection(client);
-      close_socket(client);
+      std::thread([this, client]() {
+        handle_connection(client);
+        close_socket(client);
+      }).detach();
     }
     close_socket(listener);
     return 0;
@@ -216,7 +227,9 @@ class HttpServer {
   static bool set_reuseaddr(SocketHandle handle) {
     int yes = 1;
 #if defined(_WIN32)
-    return setsockopt(handle, SOL_SOCKET, SO_REUSEADDR,
+    // SO_EXCLUSIVEADDRUSE stops another process from binding over the live
+    // listener on Windows; SO_REUSEADDR would permit a port hijack.
+    return setsockopt(handle, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
                       reinterpret_cast<const char*>(&yes), sizeof(yes)) == 0;
 #else
     return setsockopt(handle, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)) == 0;
@@ -228,14 +241,18 @@ class HttpServer {
 #if defined(_WIN32)
     setsockopt(handle, IPPROTO_TCP, TCP_NODELAY,
                reinterpret_cast<const char*>(&yes), sizeof(yes));
-    DWORD timeout = 30000;
+    DWORD recv_timeout = 30000;
     setsockopt(handle, SOL_SOCKET, SO_RCVTIMEO,
-               reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+               reinterpret_cast<const char*>(&recv_timeout), sizeof(recv_timeout));
+    DWORD send_timeout = 30000;
+    setsockopt(handle, SOL_SOCKET, SO_SNDTIMEO,
+               reinterpret_cast<const char*>(&send_timeout), sizeof(send_timeout));
 #else
     setsockopt(handle, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
     timeval timeout{};
     timeout.tv_sec = 30;
     setsockopt(handle, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    setsockopt(handle, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 #endif
   }
 
@@ -277,10 +294,15 @@ class HttpServer {
   static bool send_all(SocketHandle handle, const char* data, std::size_t size) {
     std::size_t sent = 0;
     while (sent < size) {
+#if defined(_WIN32)
+      const int flags = 0;
+#else
+      const int flags = MSG_NOSIGNAL;
+#endif
       const int chunk = send(handle, data + sent,
                              static_cast<int>(std::min<std::size_t>(
                                  size - sent, 1U << 20U)),
-                             0);
+                             flags);
       if (chunk <= 0) {
         return false;
       }
@@ -318,6 +340,7 @@ class HttpServer {
                                  std::string& error) {
     constexpr std::size_t kMaxHeaderBytes = 64 * 1024;
     constexpr std::size_t kMaxBodyBytes = 16 * 1024 * 1024;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     std::string buffer;
     buffer.reserve(8192);
     char scratch[8192];
@@ -332,6 +355,10 @@ class HttpServer {
       if (header_end == std::string::npos && buffer.size() > kMaxHeaderBytes) {
         error = "request headers too large";
         return ReadStatus::TooLarge;
+      }
+      if (std::chrono::steady_clock::now() > deadline) {
+        error = "request timed out";
+        return ReadStatus::BadRequest;
       }
     }
     const std::string header_block = buffer.substr(0, header_end);
@@ -379,7 +406,21 @@ class HttpServer {
       position = next + 2;
     }
 
-    const std::string length_text = request.header("content-length");
+    if (!request.header("transfer-encoding").empty()) {
+      error = "Transfer-Encoding is not supported; send a Content-Length body";
+      return ReadStatus::BadRequest;
+    }
+    std::string length_text;
+    for (const auto& entry : request.headers) {
+      if (entry.first != "content-length") {
+        continue;
+      }
+      if (!length_text.empty() && entry.second != length_text) {
+        error = "conflicting Content-Length headers";
+        return ReadStatus::BadRequest;
+      }
+      length_text = entry.second;
+    }
     std::size_t content_length = 0;
     if (!length_text.empty()) {
       if (!std::all_of(length_text.begin(), length_text.end(),
@@ -398,12 +439,20 @@ class HttpServer {
         return ReadStatus::TooLarge;
       }
     }
+    const std::string expect = lower(request.header("expect"));
+    if (!expect.empty() && expect.find("100-continue") != std::string::npos) {
+      send_all(handle, "HTTP/1.1 100 Continue\r\n\r\n");
+    }
     while (body.size() < content_length) {
       const int got = recv(handle, scratch, sizeof(scratch), 0);
       if (got <= 0) {
         return ReadStatus::BadRequest;
       }
       body.append(scratch, static_cast<std::size_t>(got));
+      if (std::chrono::steady_clock::now() > deadline) {
+        error = "request timed out";
+        return ReadStatus::BadRequest;
+      }
     }
     if (body.size() > content_length) {
       body.resize(content_length);
@@ -433,7 +482,10 @@ class HttpServer {
     }
   }
 
-  static std::string common_headers() {
+  std::string common_headers() const {
+    if (!options_.cors) {
+      return {};
+    }
     return "Access-Control-Allow-Origin: *\r\n"
            "Access-Control-Allow-Headers: Content-Type, Authorization\r\n"
            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n";
@@ -490,6 +542,8 @@ class HttpServer {
     const int max_new = std::min(request.max_tokens,
                                  max_context - static_cast<int>(prompt_tokens.size()));
 
+    // The model owns one KV cache; brand-new KV slots cannot run concurrently.
+    std::lock_guard<std::mutex> lock(model_mutex_);
     model_->reset_cache();
     const float* logits = model_->prefill(prompt_tokens.data(),
                                           static_cast<int>(prompt_tokens.size()), 0);
@@ -501,8 +555,29 @@ class HttpServer {
     std::uint32_t random_state =
         request.sampling.seed != 0 ? request.sampling.seed : 0x9E3779B9u;
     const auto& config = model_->config();
-    std::string sent_text;
+    std::size_t max_stop_len = 0;
+    for (const std::string& stop : request.stop) {
+      max_stop_len = std::max(max_stop_len, stop.size());
+    }
+    // Streaming holds back the longest possible partial stop sequence so a
+    // stop match can never leak bytes that were already emitted.
+    const std::size_t holdback =
+        request.stream && max_stop_len > 0 ? max_stop_len - 1 : 0;
+    std::string current;
+    std::size_t emitted = 0;
     std::string finish_reason = "length";
+    bool aborted = false;
+    const auto emit_until = [&](std::size_t target) -> bool {
+      if (target <= emitted) {
+        return true;
+      }
+      const std::string delta = current.substr(emitted, target - emitted);
+      if (!on_delta(delta)) {
+        return false;
+      }
+      emitted = target;
+      return true;
+    };
 
     for (int step = 0; step < max_new; ++step) {
       const int token = tge::models::sample_token(
@@ -524,17 +599,16 @@ class HttpServer {
           hit_stop = true;
         }
       }
-      const std::string visible = hit_stop ? full.substr(0, cut) : full;
-      if (visible.size() > sent_text.size() &&
-          visible.compare(0, sent_text.size(), sent_text) == 0) {
-        const std::string delta = visible.substr(sent_text.size());
-        if (!on_delta(delta)) {
-          result.ok = false;
-          result.status = 499;
-          result.error_message = "client disconnected";
-          return result;
-        }
-        sent_text = visible;
+      current = hit_stop ? full.substr(0, cut) : full;
+      if (current.size() < emitted) {
+        emitted = current.size();
+      }
+      const std::size_t safe_emit =
+          hit_stop ? current.size()
+                   : (current.size() > holdback ? current.size() - holdback : 0);
+      if (!emit_until(safe_emit)) {
+        aborted = true;
+        break;
       }
       if (hit_stop) {
         finish_reason = "stop";
@@ -545,7 +619,16 @@ class HttpServer {
         ++position;
       }
     }
-    result.text = sent_text;
+    if (!aborted && !emit_until(current.size())) {
+      aborted = true;
+    }
+    if (aborted) {
+      result.ok = false;
+      result.status = 499;
+      result.error_message = "client disconnected";
+      return result;
+    }
+    result.text = current;
     result.finish_reason = finish_reason;
     result.completion_tokens = static_cast<int>(generated.size());
     return result;
@@ -594,20 +677,25 @@ class HttpServer {
       log_request(request, 200, "");
       return;
     }
-    if (request.method != "POST" ||
-        (request.path != "/v1/chat/completions" &&
-         request.path != "/v1/completions" &&
-         request.path != "/chat/completions" &&
-         request.path != "/completions")) {
-      if (request.method != "POST" &&
-          (request.path == "/v1/chat/completions" || request.path == "/v1/completions")) {
-        write_error(handle, 405, "method not allowed", "invalid_request_error");
-        log_request(request, 405, "");
-      } else {
-        write_error(handle, 404, "unknown endpoint: " + request.path,
-                    "invalid_request_error");
-        log_request(request, 404, "");
-      }
+    const bool is_completion_path =
+        request.path == "/v1/chat/completions" || request.path == "/v1/completions" ||
+        request.path == "/chat/completions" || request.path == "/completions";
+    const bool is_model_path = request.path == "/v1/models" || request.path == "/models";
+    const bool is_health_path = request.path == "/health";
+    if (is_completion_path && request.method != "POST") {
+      write_error(handle, 405, "method not allowed", "invalid_request_error");
+      log_request(request, 405, "");
+      return;
+    }
+    if ((is_model_path || is_health_path) && request.method != "GET") {
+      write_error(handle, 405, "method not allowed", "invalid_request_error");
+      log_request(request, 405, "");
+      return;
+    }
+    if (!is_completion_path) {
+      write_error(handle, 404, "unknown endpoint: " + request.path,
+                  "invalid_request_error");
+      log_request(request, 404, "");
       return;
     }
     const bool chat = request.path.find("chat") != std::string::npos;
@@ -632,6 +720,7 @@ class HttpServer {
     const std::string id = (chat ? "chatcmpl-" : "cmpl-") +
                            std::to_string(now_seconds) + "-" +
                            std::to_string(++request_counter_);
+
     const std::string& model_name = options_.alias;
 
     if (!generation_request.stream) {
@@ -688,6 +777,12 @@ class HttpServer {
       return;
     }
     send_chunk("", result.finish_reason);
+    if (generation_request.include_usage) {
+      const std::string usage_body =
+          format_usage_chunk(id, model_name, now_seconds, result.prompt_tokens,
+                             result.completion_tokens);
+      send_all(handle, "data: " + usage_body + "\n\n");
+    }
     send_all(handle, "data: [DONE]\n\n");
     const double seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
@@ -700,8 +795,9 @@ class HttpServer {
   HttpServerOptions options_;
   std::unique_ptr<tge::models::Qwen2> model_;
   std::unique_ptr<tge::models::Tokenizer> tokenizer_;
-  std::mutex log_mutex_;
-  std::uint64_t request_counter_ = 0;
+  mutable std::mutex log_mutex_;
+  std::mutex model_mutex_;
+  std::atomic<std::uint64_t> request_counter_{0};
 };
 
 inline int run_http_server(HttpServerOptions options) {

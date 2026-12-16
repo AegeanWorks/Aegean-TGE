@@ -1,17 +1,14 @@
 {
   "active_task": {
-    "active_phase": 5,
-    "completed_at": 1797437713.0974,
-    "completed_head": "cb3c09691a285249c9f6128ff710f1006cd5767c",
-    "completed_tree": "76835000a54eac6b29ecdcf6120ff578e7472159",
+    "active_phase": 4,
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797444885.36834,
+    "lease_until": 1797449660.25183,
     "owner": "kilo:t3",
     "started_by": "kilo:t3",
-    "status": "completed",
-    "task_id": "TGE-SERVE",
-    "updated_at": 1797437685.36834,
+    "status": "in_progress",
+    "task_id": "TGE-SERVE-HARDEN",
+    "updated_at": 1797442460.25183,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,53 +17,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "commandcode:aegean-tge",
-      "description": "[1/3] Snapshot the current binary, align bench sessions decode scopes with the shipped generate defaults (head+down+gate+up instead of down+gate), and rebuild. [2/3] Run interleaved base/candidate A/B on 1.5B Q4_K_M at 2x64 and 4x64 sessions (6 threads/session), 8 pairs each; require independent transcripts and a >3% aggregate median. [3/3] Record ADR-090, measurement log, README sessions row and roadmap; run scripts/test.cmd and aikit check.",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "The sessions benchmark measures the actual shipped decode configuration; expected +5-8% aggregate from the head scope (wave 171 measured +6.49% single-stream) plus the up scope, with the same fidelity already priced in waves 170-172.",
-        "mitigation": "Snapshot the current binary for a cross-binary interleaved A/B (wave-169 method); require state=independent on every run; keep the change only on a >3% aggregate median with a winning sign test; revert otherwise; 204-test suite and 4/4 gates.",
-        "risks": "contract: per-session transcripts must stay independent and identical across sessions; dependency: generate kq8d defaults and the wave-171 per-16 head; concurrency: 2x6 and 4x6 oversubscription unchanged; state: none",
-        "why": "Wave 169 aligned bench sessions to the then-current generate defaults (down+gate). Waves 170 and 171 moved generate to head+down+gate+up, so the concurrent-session bench again measures a configuration no shipped path uses and under-reports aggregate throughput by the head and up margins."
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "588b3aa0248db921ff810a4c481841ff8e3cd59ad3dfc1bcf863f1d061f5021f",
-      "status": "in_progress",
-      "task_id": "TGE-SESSDEF",
-      "timestamp": 1797083993.41399,
-      "timestamp_str": "2026-12-12 16:59:53",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "checklists": "passed",
-      "description": "[3/3] Sessions parity rejected: enabling the kq8d head in bench sessions crashed with 0xC0000374 (STATUS_HEAP_CORRUPTION). Matrix: base down+gate 0/25; head-only 3/24 at 2x6x64 with verify-max 32; 0/15 at one session; 0/15 at verify-max 1. Both arms speculated (22-24 t/s per session), the verifier does not call the head, and down-only per-16 already runs in the base sessions, so the exact causal link is not separated. Kept the wave-169 down+gate scopes; ADR-090, measurement log, README caveat, roadmap known limit; evidence reports/w173-sessions-crash.txt. Suite 204/204; check 4/4.",
-      "files_affected": [
-        ".aikit/decisions.md",
-        "README.md",
-        "docs/measurement-log.md",
-        "docs/roadmap.md"
-      ],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-SESSDEF",
-      "timestamp": 1797086174.68866,
-      "timestamp_str": "2026-12-12 17:36:14",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "commandcode:aegean-tge",
       "delivery": {
@@ -426,6 +376,47 @@
       "task_id": "TGE-SERVE",
       "timestamp": 1797437713.0974,
       "timestamp_str": "2026-12-16 19:15:13"
+    },
+    {
+      "agent": "kilo:t3",
+      "description": "Apply HTTP server review fixes: stop-sequence truncation and streaming holdback, worker-thread connections with generation mutex, SIGPIPE/SO_SNDTIMEO/read deadline, SO_EXCLUSIVEADDRUSE, opt-in CORS, 405 consistency, chunked reject, 100-continue, stream usage, seed/max_tokens/n validation, accept backoff",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Correct OpenAI stop/usage semantics, concurrent health while generating, safer sockets, clearer errors",
+        "mitigation": "generation serialized by mutex, no kernel/model changes; measure.ps1 before/after within noise; 215 tests + live checks pass",
+        "risks": "contract: --cors opt-in, chunked rejected, n>1/max_tokens=0 rejected; concurrency: detached threads + model mutex",
+        "why": "Apply free-model subagent review findings for Aegean TGE HTTP server"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "status": "in_progress",
+      "task_id": "TGE-SERVE-HARDEN",
+      "timestamp": 1797442458.40423,
+      "timestamp_str": "2026-12-16 20:34:18",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "checklists": "passed",
+      "description": "[2/2] 4/4 AIKit gates passed (215 tests); server hardening verified live",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-SERVE-HARDEN",
+      "timestamp": 1797442460.25183,
+      "timestamp_str": "2026-12-16 20:34:20",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
     }
   ],
   "version": 1

@@ -13,6 +13,7 @@ using tge::cli::format_error_json;
 using tge::cli::format_health_json;
 using tge::cli::format_models_json;
 using tge::cli::format_text_completion_json;
+using tge::cli::format_usage_chunk;
 using tge::cli::GenerationRequest;
 using tge::cli::json_quote;
 using tge::cli::JsonValue;
@@ -119,6 +120,16 @@ TGE_TEST(generation_request_rejects_bad_fields) {
   TGE_CHECK(!parse_generation_request(root, false, request, error));
   TGE_REQUIRE(parse_json(R"({"prompt":"x","stop":["a","b","c","d","e"]})", root, error));
   TGE_CHECK(!parse_generation_request(root, false, request, error));
+  TGE_REQUIRE(parse_json(R"({"messages":[{"role":"user","content":"x"}],"n":2})", root, error));
+  TGE_CHECK(!parse_generation_request(root, true, request, error));
+  TGE_REQUIRE(parse_json(R"({"messages":[{"role":"user","content":"x"}],"max_tokens":0})", root, error));
+  TGE_CHECK(!parse_generation_request(root, true, request, error));
+  TGE_REQUIRE(parse_json(R"({"messages":[{"role":"user","content":"x"}],"stream":true,"stream_options":{"include_usage":true}})", root, error));
+  TGE_REQUIRE(parse_generation_request(root, true, request, error));
+  TGE_CHECK(request.stream && request.include_usage);
+  TGE_REQUIRE(parse_json(R"({"messages":[{"role":"user","content":"x"}],"seed":4294967296})", root, error));
+  TGE_REQUIRE(parse_generation_request(root, true, request, error));
+  TGE_CHECK(request.sampling.seed == 0U);
 }
 
 TGE_TEST(protocol_responses_are_valid_json) {
@@ -159,4 +170,10 @@ TGE_TEST(protocol_responses_are_valid_json) {
   TGE_REQUIRE(parse_json(format_error_json("bad request", "invalid_request_error"),
                          parsed, error));
   TGE_CHECK(parsed.find("error")->find("message")->string == "bad request");
+
+  TGE_REQUIRE(parse_json(format_usage_chunk("chatcmpl-1", "local-model", 1700000000, 5, 2),
+                         parsed, error));
+  TGE_CHECK(parsed.find("choices") != nullptr && parsed.find("choices")->is_array() &&
+            parsed.find("choices")->array.empty());
+  TGE_CHECK(parsed.find("usage")->find("total_tokens")->number == 7.0);
 }

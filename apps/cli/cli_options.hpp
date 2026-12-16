@@ -212,7 +212,7 @@ inline std::string command_usage(std::string_view command) {
            "                   [--alias local-model] [--context N]\n"
            "                   [--threads N] [--prefill-threads N]\n"
            "                   [--kv f32|f16|i8|auto] [--kernel kq8|float]\n"
-           "                   [--kq8d on|off]\n"
+           "                   [--kq8d on|off] [--cors on|off]\n"
            "       OpenAI-compatible HTTP server: GET /health, GET /v1/models,\n"
            "       POST /v1/chat/completions, POST /v1/completions (stream or not)\n";
   }

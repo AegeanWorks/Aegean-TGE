@@ -78,6 +78,7 @@ one before and one after, repeated two or three times when the delta is small.
 | 2026-11-01 | Continuous batching (4 KV slots, 1 model) | 8 requests × 32 tokens | sessions 42.21 t/s aggregate | 58.28 t/s (+38%), ids identical | **kept** |
 | 2026-11-02 | int8 KV cache (`--kv i8`) | Llama-3B Q4_K_M 2048 decode | 5.80 t/s | 7.63 t/s (+32% vs f32, +15% vs f16) | **kept opt-in** (KL 3.2e-4, top-1 31/31, text identical) |
 | 2026-12-16 | OpenAI-compatible HTTP server (`tge serve`) | feature addition, no kernel path touched; `measure.ps1` before/after diff | no server; CLI `generate` only | `/health`, `/v1/models`, `/v1/chat/completions` + `/v1/completions` (stream/non-stream); live SmolLM2-135M-Q8_0 chat 2+2 -> "2 + 2 is 4." (19 prompt / 8 completion); tests 208 -> 215 | **kept** (measure diff is run noise, no kernel change) |
+| 2026-12-16 | HTTP server hardening (`tge serve` fixes from review) | feature/correctness, no kernel or generation-loop change; `measure.ps1` before/after | same selected kernels; before gemv 1.330 ms 25.24 t/s, mem read 58.59 GB/s | after gemv 1.412 ms 23.76 t/s, mem read 53.59 GB/s (within documented ±20% machine noise); stop-leak fixed, thread-per-connection with model mutex, SIGPIPE ignored, SO_SNDTIMEO/read deadline, CORS opt-in, 405 consistency, chunked reject, 100-continue, stream usage, seed/max_tokens/n validation; tests 215 | **kept** |
 
 ## 1. f32 GEMM
 
@@ -13820,3 +13821,29 @@ events ending in `data: [DONE]`; `/v1/completions` "The capital of France is"
 with `stop: "."` -> " Paris" (5 prompt / 2 completion tokens); malformed
 request returned 400 with an OpenAI-style error body. Tests: 208 -> 215 cases,
 all passing.
+
+## 2026-12-16 - HTTP server hardening
+
+Review-driven, speed-neutral fixes confined to the HTTP/protocol layer
+(`apps/cli/server.hpp`, `apps/cli/chat_protocol.hpp`, `serve` flags in
+`apps/cli/main.cpp`); no model, sampling, tokenizer, or kernel code changed.
+Baseline `measure.ps1` before the first edit and after the change kept the same
+kernel selection (`avx2-fma`, 16 logical, 12 decode threads); the ~6-9% spread
+in `gemv`/`batch` numbers is the documented ±20% run noise.
+
+Changes: stop sequences are now cut correctly in non-streaming responses and
+streaming holds back the longest partial stop sequence; connections run on
+detached worker threads (health/models stay responsive) with a mutex
+serializing KV-cache generation; POSIX `SIGPIPE` is ignored / `MSG_NOSIGNAL`
+used; `SO_SNDTIMEO` and a 30 s request deadline bound slow clients; Windows
+listeners use `SO_EXCLUSIVEADDRUSE`; CORS is opt-in (`--cors on`); 405s are
+consistent across alias paths; chunked transfer-encoding is rejected with a
+clear message and `Expect: 100-continue` is answered; `stream_options.include_usage`
+adds a final usage chunk; `seed`, `max_tokens`, and `n` validation fixed; accept
+errors back off instead of spinning.
+
+Live check (SmolLM2-135M-Instruct-Q8_0, port 8099): chat stop `4` returned
+`2 + 2 is ` with `finish_reason: stop`; streaming with `include_usage` produced
+a usage chunk and `[DONE]` with no leaked stop byte; `POST /v1/models` and
+`GET /chat/completions` returned 405; chunked request returned 400; `/health`
+answered in 6 ms while a 64-token completion was running. Tests 215/215 pass.

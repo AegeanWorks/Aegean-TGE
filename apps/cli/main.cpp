@@ -159,6 +159,7 @@ void print_usage(std::FILE* stream = stdout) {
       "        --kv T           KV cache type: f32|f16|i8|auto (default f32)\n"
       "        --kernel kq8|float  prefill kernel (default kq8)\n"
       "        --kq8d on|off    integer decode scopes (default on)\n"
+      "        --cors on|off    send CORS headers for browser clients (default off)\n"
       "  fidelity [opts]      full-scalar oracle vs selected kernels, teacher-forced\n"
       "        --model PATH --corpus PATH\n"
       "        --vnni           compare against the VNNI batch kernels\n"
@@ -3369,6 +3370,14 @@ int run_serve(int argc, char** argv) {
         options.kq8d = true;
       } else if (std::strcmp(value, "off") == 0) {
         options.kq8d = false;
+      } else {
+        ok = false;
+      }
+    } else if (std::strcmp(flag, "--cors") == 0) {
+      if (std::strcmp(value, "on") == 0) {
+        options.cors = true;
+      } else if (std::strcmp(value, "off") == 0) {
+        options.cors = false;
       } else {
         ok = false;
       }

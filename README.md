@@ -77,11 +77,15 @@ matching so user text cannot forge turns) and `POST /v1/completions` accepts a
 raw prompt. Both generation endpoints support `max_tokens`
 (`max_completion_tokens`), `temperature`, `top_p`, `top_k`, `min_p`,
 `repeat_penalty`, `penalty_window`, `seed`, `stop` (up to 4 strings) and
-`stream` (Server-Sent Events with `data: [DONE]`). `--host`, `--port`,
-`--alias`, `--context`, `--threads`, `--prefill-threads`, `--kv`, `--kernel` and
-`--kq8d` mirror the `generate` options. Requests are served one at a time; a
-request larger than the remaining context is clamped to the window and finishes
-with `finish_reason: "length"`.
+`stream` (Server-Sent Events with `data: [DONE]`, plus
+`stream_options.include_usage` for a final usage chunk). `--host`, `--port`,
+`--alias`, `--context`, `--threads`, `--prefill-threads`, `--kv`, `--kernel`,
+`--kq8d` and `--cors on|off` (CORS headers for browser clients; off by default)
+mirror the `generate` options. Connections are handled on worker threads so
+`/health` and `/v1/models` stay responsive while a request generates; model
+generation itself is serialized on the single KV cache. A request larger than
+the remaining context is clamped to the window and finishes with
+`finish_reason: "length"`.
 
 `tge bench gemv` measures the decode shape in isolation: one activation vector
 through a weight matrix, streamed once. `tge bench gemm` measures prompt
