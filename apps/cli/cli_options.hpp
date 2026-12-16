@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cerrno>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <limits>
@@ -122,11 +124,144 @@ inline double kl_from_unnormalized(const double* reference,
   return kl;
 }
 
-/// Throughput column for the bench tables. A kernel that finishes within one
-/// steady_clock tick measures as 0 seconds; dividing by that produced inf/NaN
-/// in the GFLOPS column. Pure so the guard is unit-testable without a benchmark.
+/// Rate column for timed loops. A measurement that finishes within one
+/// steady_clock tick reads 0 seconds; dividing by it produced inf/NaN rates.
+/// Pure so the guard is unit-testable without a benchmark.
+inline double per_second(double count, double seconds) {
+  return seconds > 0.0 ? count / seconds : 0.0;
+}
+
+/// Throughput column for the bench tables.
 inline double throughput_gflops(double flops, double seconds) {
-  return seconds > 0.0 ? flops / seconds / 1e9 : 0.0;
+  return per_second(flops / 1e9, seconds);
+}
+
+/// Strict integer parser shared by every CLI flag. Out-of-range values used to
+/// wrap through `strtol` and `static_cast<int>` (Windows `long` is 32-bit),
+/// silently turning `--context 9999999999` into a negative/default value.
+inline bool parse_int(const char* text, int& value) {
+  if (text == nullptr || *text == '\0') {
+    return false;
+  }
+  errno = 0;
+  char* end = nullptr;
+  const long parsed = std::strtol(text, &end, 10);
+  if (end == text || *end != '\0' || errno == ERANGE) {
+    return false;
+  }
+  if (parsed < std::numeric_limits<int>::min() ||
+      parsed > std::numeric_limits<int>::max()) {
+    return false;
+  }
+  value = static_cast<int>(parsed);
+  return true;
+}
+
+/// Strict finite float parser shared by every CLI flag. `1e999` used to pass
+/// as +infinity; sampling then mapped every logit to 1.0 and sampled uniformly.
+inline bool parse_float(const char* text, float& value) {
+  if (text == nullptr || *text == '\0') {
+    return false;
+  }
+  errno = 0;
+  char* end = nullptr;
+  const double parsed = std::strtod(text, &end);
+  if (end == text || *end != '\0' || errno == ERANGE) {
+    return false;
+  }
+  if (!std::isfinite(parsed)) {
+    return false;
+  }
+  const float narrowed = static_cast<float>(parsed);
+  if (!std::isfinite(narrowed)) {
+    return false;
+  }
+  value = narrowed;
+  return true;
+}
+
+/// One `--kq8d` scope set. Shared by `generate` and `fidelity`: the parser was
+/// duplicated verbatim between the two commands and could drift on new scopes.
+struct Kq8dScopes {
+  bool head = false;
+  bool down = false;
+  bool attn = false;
+  bool ffn = false;
+  bool gate = false;
+  bool up = false;
+};
+
+inline bool apply_kq8d_scopes(std::string_view value, Kq8dScopes& scopes) {
+  scopes = Kq8dScopes{};
+  if (value.empty()) {
+    return false;
+  }
+  if (value == "off") {
+    return true;
+  }
+  std::size_t pos = 0;
+  while (pos <= value.size()) {
+    const std::size_t comma = value.find(',', pos);
+    const std::string_view token =
+        value.substr(pos, comma == std::string_view::npos
+                              ? std::string_view::npos
+                              : comma - pos);
+    if (token == "head") {
+      scopes.head = true;
+    } else if (token == "down") {
+      scopes.down = true;
+    } else if (token == "attn") {
+      scopes.attn = true;
+    } else if (token == "ffn") {
+      scopes.ffn = true;
+    } else if (token == "gate") {
+      scopes.gate = true;
+    } else if (token == "up") {
+      scopes.up = true;
+    } else {
+      return false;
+    }
+    if (comma == std::string_view::npos) {
+      break;
+    }
+    pos = comma + 1;
+  }
+  return true;
+}
+
+/// One `bench batch --kernel` selection. Unknown names used to leave every
+/// flag false and silently run the default kernel, corrupting A/B baselines.
+struct BatchKernelSelection {
+  bool vnni = false;
+  bool kq8 = false;
+  bool kq8d = false;
+  bool kq8x2 = false;
+  bool tiled = false;
+  bool tiled4 = false;
+  bool tiled3x4 = false;
+};
+
+inline bool apply_batch_kernel(std::string_view value,
+                               BatchKernelSelection& selection) {
+  selection = BatchKernelSelection{};
+  if (value == "vnni") {
+    selection.vnni = true;
+  } else if (value == "kq8") {
+    selection.kq8 = true;
+  } else if (value == "kq8d") {
+    selection.kq8d = true;
+  } else if (value == "kq8x2") {
+    selection.kq8x2 = true;
+  } else if (value == "tiled") {
+    selection.tiled = true;
+  } else if (value == "tiled4") {
+    selection.tiled4 = true;
+  } else if (value == "tiled3x4") {
+    selection.tiled3x4 = true;
+  } else {
+    return false;
+  }
+  return true;
 }
 
 /// --prompt-file may not be combined with --prompt or --tokens. Returns an empty
@@ -219,7 +354,8 @@ inline std::string command_usage(std::string_view command) {
   if (command == "fidelity") {
     return "usage: tge fidelity --model PATH --corpus PATH\n"
            "                      [--context N] [--tokens N] [--kv f32|f16|i8|auto]\n"
-           "                      [--kernel kq8|float] [--kq8d head|down|head,down]\n"
+           "                      [--kernel kq8|float]\n"
+           "                      [--kq8d head|down|attn|ffn|gate|up|head,down|off]\n"
            "                      [--gpu auto|off|on] [--sparse]\n";
   }
   if (command == "bench") {

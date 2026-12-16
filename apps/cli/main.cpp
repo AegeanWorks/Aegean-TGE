@@ -44,6 +44,9 @@ namespace {
 
 using tge::cli::bigram_chain_draft;
 using tge::cli::gapped_draft;
+using tge::cli::parse_float;
+using tge::cli::parse_int;
+using tge::cli::per_second;
 using tge::cli::prompt_lookup_draft;
 using tge::cli::skip_locked_draft;
 
@@ -89,6 +92,7 @@ void print_usage(std::FILE* stream = stdout) {
       "        --model PATH --sessions N --tokens N --threads N --context N\n"
       "        --kv T           KV cache type: f32|f16|i8|auto (default f32)\n"
       "        --pin-threads 1|0  pin decode workers to P-cores (default 0)\n"
+      "        --verify-max N   cap draft verification width (default 32)\n"
       "  bench continuous [opts] continuous batching over N KV slots\n"
       "        --model PATH --requests N --tokens N --threads N\n"
       "        --sequences N|auto  KV slots; auto sizes from live headroom\n"
@@ -110,7 +114,7 @@ void print_usage(std::FILE* stream = stdout) {
       "        --context N      KV cache length (default 4096, capped by model)\n"
       "        --vocabulary M   auto|eager|lazy tokenizer parsing (default auto)\n"
       "        --tokenizer-cache  opt-in tokenizer state sidecar (TTFT)\n"
-      "        --tokenizer-cache-dir PATH  sidecar directory (default temp)\n"
+      "        --tokenizer-cache-dir PATH  sidecar directory (implies --tokenizer-cache)\n"
       "        --temp T         sampling temperature; 0 is greedy (default 0)\n"
       "        --top-k N        keep the N best tokens (default off)\n"
       "        --top-p P        nucleus probability mass (default 1.0)\n"
@@ -254,12 +258,17 @@ int command_gemm_bench(int m, int n, int k, int repeat, int threads,
   // to attribute its speed.
   tge::cpu::GemmFn chosen = set.gemm_f32;
   const char* chosen_name = set.gemm_name.c_str();
-  if (std::strcmp(kernel, "unpacked") == 0) {
+  if (std::strcmp(kernel, "packed") == 0) {
+    // defaults to the selected production kernel
+  } else if (std::strcmp(kernel, "unpacked") == 0) {
     chosen = &tge::cpu::gemm_avx2_unpacked;
     chosen_name = "unpacked";
   } else if (std::strcmp(kernel, "unblocked") == 0) {
     chosen = &tge::cpu::gemm_avx2_unblocked;
     chosen_name = "packed-noblock";
+  } else {
+    std::fprintf(stderr, "bench gemm: --kernel takes packed|unpacked|unblocked\n");
+    return 2;
   }
 
   const std::size_t a_count = static_cast<std::size_t>(m) * k;
@@ -786,7 +795,7 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
 
   std::printf("prefill  : %zu tokens in %.2f ms (%.1f tok/s)\n", prompt.size(),
               prefill_seconds * 1e3,
-              static_cast<double>(prompt.size()) / prefill_seconds);
+              per_second(static_cast<double>(prompt.size()), prefill_seconds));
   {
     const double mv_ms =
         static_cast<double>(model->phase_matvec_ns()) / 1e6;
@@ -1468,9 +1477,9 @@ int command_batch_bench(int rows, int cols, int tokens, int repeat,
   }
   // k_format: 0 = Q8_0, 40 = Q4_0, 4 = Q4_K, 5 = Q5_K, 6 = Q6_K,
   // 50 = Q5_0, 51 = Q5_1.
-  // Bench notes: inputs come from
-  // AlignedBuffer (32-byte aligned), so kernels measured here never see the
-  // 16-byte operator-new alignment of model buffers — see §28i.
+  // Bench notes: inputs come from AlignedBuffer (32-byte aligned), so kernels
+  // measured here never see the 16-byte operator-new alignment of model
+  // buffers.
   const bool use_k = k_format == 40 || k_format == 4 || k_format == 5 ||
                      k_format == 6 || k_format == 50 || k_format == 51;
   if ((k_format == 4 || k_format == 5 || k_format == 6) && cols % 256 != 0) {
@@ -2423,16 +2432,6 @@ int command_info(bool json) {
   return 0;
 }
 
-bool parse_int(const char* text, int& value) {
-  char* end = nullptr;
-  const long parsed = std::strtol(text, &end, 10);
-  if (end == text || *end != '\0') {
-    return false;
-  }
-  value = static_cast<int>(parsed);
-  return true;
-}
-
 std::vector<int> parse_token_list(const char* text) {
   std::vector<int> tokens;
   const char* cursor = text;
@@ -2452,16 +2451,6 @@ std::vector<int> parse_token_list(const char* text) {
     cursor = end;
   }
   return tokens;
-}
-
-bool parse_float(const char* text, float& value) {
-  char* end = nullptr;
-  const double parsed = std::strtod(text, &end);
-  if (end == text || *end != '\0') {
-    return false;
-  }
-  value = static_cast<float>(parsed);
-  return true;
 }
 
 int run_generate(int argc, char** argv) {
@@ -2618,6 +2607,7 @@ int run_generate(int argc, char** argv) {
       ok = parse_int(value, prefill_threads);
     } else if (std::strcmp(flag, "--tokenizer-cache-dir") == 0) {
       tokenizer_cache_dir = value;
+      tokenizer_cache = true;
       ok = !tokenizer_cache_dir.empty();
     } else if (std::strcmp(flag, "--pin-threads") == 0) {
       ok = parse_int(value, pin_threads) &&
@@ -2683,48 +2673,18 @@ int run_generate(int argc, char** argv) {
         return 2;
       }
     } else if (std::strcmp(flag, "--kq8d") == 0) {
-      kq8d_head = false;
-      kq8d_down = false;
-      kq8d_attn = false;
-      kq8d_ffn = false;
-      kq8d_gate = false;
-      kq8d_up = false;
-      const std::string scopes(value);
-      std::size_t pos = 0;
-      bool ok_scopes = !scopes.empty();
-      while (ok_scopes && pos <= scopes.size()) {
-        const std::size_t comma = scopes.find(',', pos);
-        const std::string token =
-            scopes.substr(pos, comma == std::string::npos
-                                   ? std::string::npos
-                                   : comma - pos);
-        if (token == "head") {
-          kq8d_head = true;
-        } else if (token == "down") {
-          kq8d_down = true;
-        } else if (token == "attn") {
-          kq8d_attn = true;
-        } else if (token == "ffn") {
-          kq8d_ffn = true;
-        } else if (token == "gate") {
-          kq8d_gate = true;
-        } else if (token == "up") {
-          kq8d_up = true;
-        } else if (token == "off" && scopes == "off") {
-          // all scopes false already
-        } else {
-          ok_scopes = false;
-        }
-        if (comma == std::string::npos) {
-          break;
-        }
-        pos = comma + 1;
-      }
-      if (!ok_scopes) {
+      tge::cli::Kq8dScopes scopes;
+      if (!tge::cli::apply_kq8d_scopes(value, scopes)) {
         std::fprintf(stderr,
                      "generate: --kq8d takes head|down|attn|ffn|gate|up|head,down|off\n");
         return 2;
       }
+      kq8d_head = scopes.head;
+      kq8d_down = scopes.down;
+      kq8d_attn = scopes.attn;
+      kq8d_ffn = scopes.ffn;
+      kq8d_gate = scopes.gate;
+      kq8d_up = scopes.up;
     } else if (std::strcmp(flag, "--top-k") == 0) {
       ok = parse_int(value, sampling.top_k);
     } else if (std::strcmp(flag, "--temp") == 0) {
@@ -2848,8 +2808,12 @@ int run_gemm_bench(int argc, char** argv, int first) {
     } else if (std::strcmp(flag, "--threads") == 0) {
       ok = parse_int(value, threads);
     } else if (std::strcmp(flag, "--kernel") == 0) {
-      kernel = value;
-      ok = true;
+      ok = std::strcmp(value, "packed") == 0 ||
+           std::strcmp(value, "unpacked") == 0 ||
+           std::strcmp(value, "unblocked") == 0;
+      if (ok) {
+        kernel = value;
+      }
     } else {
       std::fprintf(stderr, "bench gemm: unknown option '%s'\n", flag);
       return 2;
@@ -3230,48 +3194,18 @@ int run_fidelity(int argc, char** argv) {
         return 2;
       }
     } else if (std::strcmp(flag, "--kq8d") == 0) {
-      kq8d_head = false;
-      kq8d_down = false;
-      kq8d_attn = false;
-      kq8d_ffn = false;
-      kq8d_gate = false;
-      kq8d_up = false;
-      const std::string scopes(value);
-      std::size_t pos = 0;
-      bool ok_scopes = !scopes.empty();
-      while (ok_scopes && pos <= scopes.size()) {
-        const std::size_t comma = scopes.find(',', pos);
-        const std::string token =
-            scopes.substr(pos, comma == std::string::npos
-                                   ? std::string::npos
-                                   : comma - pos);
-        if (token == "head") {
-          kq8d_head = true;
-        } else if (token == "down") {
-          kq8d_down = true;
-        } else if (token == "attn") {
-          kq8d_attn = true;
-        } else if (token == "ffn") {
-          kq8d_ffn = true;
-        } else if (token == "gate") {
-          kq8d_gate = true;
-        } else if (token == "up") {
-          kq8d_up = true;
-        } else if (token == "off" && scopes == "off") {
-          // all scopes false already
-        } else {
-          ok_scopes = false;
-        }
-        if (comma == std::string::npos) {
-          break;
-        }
-        pos = comma + 1;
-      }
-      if (!ok_scopes) {
+      tge::cli::Kq8dScopes scopes;
+      if (!tge::cli::apply_kq8d_scopes(value, scopes)) {
         std::fprintf(stderr,
                      "fidelity: --kq8d takes head|down|attn|ffn|gate|up|head,down|off\n");
         return 2;
       }
+      kq8d_head = scopes.head;
+      kq8d_down = scopes.down;
+      kq8d_attn = scopes.attn;
+      kq8d_ffn = scopes.ffn;
+      kq8d_gate = scopes.gate;
+      kq8d_up = scopes.up;
     } else if (std::strcmp(flag, "--sparse-window") == 0) {
       ok = parse_int(value, sparse.window);
     } else if (std::strcmp(flag, "--sparse-stride") == 0) {
@@ -3321,10 +3255,6 @@ int run_serve(int argc, char** argv) {
   bool kv_auto = false;
   for (int index = 2; index < argc; ++index) {
     const char* flag = argv[index];
-    if (std::strcmp(flag, "--help") == 0 || std::strcmp(flag, "-h") == 0) {
-      std::printf("%s", tge::cli::command_usage("serve").c_str());
-      return 0;
-    }
     if (index + 1 >= argc) {
       std::fprintf(stderr, "serve: '%s' needs a value\n", flag);
       return 2;
@@ -3590,7 +3520,7 @@ int dispatch_main(int argc, char** argv) {
         if (std::strcmp(value, "auto") == 0) {
           sequences = 0;
         } else {
-          ok = parse_int(value, sequences);
+          ok = parse_int(value, sequences) && sequences >= 0;
         }
       }
       else if (std::strcmp(flag, "--context") == 0) ok = parse_int(value, context);
@@ -3719,13 +3649,7 @@ int dispatch_main(int argc, char** argv) {
   if (command == "bench") {
     if (argc >= 3 && std::strcmp(argv[2], "batch") == 0) {
       int rows = 4864, cols = 896, tokens = 64, repeat = 5;
-      bool use_vnni = false;
-        bool use_kq8 = false;
-        bool use_kq8d = false;
-      bool use_kq8x2 = false;
-      bool use_tiled = false;
-      bool use_tiled4 = false;
-      bool use_tiled3x4 = false;
+      tge::cli::BatchKernelSelection kernel;
       int k_format = 0;
       for (int index = 3; index < argc; index += 2) {
         const char* flag = argv[index];
@@ -3740,13 +3664,7 @@ int dispatch_main(int argc, char** argv) {
         else if (std::strcmp(flag, "--tokens") == 0) ok = parse_int(value, tokens);
         else if (std::strcmp(flag, "--repeat") == 0) ok = parse_int(value, repeat);
         else if (std::strcmp(flag, "--kernel") == 0) {
-          use_vnni = std::strcmp(value, "vnni") == 0;
-          use_kq8 = std::strcmp(value, "kq8") == 0;
-          use_kq8d = std::strcmp(value, "kq8d") == 0;
-          use_kq8x2 = std::strcmp(value, "kq8x2") == 0;
-          use_tiled = std::strcmp(value, "tiled") == 0;
-          use_tiled4 = std::strcmp(value, "tiled4") == 0;
-          use_tiled3x4 = std::strcmp(value, "tiled3x4") == 0;
+          ok = tge::cli::apply_batch_kernel(value, kernel);
         }
         else if (std::strcmp(flag, "--format") == 0) {
           if (std::strcmp(value, "q4k") == 0) {
@@ -3768,9 +3686,23 @@ int dispatch_main(int argc, char** argv) {
         else { std::fprintf(stderr, "bench batch: unknown option '%s'\n", flag); return 2; }
         if (!ok) { std::fprintf(stderr, "bench batch: invalid value for '%s'\n", flag); return 2; }
       }
-      return command_batch_bench(rows, cols, tokens, repeat, use_vnni,
-                                 use_kq8, use_kq8d, use_kq8x2, k_format,
-                                 use_tiled, use_tiled4, use_tiled3x4);
+      const bool k_quant_format = k_format != 0;
+      if (kernel.vnni && k_quant_format) {
+        std::fprintf(stderr,
+                     "bench batch: --kernel vnni applies only to --format q8\n");
+        return 2;
+      }
+      if (!kernel.vnni &&
+          (kernel.kq8 || kernel.kq8d || kernel.kq8x2 || kernel.tiled ||
+           kernel.tiled4 || kernel.tiled3x4) &&
+          !k_quant_format) {
+        std::fprintf(stderr,
+                     "bench batch: selected kernel needs a K-quant --format\n");
+        return 2;
+      }
+      return command_batch_bench(rows, cols, tokens, repeat, kernel.vnni,
+                                 kernel.kq8, kernel.kq8d, kernel.kq8x2, k_format,
+                                 kernel.tiled, kernel.tiled4, kernel.tiled3x4);
     }
     if (argc >= 3 && std::strcmp(argv[2], "mem") == 0) {
       return run_mem_bench(argc, argv, 3);

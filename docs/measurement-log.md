@@ -80,6 +80,7 @@ one before and one after, repeated two or three times when the delta is small.
 | 2026-12-16 | OpenAI-compatible HTTP server (`tge serve`) | feature addition, no kernel path touched; `measure.ps1` before/after diff | no server; CLI `generate` only | `/health`, `/v1/models`, `/v1/chat/completions` + `/v1/completions` (stream/non-stream); live SmolLM2-135M-Q8_0 chat 2+2 -> "2 + 2 is 4." (19 prompt / 8 completion); tests 208 -> 215 | **kept** (measure diff is run noise, no kernel change) |
 | 2026-12-16 | HTTP server hardening (`tge serve` fixes from review) | feature/correctness, no kernel or generation-loop change; `measure.ps1` before/after | same selected kernels; before gemv 1.330 ms 25.24 t/s, mem read 58.59 GB/s | after gemv 1.412 ms 23.76 t/s, mem read 53.59 GB/s (within documented ±20% machine noise); stop-leak fixed, thread-per-connection with model mutex, SIGPIPE ignored, SO_SNDTIMEO/read deadline, CORS opt-in, 405 consistency, chunked reject, 100-continue, stream usage, seed/max_tokens/n validation; tests 215 | **kept** |
 | 2026-12-16 | GGUF/memory review hardening (KV overflow guards, config/alignment checks) | correctness/safety, no kernel or generation-loop change; `measure.ps1` before/after | same selected kernels; before gemv 1.399 ms 23.98 t/s, mem read 55.55 GB/s | after gemv 1.332 ms 25.19 t/s, mem read 54.76 GB/s (within documented +/-20% noise); plan KV overflow rejected, oversized kv_dim rejected, gguf alignment guard; tests 215 -> 217 | **kept** |
+| 2026-12-16 | CLI review hardening (strict flag parsing, shared kq8d/bench parsers, guards) | correctness/UX, parse/validation paths only; `measure.ps1` before/after | same selected kernels; before gemv 1.510 ms 22.23 t/s, mem read 55.06 GB/s | after gemv 1.367 ms 24.56 t/s, mem read 56.61 GB/s (within documented +/-20% noise); parse_int/parse_float reject overflow and non-finite values, kq8d parser deduped, bench kernel names validated, sequences>=0, prefill rate guarded, tokenizer-cache-dir implies cache; tests 217 -> 221 | **kept** |
 
 ## 1. f32 GEMM
 
@@ -13866,3 +13867,29 @@ against zero alignment and uint64 overflow. Added two regression tests
 (plan overflow, oversized kv_dim). `measure.ps1` diff: gemv 1.399 ms -> 1.332 ms
 (23.98 -> 25.19 t/s), mem read 55.55 -> 54.76 GB/s, same kernels (within
 documented +/-20% noise). Tests 217/217 pass.
+
+## 2026-12-16 - CLI review hardening
+
+Review-driven, speed-neutral fixes confined to CLI parsing, usage text, scripts
+and the sampling validator (`apps/cli/cli_options.hpp`, `apps/cli/main.cpp`,
+`src/models/sampling.cpp`); no kernel, tokenizer, or decode-loop code changed.
+`scripts/measure.ps1` before the first edit and after the change selected the
+same kernels (`avx2-fma`, 16 logical, 12 decode threads) and moved within the
+documented +/-20% machine noise.
+
+Changes: `parse_int` and `parse_float` moved into `cli_options.hpp` as strict
+parsers that reject overflow (`--context 9999999999`), garbage, and non-finite
+values (`--temp 1e999`); sampling validation now rejects non-finite temperature
+as well as NaN. The duplicated `--kq8d` scope parsers in `generate` and
+`fidelity` now share `apply_kq8d_scopes`. `bench gemm --kernel` and
+`bench batch --kernel` validate names instead of silently falling back to the
+default kernel, and `bench batch` rejects a kernel whose format branch would
+ignore it (e.g. `--kernel kq8` with q8). `bench continuous --sequences` rejects
+negative values. Removed the dead serve `--help` branch, added `--verify-max`
+to the top-level sessions usage, corrected the fidelity focused help scopes,
+guarded the prefill tok/s division with `per_second`, made
+`--tokenizer-cache-dir` imply `--tokenizer-cache`, dropped a stale comment
+cross-reference, and updated `scripts/env.ps1` (newest toolchain first, accept
+an existing `g++` on PATH) plus README prerequisites/test count. Added 4 tests
+(221 total). Live checks: overflow/inf/kernel/sequences flags exit 2 with a
+clear message; `bench gemm --kernel packed` runs.

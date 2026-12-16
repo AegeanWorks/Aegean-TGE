@@ -258,6 +258,64 @@ TGE_TEST(cli_throughput_guards_zero_seconds) {
   const double negative = tge::cli::throughput_gflops(2e9, -1.0);
   TGE_CHECK(std::isfinite(negative));
   TGE_CHECK(negative >= 0.0);
+  TGE_CHECK(tge::cli::per_second(100.0, 2.0) == 50.0);
+  TGE_CHECK(tge::cli::per_second(100.0, 0.0) == 0.0);
+  TGE_CHECK(tge::cli::per_second(100.0, -1.0) == 0.0);
+}
+
+TGE_TEST(cli_parse_int_rejects_overflow_and_garbage) {
+  using tge::cli::parse_int;
+  int value = 0;
+  TGE_CHECK(parse_int("42", value) && value == 42);
+  TGE_CHECK(parse_int("-7", value) && value == -7);
+  TGE_CHECK(!parse_int("", value));
+  TGE_CHECK(!parse_int(nullptr, value));
+  TGE_CHECK(!parse_int("12x", value));
+  TGE_CHECK(!parse_int("9999999999", value));
+  TGE_CHECK(!parse_int("-9999999999", value));
+}
+
+TGE_TEST(cli_parse_float_rejects_non_finite_values) {
+  using tge::cli::parse_float;
+  float value = 0.0F;
+  TGE_CHECK(parse_float("0.75", value) && value > 0.74F && value < 0.76F);
+  TGE_CHECK(!parse_float("", value));
+  TGE_CHECK(!parse_float(nullptr, value));
+  TGE_CHECK(!parse_float("1.5x", value));
+  TGE_CHECK(!parse_float("nan", value));
+  TGE_CHECK(!parse_float("inf", value));
+  TGE_CHECK(!parse_float("1e999", value));
+}
+
+TGE_TEST(cli_kq8d_scopes_parse_all_scopes) {
+  using tge::cli::apply_kq8d_scopes;
+  using tge::cli::Kq8dScopes;
+  Kq8dScopes scopes;
+  TGE_CHECK(apply_kq8d_scopes("off", scopes));
+  TGE_CHECK(!scopes.head && !scopes.down && !scopes.attn && !scopes.ffn &&
+            !scopes.gate && !scopes.up);
+  TGE_CHECK(apply_kq8d_scopes("head,down", scopes));
+  TGE_CHECK(scopes.head && scopes.down && !scopes.attn);
+  TGE_CHECK(apply_kq8d_scopes("attn,ffn,gate,up", scopes));
+  TGE_CHECK(scopes.attn && scopes.ffn && scopes.gate && scopes.up &&
+            !scopes.head && !scopes.down);
+  TGE_CHECK(!apply_kq8d_scopes("", scopes));
+  TGE_CHECK(!apply_kq8d_scopes("head,", scopes));
+  TGE_CHECK(!apply_kq8d_scopes("bogus", scopes));
+  TGE_CHECK(!apply_kq8d_scopes("head,off", scopes));
+}
+
+TGE_TEST(cli_batch_kernel_rejects_unknown_names) {
+  using tge::cli::apply_batch_kernel;
+  using tge::cli::BatchKernelSelection;
+  BatchKernelSelection kernel;
+  TGE_CHECK(apply_batch_kernel("kq8d", kernel));
+  TGE_CHECK(kernel.kq8d && !kernel.kq8 && !kernel.vnni);
+  TGE_CHECK(apply_batch_kernel("tiled3x4", kernel));
+  TGE_CHECK(kernel.tiled3x4 && !kernel.tiled && !kernel.tiled4);
+  TGE_CHECK(apply_batch_kernel("vnni", kernel));
+  TGE_CHECK(kernel.vnni && !kernel.tiled3x4);
+  TGE_CHECK(!apply_batch_kernel("foobar", kernel));
 }
 
 TGE_TEST(cli_preflight_rejects_impossible_combinations) {
@@ -314,6 +372,8 @@ TGE_TEST(cli_command_usage_is_focused) {
   TGE_CHECK(command_usage("generate").find("--model") != std::string::npos);
   TGE_CHECK(command_usage("generate").find("bench") == std::string::npos);
   TGE_CHECK(command_usage("fidelity").find("--corpus") != std::string::npos);
+  TGE_CHECK(command_usage("fidelity").find("--kq8d head|down|attn|ffn|gate|up") !=
+            std::string::npos);
   TGE_CHECK(command_usage("info").find("--json") != std::string::npos);
   TGE_CHECK(command_usage("nope").empty());
 }

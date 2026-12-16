@@ -136,8 +136,8 @@ void validate_sampling_params(const SamplingParams& params,
   // Loud errors for meaningless inputs that used to degrade silently into
   // biased draws. The documented "off" sentinels (top_k/top_p/min_p at
   // defaults, penalty 1.0, window 0) all pass.
-  if (std::isnan(params.temperature)) {
-    throw std::invalid_argument("sample_token: NaN temperature");
+  if (!std::isfinite(params.temperature)) {
+    throw std::invalid_argument("sample_token: temperature must be finite");
   }
   if (params.top_k < 0) {
     throw std::invalid_argument("sample_token: negative top_k");

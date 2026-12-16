@@ -447,6 +447,9 @@ TGE_TEST(sampling_rejects_invalid_params) {
   params.temperature = nan;
   TGE_CHECK(throws(params));
   params = tge::models::SamplingParams{};
+  params.temperature = inf;
+  TGE_CHECK(throws(params));
+  params = tge::models::SamplingParams{};
   params.repeat_penalty = 0.0F;
   TGE_CHECK(throws(params));
   params = tge::models::SamplingParams{};
