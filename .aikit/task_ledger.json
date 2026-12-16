@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1797442518.34042,
-    "completed_head": "1f0319f737eacdd10877307ad2be024f6d6a6335",
-    "completed_tree": "d319b6e8444dd794ba4dec61417ef379ec504ba7",
+    "completed_at": 1797445664.57479,
+    "completed_head": "f63b1b75fefa8b9c26995dae4194e31e05e462c3",
+    "completed_tree": "1da5f8d040ba9f47d895e9c5f0a4874215438271",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797449710.0689,
+    "lease_until": 1797452850.17425,
     "owner": "kilo:t3",
     "started_by": "kilo:t3",
     "status": "completed",
-    "task_id": "TGE-SERVE-HARDEN",
-    "updated_at": 1797442510.0689,
+    "task_id": "TGE-MEM-SAFETY",
+    "updated_at": 1797445650.17425,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,52 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "commandcode:aegean-tge",
-      "chore": true,
-      "description": "wave 173 addendum: an up-only sessions build also crashed 1/20, so the trigger is any additional kq8d scope, not the head specifically; docs updated",
-      "phase": "chore",
-      "phase_num": 1,
-      "status": "completed",
-      "task_id": "chore-1797086586",
-      "timestamp": 1797086586.43422,
-      "timestamp_str": "2026-12-12 17:43:06"
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "chore": true,
-      "description": "wave 173 root-cause addendum: base scopes clean at 2x6x192 (0/12); head changes the seed-128 stream at token 11; the fault is the sessions fused multi-row path, not the kq8d kernel",
-      "phase": "chore",
-      "phase_num": 1,
-      "status": "completed",
-      "task_id": "chore-1797088362",
-      "timestamp": 1797088362.38601,
-      "timestamp_str": "2026-12-12 18:12:42"
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "description": "[1/3] Replace the reused thread_local activation scratch in gemv_dequant_kq8_row_avx2 and the grouped row entry with a call-local std::vector; keep numerics and the batch/prefill entries unchanged. [2/3] Stress 4x6 and 2x6 sessions (old crash rate 11/40 at 4x6), verify ids and the 204-test suite, then enable the sessions generate-default scopes (head+down+gate+up). [3/3] A/B sessions 4x6 (8/8, +8.20%, gate cleared); record ADR-091, the measurement log, README and roadmap; run aikit check.",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Removes the heap corruption (0/20 at 2x6 and 4x6 after the fix), lets sessions mirror the shipped generate scopes, and gains +8.20% aggregate (8/8, gate cleared) with identical ids.",
-        "mitigation": "Compare generate ids old vs new, run the 204-test suite, stress both failing shapes 20 runs each, interleaved A/B with the noise gate, revert on any regression.",
-        "risks": "contract: kq8d numerics/ids must stay identical; dependency: the wave-170/171 row entries; concurrency: pool workers now read a call-local heap buffer joined by parallel_for; state: none",
-        "why": "Wave 173 left bench sessions crashing with exit 0xC0000374 when four 1.5B models decoded concurrently; the isolation matrix put the kq8d row path at the center and blocked the sessions parity gain."
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "5410b9d31ede7e38c067b1eee4fe8b88ed3c8d1346cde5644455d3406e8f9733",
-      "status": "in_progress",
-      "task_id": "TGE-KQ8FIX",
-      "timestamp": 1797113078.09503,
-      "timestamp_str": "2026-12-13 01:04:38",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "commandcode:aegean-tge",
       "checklists": "passed",
@@ -420,6 +374,64 @@
       "task_id": "TGE-SERVE-HARDEN",
       "timestamp": 1797442518.34042,
       "timestamp_str": "2026-12-16 20:35:18"
+    },
+    {
+      "agent": "kilo:t3",
+      "description": "Apply GGUF/memory review fixes: reject 64-bit KV overflow in plan analyse/place, reject oversized kv_dim in read_config, guard GGUF data-offset alignment overflow; add regression tests and G-002 log",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Malformed metadata can no longer wrap memory budget arithmetic into false admission or overflow kv_dim",
+        "mitigation": "speed-neutral guards confined to planning/config/GGUF metadata paths; measure.ps1 before/after same kernels within noise; 217 tests pass",
+        "risks": "contract: malformed configs rejected earlier; no kernel or decode-loop change",
+        "why": "Apply free-model subagent review findings for Aegean TGE GGUF and memory safety"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "status": "in_progress",
+      "task_id": "TGE-MEM-SAFETY",
+      "timestamp": 1797445583.21733,
+      "timestamp_str": "2026-12-16 21:26:23",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "checklists": "passed",
+      "description": "[2/2] 4/4 AIKit gates passed (217 tests); KV overflow and config guards verified",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-MEM-SAFETY",
+      "timestamp": 1797445650.17425,
+      "timestamp_str": "2026-12-16 21:27:30",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-MEM-SAFETY' completed successfully.",
+      "head": "f63b1b75fefa8b9c26995dae4194e31e05e462c3",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-MEM-SAFETY",
+      "timestamp": 1797445664.57479,
+      "timestamp_str": "2026-12-16 21:27:44"
     }
   ],
   "version": 1
