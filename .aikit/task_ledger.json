@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1797542553.82985,
-    "completed_head": "26ee5e93110b71e73c1290f50443323b4ee09ad8",
-    "completed_tree": "2a78f326873e7e8ab328a05fba0445d575b01fcb",
+    "completed_at": 1797544380.54827,
+    "completed_head": "3d938038647aacc5a3896dcb66e7ff96d1b329ec",
+    "completed_tree": "c2a142354716eb5a4b41488c139df4b436c89df9",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797549749.88127,
+    "lease_until": 1797551577.504,
     "owner": "kilo:t3",
     "started_by": "kilo:t3",
     "status": "completed",
-    "task_id": "TGE-REVIEW3",
-    "updated_at": 1797542549.88127,
+    "task_id": "TGE-REVIEW4",
+    "updated_at": 1797544377.504,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,71 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "commandcode:aegean-tge",
-      "checklists": "passed",
-      "description": "[1/3] Fused greedy steady state now fills fused_width-1 drafts along auto_output_period when known, instead of the 4-gram lookup; lookup remains the fallback. [2/3] Dragon A/B 35.8 -> 55.16 t/s, +53.55%, 8/8, ids identical (max dev 25.21; host load failed the strict gate); 1-2 cycle 36.59 -> 113.82, +211.08% (2/2, gate cleared); prose 36.04 -> 36.48 (+1.14%, 3/4, no arming); suite 204/204. [3/3] ADR-094 + amendment to ADR-093, log, README, roadmap; check 4/4.",
-      "files_affected": [
-        "apps/cli/main.cpp",
-        "README.md",
-        "docs/measurement-log.md",
-        "docs/roadmap.md",
-        ".aikit/decisions.md"
-      ],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-PERFUSE",
-      "timestamp": 1797152077.72703,
-      "timestamp_str": "2026-12-13 11:54:37",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-PERFUSE' completed successfully.",
-      "head": "d3806440dc57faaf03c8b422c54305291c37629d",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-PERFUSE",
-      "timestamp": 1797152106.50735,
-      "timestamp_str": "2026-12-13 11:55:06"
-    },
-    {
-      "agent": "kilo:t3",
-      "description": "[1/2] Add tge serve OpenAI-compatible HTTP server: JSON/chat protocol helpers, ChatML template for Qwen2.5 models, /health, /v1/models, /v1/chat/completions, /v1/completions with SSE streaming, CLI args, tests, docs and measurement log",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "OpenAI-compatible endpoints (health, models, chat/completions, completions, streaming) over the existing Qwen2 engine without new dependencies",
-        "mitigation": "Server loads one model, clamps generation to context, validates request fields, tokenizes content without special-token matching; 215 tests pass and live SmolLM2 check succeeded",
-        "risks": "contract: new serve CLI and HTTP surface; dependency: stdlib/WinSock (ws2_32); concurrency: single-request sequential server; state: none",
-        "why": "Expose Aegean TGE as an HTTP server so clients and launchers such as GGUF-Run can use it like llama-server"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "1f26df63c837a21c5215836e1a1ff06c4f9e307b02f494e96d47aa9b120b40a1",
-      "status": "in_progress",
-      "task_id": "TGE-SERVE",
-      "timestamp": 1797437683.73476,
-      "timestamp_str": "2026-12-16 19:14:43",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "kilo:t3",
       "checklists": "passed",
@@ -409,6 +344,64 @@
       "task_id": "TGE-REVIEW3",
       "timestamp": 1797542553.82985,
       "timestamp_str": "2026-12-18 00:22:33"
+    },
+    {
+      "agent": "kilo:t3",
+      "description": "Apply core engine/memory safety review findings: move shared-prefix cache and per-sequence prefix records into Qwen2 instance state with pending-slot exception cleanup and batch last_logits clear; honour place().max_sessions in load; validate config metadata int ranges/feed_forward_length/vocab size; serialize Vulkan init/shutdown/dispatch with a backend mutex; 4 regression tests",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "No cross-model KV reuse or data race on prefix cache, failed prefill cannot publish stale logits, impossible session counts fail at load, malformed config integers rejected, Vulkan backend state serialized",
+        "mitigation": "changes confined to prefix/prefill control path, load admission, config validation and GPU dispatch guard; 236 unit cases + 8 CTest pass; measure.ps1 before/after same kernels within noise; G-002 logged",
+        "risks": "contract: load rejects out-of-range metadata and over-planned sessions; prefix cache no longer shared across model instances; no kernel or decode-loop change",
+        "why": "Apply verified findings from hard-v4 delegate review of Aegean TGE core engine and memory safety"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "status": "in_progress",
+      "task_id": "TGE-REVIEW4",
+      "timestamp": 1797544366.9365,
+      "timestamp_str": "2026-12-18 00:52:46",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "checklists": "passed",
+      "description": "[2/2] 4/4 AIKit gates passed (236 unit cases + 8 CTest tests); engine review batch verified",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-REVIEW4",
+      "timestamp": 1797544377.504,
+      "timestamp_str": "2026-12-18 00:52:57",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-REVIEW4' completed successfully.",
+      "head": "3d938038647aacc5a3896dcb66e7ff96d1b329ec",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-REVIEW4",
+      "timestamp": 1797544380.54827,
+      "timestamp_str": "2026-12-18 00:53:00"
     }
   ],
   "version": 1
