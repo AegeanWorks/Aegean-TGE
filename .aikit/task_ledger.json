@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1797544380.54827,
-    "completed_head": "3d938038647aacc5a3896dcb66e7ff96d1b329ec",
-    "completed_tree": "c2a142354716eb5a4b41488c139df4b436c89df9",
+    "completed_at": 1797547277.17374,
+    "completed_head": "c554769d3c6d9f7d8b0c69f988d5c36d52a2e883",
+    "completed_tree": "43928fdcb19e4d72307c157d79e1315d7bad14e1",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797551577.504,
+    "lease_until": 1797554472.56343,
     "owner": "kilo:t3",
     "started_by": "kilo:t3",
     "status": "completed",
-    "task_id": "TGE-REVIEW4",
-    "updated_at": 1797544377.504,
+    "task_id": "TGE-PREFIX-DEBUG",
+    "updated_at": 1797547272.56343,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,64 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "kilo:t3",
-      "checklists": "passed",
-      "description": "[2/2] 4/4 AIKit gates passed (215 tests, scripts\\\\test.cmd); tge serve implemented and verified live",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-SERVE",
-      "timestamp": 1797437685.36834,
-      "timestamp_str": "2026-12-16 19:14:45",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kilo:t3",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-SERVE' completed successfully.",
-      "head": "cb3c09691a285249c9f6128ff710f1006cd5767c",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-SERVE",
-      "timestamp": 1797437713.0974,
-      "timestamp_str": "2026-12-16 19:15:13"
-    },
-    {
-      "agent": "kilo:t3",
-      "description": "Apply HTTP server review fixes: stop-sequence truncation and streaming holdback, worker-thread connections with generation mutex, SIGPIPE/SO_SNDTIMEO/read deadline, SO_EXCLUSIVEADDRUSE, opt-in CORS, 405 consistency, chunked reject, 100-continue, stream usage, seed/max_tokens/n validation, accept backoff",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Correct OpenAI stop/usage semantics, concurrent health while generating, safer sockets, clearer errors",
-        "mitigation": "generation serialized by mutex, no kernel/model changes; measure.ps1 before/after within noise; 215 tests + live checks pass",
-        "risks": "contract: --cors opt-in, chunked rejected, n>1/max_tokens=0 rejected; concurrency: detached threads + model mutex",
-        "why": "Apply free-model subagent review findings for Aegean TGE HTTP server"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "status": "in_progress",
-      "task_id": "TGE-SERVE-HARDEN",
-      "timestamp": 1797442458.40423,
-      "timestamp_str": "2026-12-16 20:34:18",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "kilo:t3",
       "checklists": "passed",
@@ -402,6 +344,64 @@
       "task_id": "TGE-REVIEW4",
       "timestamp": 1797544380.54827,
       "timestamp_str": "2026-12-18 00:53:00"
+    },
+    {
+      "agent": "kilo:t3",
+      "description": "Gate prefix-table [cow-mp] stderr traces behind TGE_PREFIX_DEBUG=1; log G-002 entry; live-verify generate and serve paths",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Clean default output on CLI and server; diagnostics still available opt-in; zero decode-path change",
+        "mitigation": "cached env check on prefill path only; measure.ps1 same kernels; 236 tests + 8 CTest pass; live server protocol checks pass",
+        "risks": "contract: none; diagnostics require TGE_PREFIX_DEBUG=1",
+        "why": "Live smoke run showed unconditional debug prints polluting CLI and server stderr on every >=16-token prefill"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "status": "in_progress",
+      "task_id": "TGE-PREFIX-DEBUG",
+      "timestamp": 1797547268.66461,
+      "timestamp_str": "2026-12-18 01:41:08",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "checklists": "passed",
+      "description": "[1/1] 4/4 AIKit gates passed (236 tests); debug traces gated and verified live",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-PREFIX-DEBUG",
+      "timestamp": 1797547272.56343,
+      "timestamp_str": "2026-12-18 01:41:12",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-PREFIX-DEBUG' completed successfully.",
+      "head": "c554769d3c6d9f7d8b0c69f988d5c36d52a2e883",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-PREFIX-DEBUG",
+      "timestamp": 1797547277.17374,
+      "timestamp_str": "2026-12-18 01:41:17"
     }
   ],
   "version": 1
