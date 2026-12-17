@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1797447740.40753,
-    "completed_head": "c7cb17ec238f98795e73cf1ec860c9cf80e76a95",
-    "completed_tree": "d785022b2e9704b391ee3f75abdb19f46899a7cc",
+    "completed_at": 1797538699.08516,
+    "completed_head": "d7ea30782c6f130ea1f790d48b266547aadd75ca",
+    "completed_tree": "3d9e99c279e25acffe48f6f321bca0f17ad20c4f",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797454938.26318,
+    "lease_until": 1797545895.16633,
     "owner": "kilo:t3",
     "started_by": "kilo:t3",
     "status": "completed",
-    "task_id": "TGE-CLI-HARDEN",
-    "updated_at": 1797447738.26318,
+    "task_id": "TGE-REVIEW2",
+    "updated_at": 1797538695.16633,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,71 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "commandcode:aegean-tge",
-      "checklists": "passed",
-      "description": "[1/3] Added greedy output-period arming: after nine generated tokens, detect_period (cap 4) plus a next-token argmax match enables the existing lossless verifier when the prompt gate did not; a locked-draft first-token miss now falls back to prompt_lookup_draft instead of suppressing it. [2/3] Greedy ids identical to --no-speculative on the periodic and prose workloads; prompt-gated workload unchanged; suite 204/204. [3/3] 'Repeat the word yes forever:' 43.79 -> 144.31 t/s (3.30x); interleaved A/B +327% median (8/8, ids identical; noise gate not cleared under host load); prose control flat (30.67 -> 31.86, 3/4, no arming); resolved line prints speculation=auto. ADR-092, log, README, roadmap; check 4/4.",
-      "files_affected": [
-        "apps/cli/main.cpp",
-        "README.md",
-        "docs/measurement-log.md",
-        "docs/roadmap.md",
-        ".aikit/decisions.md"
-      ],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-OUTSPEC",
-      "timestamp": 1797149045.03281,
-      "timestamp_str": "2026-12-13 11:04:05",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-OUTSPEC' completed successfully.",
-      "head": "9f1a848f5d69d012d2aef1fc96c45f551aaf05f3",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-OUTSPEC",
-      "timestamp": 1797149060.11448,
-      "timestamp_str": "2026-12-13 11:04:20"
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "description": "[1/3] Add a generate-only long-period detector (1..32 confirmed cycles) and use it for the output-period arming; keep the sessions/continuous 1-4 detector and their four-entry pattern arrays untouched. [2/3] Verify greedy ids against --no-speculative on a 7-token periodic continuation (Dragon), rerun the 1-2 token periodic and prose controls, and run the 204-test suite. [3/3] A/B the 7-token workload; record ADR-093, the measurement log, README and roadmap; run aikit check.",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Expected 2-4x on longer-period continuations with byte-identical greedy ids; the 1-4 and prose paths stay unchanged.",
-        "mitigation": "Require three confirmed cycles plus a next-token argmax match; cap the period at 32; verify ids against --no-speculative; include prose and 1-2 token controls; 204-test suite and 4/4 gates.",
-        "risks": "contract: greedy ids; a false three-cycle coincidence only wastes verify rows and cannot change output; cost: the detector scans up to 32 periods per token until it arms; dependency: the 4-gram lookup drafter; concurrency: none; state: none",
-        "why": "Wave 175 arms only 1-4 token cycles. Common periodic continuations (a seven-token refrain, a repeated code line) have longer periods, and prompt_lookup drafts from any repeated 4-gram, so the verifier can already serve them once the detector arms."
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "1cd9c4cb9aede3fc1b4445b8451d98c8d20c201a73861c59a36a4777131898ac",
-      "status": "in_progress",
-      "task_id": "TGE-LONGPER",
-      "timestamp": 1797149223.1462,
-      "timestamp_str": "2026-12-13 11:07:03",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "commandcode:aegean-tge",
       "checklists": "passed",
@@ -424,6 +359,64 @@
       "task_id": "TGE-CLI-HARDEN",
       "timestamp": 1797447740.40753,
       "timestamp_str": "2026-12-16 22:02:20"
+    },
+    {
+      "agent": "kilo:t3",
+      "description": "Apply second free-model review findings: streaming prompt validation returns 400 before headers, SSE error type, status/recv error fixes, 64-connection cap with 503, reject negative seed; NoInitAllocator overflow guard, POSIX gguf kLanes fix, system_ram Windows-only note; tokenizer whitespace splitter parity, malformed UTF-8 and SPM NUL fixes, cache validation; reject negative temperature and skip zero-weight tokens on exact-zero draws; 6 new regression tests",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Clients receive proper HTTP 400/503 and SSE error types, bounded server threads, no silent tokenizer corruption or zero-probability sampling, allocator overflow and POSIX compile guard",
+        "mitigation": "all changes confined to protocol validation, tokenizer/sampler edges and memory guards; 227 tests pass; measure.ps1 before/after same kernels; G-002 logged",
+        "risks": "contract: streaming prompt errors now 400 before headers, negative seed/temperature rejected, 64 concurrent server connections, tokenizer odd whitespace now matches reference; no kernel or decode-loop change",
+        "why": "Apply verified findings from hard-v4 delegate reviews of Aegean TGE server/protocol, opportunities/perf guard, and tokenizer/sampling"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "status": "in_progress",
+      "task_id": "TGE-REVIEW2",
+      "timestamp": 1797538684.45417,
+      "timestamp_str": "2026-12-17 23:18:04",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "checklists": "passed",
+      "description": "[2/2] 4/4 AIKit gates passed (227 tests); second review batch verified",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-REVIEW2",
+      "timestamp": 1797538695.16633,
+      "timestamp_str": "2026-12-17 23:18:15",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-REVIEW2' completed successfully.",
+      "head": "d7ea30782c6f130ea1f790d48b266547aadd75ca",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-REVIEW2",
+      "timestamp": 1797538699.08516,
+      "timestamp_str": "2026-12-17 23:18:19"
     }
   ],
   "version": 1
