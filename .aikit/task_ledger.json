@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1797538699.08516,
-    "completed_head": "d7ea30782c6f130ea1f790d48b266547aadd75ca",
-    "completed_tree": "3d9e99c279e25acffe48f6f321bca0f17ad20c4f",
+    "completed_at": 1797542553.82985,
+    "completed_head": "26ee5e93110b71e73c1290f50443323b4ee09ad8",
+    "completed_tree": "2a78f326873e7e8ab328a05fba0445d575b01fcb",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797545895.16633,
+    "lease_until": 1797549749.88127,
     "owner": "kilo:t3",
     "started_by": "kilo:t3",
     "status": "completed",
-    "task_id": "TGE-REVIEW2",
-    "updated_at": 1797538695.16633,
+    "task_id": "TGE-REVIEW3",
+    "updated_at": 1797542549.88127,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,72 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "commandcode:aegean-tge",
-      "checklists": "passed",
-      "description": "[1/3] Added generate-only detect_period_up_to (1..32 confirmed cycles) and used it for output-period arming; sessions/continuous keep the 1-4 detector and four-entry arrays. Added a cycle drafter: period>2 drafts the next six tokens along the detected cycle, with the lookup fallback on a first-token miss. [2/3] Dragon (7-cycle) 34.41 -> 56.02 t/s (1.63x), ids identical; A/B 12.86 -> 18.11 t/s, +41.37%, 8/8, max deviation 1.62 (gate cleared), 8/8 identical; 1-2 cycle +147.7% (2/2, gate cleared); prose -0.13% (3/6, no arming); suite 204/204. [3/3] ADR-093 + amendment to ADR-092, log, README, roadmap; check 4/4.",
-      "files_affected": [
-        "apps/cli/cli_options.hpp",
-        "apps/cli/main.cpp",
-        "README.md",
-        "docs/measurement-log.md",
-        "docs/roadmap.md",
-        ".aikit/decisions.md"
-      ],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-LONGPER",
-      "timestamp": 1797150316.89919,
-      "timestamp_str": "2026-12-13 11:25:16",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-LONGPER' completed successfully.",
-      "head": "29db576ee28627c47e8bff009f1579451c55fc31",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-LONGPER",
-      "timestamp": 1797150335.36601,
-      "timestamp_str": "2026-12-13 11:25:35"
-    },
-    {
-      "agent": "commandcode:aegean-tge",
-      "description": "[1/3] Use the detected output cycle in the fused greedy steady state: when auto_output_period is set, fill the fused draft slots along the cycle instead of the 4-gram lookup, falling back to lookup when no cycle is known. [2/3] Verify ids against --no-speculative on the 7-token Dragon refrain and the 1-2 cycle; A/B Dragon and run the prose control; 204-test suite. [3/3] Record ADR-094, the measurement log, README and roadmap; run aikit check.",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Expected a larger gain on 1-32 token cycles with byte-identical ids; the lookup path remains the fallback and prose is untouched.",
-        "mitigation": "Cycle drafts only when the period is known and the generated length covers it; verifier decides every token; ids vs --no-speculative; prose control; 204-test suite and 4/4 gates.",
-        "risks": "contract: greedy ids; a stale cycle only causes rejected drafts and a fallback; dependency: auto_output_period from wave 176 and the fused path; concurrency: none; state: none",
-        "why": "Wave 176's cycle drafter only serves the non-fused six-row path; after the first full accept the fused steady state falls back to the 4-gram lookup, which leaves long-cycle acceptance on the table."
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "plan_digest": "81ebfb0056619793c6d177471586f374daf748017554a5aae94446fcbf7a5491",
-      "status": "in_progress",
-      "task_id": "TGE-PERFUSE",
-      "timestamp": 1797151660.6272,
-      "timestamp_str": "2026-12-13 11:47:40",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "commandcode:aegean-tge",
       "checklists": "passed",
@@ -417,6 +351,64 @@
       "task_id": "TGE-REVIEW2",
       "timestamp": 1797538699.08516,
       "timestamp_str": "2026-12-17 23:18:19"
+    },
+    {
+      "agent": "kilo:t3",
+      "description": "Apply third review batch: strict --tokens and any-two prompt conflict; flag-position help and focused help completeness; range checks across commands; tunnel help/extra-arg/UTF-8 empty-arg fixes; per_second bench guards; kv_label wiring and dead-code cleanup; period/draft/JSON-escaper dedupe; server parse/route test seams; Vulkan glslc warn fallback; CTest CLI smoke tests; script guards; docs drift fixes; 5 new unit tests + 7 CTest tests",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "Malformed prompts and out-of-range flags fail before model load, help routing is unambiguous, server framing/routing is unit-tested, build no longer fails fatally without glslc, JSON escaping is shared and control-safe, docs/scripts match behaviour",
+        "mitigation": "all changes in parser/protocol/tests/build/docs paths; 232 unit cases and 8 CTest tests pass; measure.ps1 same kernels and within documented noise; G-002 logged",
+        "risks": "contract: --tokens strict, prompt sources mutually exclusive, flag-position help only, negative/zero ranges rejected, 64-connection cap, extra args rejected; no kernel or decode-loop change",
+        "why": "Apply verified findings from hard-v4 delegate reviews of Aegean TGE CLI architecture/UX, tests/build/docs and opportunities/perf guard"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "status": "in_progress",
+      "task_id": "TGE-REVIEW3",
+      "timestamp": 1797542502.14506,
+      "timestamp_str": "2026-12-18 00:21:42",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "checklists": "passed",
+      "description": "[2/2] 4/4 AIKit gates passed (232 unit cases + 8 CTest tests); third review batch verified",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-REVIEW3",
+      "timestamp": 1797542549.88127,
+      "timestamp_str": "2026-12-18 00:22:29",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-REVIEW3' completed successfully.",
+      "head": "26ee5e93110b71e73c1290f50443323b4ee09ad8",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-REVIEW3",
+      "timestamp": 1797542553.82985,
+      "timestamp_str": "2026-12-18 00:22:33"
     }
   ],
   "version": 1
