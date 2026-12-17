@@ -9,11 +9,12 @@ This document describes what exists today. Planned components are listed in
 ## Layering
 
 ```
-apps/cli            tge info | tge bench        (no inference yet)
+apps/cli            tge info | bench | generate | serve | fidelity | gguf | plan
       |
-engine core         detection, dispatch, budgets
+engine core         detection, dispatch, budgets, thread pool
       |
-tensor + kernels    reference ops, AVX2 GEMM
+models + kernels    GGUF, tokenizer, sampler, Qwen2, reference ops,
+      |             AVX2/VNNI kernels, GPU backend
       |
 memory              system RAM, aligned allocation, budget pools
 ```
@@ -93,7 +94,8 @@ code. Partial K and partial panels are handled by zero padding at pack time.
 Known limitations, in the order they should be fixed:
 
 1. No prefetching.
-2. No AVX-VNNI or AVX-512 tier.
+2. No AVX-512 tier. AVX-VNNI is wired for the Q8 batch/prefill kernels
+   (`--vnni` or `bench batch --kernel vnni`); the float GEMM/GEMV stay AVX2.
 3. Packing allocates its panels on every call; a per-thread scratch arena would
    remove that.
 

@@ -82,6 +82,7 @@ one before and one after, repeated two or three times when the delta is small.
 | 2026-12-16 | GGUF/memory review hardening (KV overflow guards, config/alignment checks) | correctness/safety, no kernel or generation-loop change; `measure.ps1` before/after | same selected kernels; before gemv 1.399 ms 23.98 t/s, mem read 55.55 GB/s | after gemv 1.332 ms 25.19 t/s, mem read 54.76 GB/s (within documented +/-20% noise); plan KV overflow rejected, oversized kv_dim rejected, gguf alignment guard; tests 215 -> 217 | **kept** |
 | 2026-12-16 | CLI review hardening (strict flag parsing, shared kq8d/bench parsers, guards) | correctness/UX, parse/validation paths only; `measure.ps1` before/after | same selected kernels; before gemv 1.510 ms 22.23 t/s, mem read 55.06 GB/s | after gemv 1.367 ms 24.56 t/s, mem read 56.61 GB/s (within documented +/-20% noise); parse_int/parse_float reject overflow and non-finite values, kq8d parser deduped, bench kernel names validated, sequences>=0, prefill rate guarded, tokenizer-cache-dir implies cache; tests 217 -> 221 | **kept** |
 | 2026-12-17 | Second free-model review batch (server/protocol, tokenizer parity/cache, sampling edges, allocator/POSIX guards) | correctness/safety and doc changes; no kernel, dequant or decode-loop math changed; `measure.ps1` before/after | same selected kernels (`avx2-fma`, 16 logical, 12 decode); before gemv 1.264 ms 26.54 t/s, mem read 53.45 GB/s | after gemv 1.483 ms 22.63 t/s (repeat 1.486 ms 22.58), mem read 51.06/58.58 GB/s; host-noise outliers in ffn/kbatch up to 20x; tests 221 -> 227 | **kept** |
+| 2026-12-17 | Third free-model review batch (CLI parser/help/range hardening, server route/parse seams, tests/CMake/docs) | correctness/UX/tests and compile-time refactors; no kernel, dequant or decode-loop math changed; `measure.ps1` before/after | same selected kernels; baseline run noisy under concurrent host load (gemv 1.443 ms 23.25 t/s, mem read 21.30 GB/s) | after runs clean: gemv 1.343 ms 24.98 t/s and 1.242 ms 27.02 t/s, mem read 54.43/54.68 GB/s (same kernels; consistent with prior clean 1.483 ms/51.06 GB/s); tests 227 -> 232 + 7 CTest CLI smoke tests | **kept** |
 
 ## 1. f32 GEMM
 
@@ -13932,3 +13933,51 @@ Validation: 227/227 tests pass (`scripts/test.cmd`), including 6 new regression
 tests. `measure.ps1` diff: gemv 1.264 ms (26.54 t/s) -> 1.483 ms (22.63 t/s),
 repeat 1.486 ms (22.58 t/s), mem read 53.45 -> 51.06/58.58 GB/s, with
 ffn/kbatch host-noise outliers up to 20x on the second run (no kernel change).
+
+## 2026-12-17 - Third free-model review batch
+
+Review-driven fixes from the hard-v4 delegate reviews of CLI architecture/UX,
+tests/build/docs and the opportunities/perf guard; no kernel, dequant or decode
+loop changed. `scripts/measure.ps1` before the first edit and after the batch
+selected the same kernels (`avx2-fma`, 16 logical, 12 decode threads). The
+baseline snapshot ran while the host was busy (ffn/kbatch/mem outliers), so the
+reliable comparison is against the after runs and the previous clean batch:
+gemv 1.343 ms / 24.98 t/s and 1.242 ms / 27.02 t/s, mem read 54.43 / 54.68
+GB/s, all within the documented +/-20% noise band.
+
+Changes:
+- CLI parsing (`apps/cli/cli_options.hpp`, `apps/cli/main.cpp`): strict
+  `parse_token_list` replaces the silent-truncating strtol loop (garbage,
+  overflow and empty lists are rejected before model load); `--prompt`,
+  `--prompt-file` and `--tokens` are mutually exclusive any-two, with an
+  explicit `prompt_from_tokens` flag; new `parse_int_at_least` enforces ranges
+  on `--n`/`--context`/`--threads`/`--seed`/`--top-k`/`--penalty-window`,
+  fidelity, sessions, continuous, plan and bench flags (`--sequences 0` is now
+  an error; only `auto` selects auto-sizing); help is honored only in flag
+  position, so `--prompt --help` is prompt text; `gguf`/`version` reject extra
+  arguments; `tge help <topic>` shows focused help; the wide-argv rebuild keeps
+  empty arguments.
+- Help/docs: focused generate/fidelity/gemm help lists every accepted flag;
+  full usage documents the sampled speculation cuts, env fallbacks, `kq8x2`
+  and gemm `--kernel`; benchmark divisions use `per_second`; `kv_label` is
+  wired into resolved lines; dead `Preflight::gpu_on` and unused usings
+  removed; `detect_period` delegates to `detect_period_up_to`; draft guards
+  (`complete_draft_tail` with zero rows, `exact_match_verify_rows` capped by
+  need).
+- Server (`apps/cli/server.hpp`): pure `parse_request_head` and
+  `route_request` seams extracted from the socket loop, with unit tests for
+  request-line/header framing (TE reject, Content-Length conflicts/overflow,
+  body-too-large) and method/path routing.
+- Shared JSON escaper (`include/tge/core/json_escape.hpp`) used by
+  `tge::cpu::to_json` and `info_json` (control characters become `\u00XX`).
+- Build/scripts/docs: Vulkan present without `glslc` now warns and falls back
+  to CPU-only instead of a configure-time fatal error; CTest gained 7 CLI
+  dispatch smoke tests (help routing, unknown command, bad context, extra
+  args); `measure.ps1` guards unavailable rows; `env.ps1` guards missing ninja;
+  `measure_startup.py` validates `--n`/`--threads`/`--timeout`; README and
+  architecture/hardware-support drift fixed (prompt sources, RAM, layering,
+  AVX-VNNI status).
+
+Validation: 232 unit cases pass (`tge_tests`), 8/8 CTest tests pass including
+the 7 new CLI smoke tests, live checks confirmed strict tokens/conflict/
+context/sequences/help routing exit codes.

@@ -4,6 +4,7 @@
 #include "chat_protocol.hpp"
 #include "harness.hpp"
 #include "http_json.hpp"
+#include "server.hpp"
 
 using tge::cli::build_chatml_prompt;
 using tge::cli::ChatMessage;
@@ -15,6 +16,8 @@ using tge::cli::format_models_json;
 using tge::cli::format_text_completion_json;
 using tge::cli::format_usage_chunk;
 using tge::cli::GenerationRequest;
+using tge::cli::HttpRequest;
+using tge::cli::HttpServer;
 using tge::cli::json_quote;
 using tge::cli::JsonValue;
 using tge::cli::parse_generation_request;
@@ -178,4 +181,99 @@ TGE_TEST(protocol_responses_are_valid_json) {
   TGE_CHECK(parsed.find("choices") != nullptr && parsed.find("choices")->is_array() &&
             parsed.find("choices")->array.empty());
   TGE_CHECK(parsed.find("usage")->find("total_tokens")->number == 7.0);
+}
+
+TGE_TEST(server_parses_request_head_and_rejects_bad_framing) {
+  HttpRequest request;
+  std::size_t content_length = 0;
+  std::string error;
+  const std::string head =
+      "POST /v1/chat/completions?x=1 HTTP/1.1\r\n"
+      "Host: 127.0.0.1\r\n"
+      "Content-Length: 7\r\n"
+      "Content-Type: application/json";
+  TGE_CHECK(HttpServer::parse_request_head(head, request, content_length,
+                                           error) ==
+            HttpServer::ReadStatus::Ok);
+  TGE_CHECK(request.method == "POST");
+  TGE_CHECK(request.target == "/v1/chat/completions?x=1");
+  TGE_CHECK(request.path == "/v1/chat/completions");
+  TGE_CHECK(content_length == 7);
+  TGE_CHECK(request.header("content-type") == "application/json");
+
+  HttpRequest bad_line;
+  TGE_CHECK(HttpServer::parse_request_head("GET /health", bad_line,
+                                           content_length, error) ==
+            HttpServer::ReadStatus::BadRequest);
+  TGE_CHECK(error == "malformed request line");
+
+  HttpRequest bad_version;
+  TGE_CHECK(HttpServer::parse_request_head("GET /health HTP/1.1\r\n",
+                                           bad_version, content_length,
+                                           error) ==
+            HttpServer::ReadStatus::BadRequest);
+  TGE_CHECK(error == "malformed HTTP version");
+
+  HttpRequest chunked;
+  TGE_CHECK(HttpServer::parse_request_head(
+                "POST /v1/completions HTTP/1.1\r\n"
+                "Transfer-Encoding: chunked",
+                chunked, content_length, error) ==
+            HttpServer::ReadStatus::BadRequest);
+  TGE_CHECK(error.find("Transfer-Encoding") != std::string::npos);
+
+  HttpRequest conflict;
+  TGE_CHECK(HttpServer::parse_request_head(
+                "POST /v1/completions HTTP/1.1\r\n"
+                "Content-Length: 3\r\nContent-Length: 4",
+                conflict, content_length, error) ==
+            HttpServer::ReadStatus::BadRequest);
+  TGE_CHECK(error == "conflicting Content-Length headers");
+
+  HttpRequest invalid;
+  TGE_CHECK(HttpServer::parse_request_head(
+                "POST /v1/completions HTTP/1.1\r\nContent-Length: +3",
+                invalid, content_length, error) ==
+            HttpServer::ReadStatus::BadRequest);
+  TGE_CHECK(error == "invalid Content-Length");
+
+  HttpRequest oversized;
+  TGE_CHECK(HttpServer::parse_request_head(
+                "POST /v1/completions HTTP/1.1\r\n"
+                "Content-Length: 16777217",
+                oversized, content_length, error) ==
+            HttpServer::ReadStatus::TooLarge);
+  TGE_CHECK(error == "request body too large");
+
+  HttpRequest duplicate;
+  TGE_CHECK(HttpServer::parse_request_head(
+                "POST /v1/completions HTTP/1.1\r\n"
+                "Content-Length: 5\r\nContent-Length: 5",
+                duplicate, content_length, error) ==
+            HttpServer::ReadStatus::Ok);
+  TGE_CHECK(content_length == 5);
+}
+
+TGE_TEST(server_routes_methods_and_paths) {
+  using Kind = HttpServer::Route::Kind;
+  TGE_CHECK(HttpServer::route_request("GET", "/health").kind == Kind::Health);
+  TGE_CHECK(HttpServer::route_request("POST", "/health").kind ==
+            Kind::MethodNotAllowed);
+  TGE_CHECK(HttpServer::route_request("GET", "/v1/models").kind ==
+            Kind::Models);
+  TGE_CHECK(HttpServer::route_request("GET", "/models").kind == Kind::Models);
+  TGE_CHECK(HttpServer::route_request("POST", "/v1/models").kind ==
+            Kind::MethodNotAllowed);
+  TGE_CHECK(HttpServer::route_request("GET", "/v1/chat/completions").kind ==
+            Kind::MethodNotAllowed);
+  const HttpServer::Route chat =
+      HttpServer::route_request("POST", "/v1/chat/completions");
+  TGE_CHECK(chat.kind == Kind::Completions);
+  TGE_CHECK(chat.chat);
+  const HttpServer::Route completion =
+      HttpServer::route_request("POST", "/completions");
+  TGE_CHECK(completion.kind == Kind::Completions);
+  TGE_CHECK(!completion.chat);
+  TGE_CHECK(HttpServer::route_request("GET", "/unknown").kind ==
+            Kind::NotFound);
 }

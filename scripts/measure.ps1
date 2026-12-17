@@ -39,7 +39,7 @@ $shapes = @(
 foreach ($shape in $shapes) {
     $out = & $exe bench batch --rows $shape[0] --cols $shape[1] --tokens 64 --repeat 3
     $result = $out | Select-String 'GFLOPS'
-    $value = $result.Line.Trim()
+    $value = if ($result) { $result.Line.Trim() } else { 'unavailable' }
     "batch   {0,-7} {1}" -f $shape[2], $value
 }
 
@@ -54,14 +54,16 @@ $kshapes = @(
 foreach ($shape in $kshapes) {
     $out = & $exe bench batch --rows $shape[0] --cols $shape[1] --tokens 1 --repeat 3 --format $shape[2]
     $result = $out | Select-String 'GB/s'
-    $value = $result.Line.Trim()
+    $value = if ($result) { $result.Line.Trim() } else { 'unavailable' }
     "kbatch  {0,-5} {1}" -f $shape[3], $value
 }
 
-# Decode primitive and the bandwidth ceiling.
+# Decode primitive and the bandwidth ceiling. The selector names this
+# machine's kernel and thread count; other machines report unavailable rather
+# than crashing the snapshot.
 $gemv = & $exe bench gemv --rows 4096 --cols 4096 --repeat 3 | Select-String 'avx2-fma\s+16\s'
-"gemv    {0}" -f $gemv.Line.Trim()
+"gemv    {0}" -f $(if ($gemv) { $gemv.Line.Trim() } else { 'unavailable' })
 
 $mem = & $exe bench mem --size-mb 256 --repeat 3
 $read = $mem | Select-String 'read \(sum\)'
-"mem     {0}" -f $read.Line.Trim()
+"mem     {0}" -f $(if ($read) { $read.Line.Trim() } else { 'unavailable' })

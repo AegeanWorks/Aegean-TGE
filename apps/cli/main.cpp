@@ -42,10 +42,11 @@
 
 namespace {
 
-using tge::cli::bigram_chain_draft;
-using tge::cli::gapped_draft;
+using tge::cli::is_help_flag;
 using tge::cli::parse_float;
 using tge::cli::parse_int;
+using tge::cli::parse_int_at_least;
+using tge::cli::parse_token_list;
 using tge::cli::per_second;
 using tge::cli::prompt_lookup_draft;
 using tge::cli::skip_locked_draft;
@@ -68,6 +69,7 @@ void print_usage(std::FILE* stream = stdout) {
       "        --k N            shared dimension (default 1024)\n"
       "        --repeat N       timed repetitions (default 5)\n"
       "        --threads N      worker threads (default: all logical)\n"
+      "        --kernel K       packed (default), unpacked or unblocked A/B ablation\n"
       "  bench gemv [opts]    decode-shaped matrix-vector throughput\n"
       "        --rows N         weight rows (default 4096)\n"
       "        --cols N         reduction width (default 4096)\n"
@@ -83,6 +85,7 @@ void print_usage(std::FILE* stream = stdout) {
       "        --kernel K       vnni to route Q8 through the VNNI kernel,\n"
       "                       kq8 for the K-quant x Q8-activation integer prefill kernel,\n"
       "                       kq8d for its single-row decode variant (tokens=1),\n"
+      "                       kq8x2 for the paired-row integer kernel,\n"
       "                       tiled|tiled4|tiled3x4 for the float row-pair,\n"
       "                       four-row and three-row/four-accumulator kernels\n"
       "  gguf <path>          inspect a GGUF model file\n"
@@ -127,8 +130,9 @@ void print_usage(std::FILE* stream = stdout) {
       "        --sparse-window N  most-recent kept positions (default 512)\n"
       "        --sparse-stride N  every N-th middle position kept (default 4)\n"
       "        --speculative    force prompt-lookup speculation: greedy +-penalty,\n"
-      "                         temperature-only sampling (other cuts fall back);\n"
-      "                         greedy prompts with repeated 4-grams are automatic\n"
+      "                         and sampled decoding with the same cuts\n"
+      "                         (temperature/top-k/top-p/min-p/penalty); greedy\n"
+      "                         prompts with repeated 4-grams are automatic\n"
       "        --no-speculative disable automatic prompt/output speculation\n"
       "        --fused-width N  speculative verifier sweep rows when locked\n"
       "                         (default 24; baseline lock entry stays 6)\n"
@@ -136,9 +140,11 @@ void print_usage(std::FILE* stream = stdout) {
       "                         (cold first-request latency; wave 151)\n"
       "        --warm-async     overlapped multi-lane cache warming (wave 152)\n"
       "        --no-fuse        A/B gate: disable fused steady state (baseline\n"
-      "                         correction-forward path, same binary)\n"
+      "                         correction-forward path, same binary;\n"
+      "                         TGE_NO_FUSE=1 env fallback)\n"
       "        --no-skip        A/B gate: disable SKIP-locked fast path\n"
-      "                         (spans/bigram/gapped chain only)\n"
+      "                         (spans/bigram/gapped chain only;\n"
+      "                         TGE_NO_SKIP=1 env fallback)\n"
       "        --vnni           AVX-VNNI Q8 batch kernels (activation reused)\n"
       "        --kernel kq8     integer Q4_K/Q6_K x Q8_K prefill kernels (default on)\n"
       "        --kernel float   float dequant prefill kernels (default off)\n"
@@ -170,7 +176,7 @@ void print_usage(std::FILE* stream = stdout) {
       "        --kernel kq8     compare against the integer Q4_K/Q6_K x Q8_K prefill kernel (default on)\n"
       "        --kernel float   compare against the float dequant prefill kernels (default off)\n"
       "        --kq8d S         compare against opt-in integer decode scopes:\n"
-      "                         head|down|attn|ffn|gate|up|head,down (default off)\n"
+      "                         head|down|attn|ffn|gate|up|head,down|off (default off)\n"
       "        --kv T           KV cache type: f32|f16|i8|auto (default f32)\n"
       "        --gpu M          auto|off|on GPU offload (default off; auto=on\n"
       "                         when a backend is ready, see measurement-log)\n"
@@ -182,18 +188,6 @@ void print_usage(std::FILE* stream = stdout) {
       "        --threads N      worker threads (default: all logical)\n"
       "  version              print the engine version\n",
       TGE_VERSION);
-}
-
-/// Recognises `--help`/`-h` anywhere after the command (and subcommand) so a
-/// help request is never parsed as a missing flag value.
-bool wants_help(int argc, char** argv, int start) {
-  for (int index = start; index < argc; ++index) {
-    if (std::strcmp(argv[index], "--help") == 0 ||
-        std::strcmp(argv[index], "-h") == 0) {
-      return true;
-    }
-  }
-  return false;
 }
 
 void fill_deterministic(float* data, std::size_t count, std::uint32_t seed) {
@@ -370,11 +364,14 @@ int command_gemv_bench(int rows, int cols, int repeat, int threads) {
     }
     const double seconds =
         best_gemv_seconds(set.gemv_f32, optimized_args, used, repeat);
-    const double gbs = matrix_bytes / seconds / 1e9;
+    const double gbs = per_second(static_cast<double>(matrix_bytes) / 1e9,
+                                  seconds);
     best_gbs = std::max(best_gbs, gbs);
     std::printf("  %-12s  %7d  %9.3f ms  %8.2f  %8.2f\n",
                 set.gemv_name.c_str(), used, seconds * 1e3,
-                (2.0 * static_cast<double>(rows) * cols) / seconds / 1e9, gbs);
+                per_second(2.0 * static_cast<double>(rows) * cols / 1e9,
+                           seconds),
+                gbs);
   }
 
   const float worst = tge::ops::max_abs_diff(
@@ -464,9 +461,9 @@ int command_mem_bench(int size_mb, int repeat, int threads) {
               size_mb, workers, repeat);
   std::printf("  %-18s  %8s\n", "operation", "GB/s");
   std::printf("  %-18s  %8.2f\n", "copy (read+write)",
-              (2.0 * static_cast<double>(bytes)) / copy_best / 1e9);
+              per_second(2.0 * static_cast<double>(bytes) / 1e9, copy_best));
   std::printf("  %-18s  %8.2f\n", "read (sum)",
-              static_cast<double>(bytes) / read_best / 1e9);
+              per_second(static_cast<double>(bytes) / 1e9, read_best));
   std::printf("  kernel %s, check value %.1f\n", set.stream_name.c_str(),
               static_cast<double>(sink));
   return 0;
@@ -572,7 +569,7 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
   const tge::cpu::CpuInfo cpu = tge::cpu::detect();
   const tge::cli::Preflight preflight{
       sparse.enabled, sparse.window, sparse.stride, kv_half, kv_q8, vnni,
-      gpu_mode == "on", cpu.features.f16c, cpu.features.avx_vnni};
+      cpu.features.f16c, cpu.features.avx_vnni};
   const std::string preflight_error = tge::cli::validate_preflight(preflight);
   if (!preflight_error.empty()) {
     std::fprintf(stderr, "generate: %s\n", preflight_error.c_str());
@@ -697,7 +694,7 @@ int command_generate(const std::string& path, const std::vector<int>& prompt_ids
         break;
     }
     tge::cli::Resolved state;
-    state.kv = kv_half ? "f16" : (kv_q8 ? "i8" : "f32");
+    state.kv = tge::cli::kv_label(tge::cli::KvSelection{kv_half, kv_q8, false});
     state.kv_source = kv_auto ? "auto" : "requested";
     state.attention = attention;
     state.decode_threads = model->decode_threads();
@@ -1587,8 +1584,8 @@ int command_batch_bench(int rows, int cols, int tokens, int repeat,
                   "pass)\n");
     }
     std::printf("  %.3f ms  %.2f GFLOPS  %.2f GB/s\n", best * 1e3,
-                flops / best / 1e9,
-                static_cast<double>(matrix_bytes) / best / 1e9);
+                per_second(flops / 1e9, best),
+                per_second(static_cast<double>(matrix_bytes) / 1e9, best));
     return 0;
   }
 
@@ -1610,8 +1607,8 @@ int command_batch_bench(int rows, int cols, int tokens, int repeat,
               static_cast<double>(matrix_bytes) / (1024.0 * 1024.0),
               use_vnni ? "vnni" : "float", repeat);
   std::printf("  %.3f ms  %.2f GFLOPS  %.2f GB/s\n", best * 1e3,
-              flops / best / 1e9,
-              static_cast<double>(matrix_bytes) / best / 1e9);
+              per_second(flops / 1e9, best),
+              per_second(static_cast<double>(matrix_bytes) / 1e9, best));
   return 0;
 }
 
@@ -2128,8 +2125,8 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
       identical = false;
     }
   }
-  const double per_second =
-      seconds > 0.0 ? static_cast<double>(decode_tokens) / seconds : 0.0;
+  const double decode_rate =
+      per_second(static_cast<double>(decode_tokens), seconds);
 
   std::printf("continuous: %d requests, %d slots, %d tokens\n", requests,
               sequences, tokens);
@@ -2140,7 +2137,7 @@ int command_continuous_bench(const std::string& path, int requests, int tokens,
   std::printf("load      : %.1f ms\n", load_seconds * 1e3);
   std::printf("wall      : %.3f s\n", seconds);
   std::printf("decode    : %lld tokens, %.2f t/s aggregate\n", decode_tokens,
-              per_second);
+              decode_rate);
   {
     const double mv_ms =
         static_cast<double>(model->phase_matvec_ns()) / 1e6;
@@ -2363,7 +2360,8 @@ int command_sessions_bench(const std::string& path, int sessions, int tokens,
 
   const int timed_tokens = tokens - 1;
   const double per_session =
-      timed_tokens > 0 ? static_cast<double>(timed_tokens) / seconds : 0.0;
+      timed_tokens > 0 ? per_second(static_cast<double>(timed_tokens), seconds)
+                       : 0.0;
   const int shown_threads =
       threads_per_session > 0 ? threads_per_session
                               : tge::cpu::resolve_decode_threads();
@@ -2432,37 +2430,13 @@ int command_info(bool json) {
   return 0;
 }
 
-std::vector<int> parse_token_list(const char* text) {
-  std::vector<int> tokens;
-  const char* cursor = text;
-  while (*cursor != '\0') {
-    while (*cursor == ' ' || *cursor == ',' || *cursor == '\t') {
-      ++cursor;
-    }
-    if (*cursor == '\0') {
-      break;
-    }
-    char* end = nullptr;
-    const long value = std::strtol(cursor, &end, 10);
-    if (end == cursor) {
-      break;
-    }
-    tokens.push_back(static_cast<int>(value));
-    cursor = end;
-  }
-  return tokens;
-}
-
 int run_generate(int argc, char** argv) {
-  if (wants_help(argc, argv, 2)) {
-    std::printf("%s", tge::cli::command_usage("generate").c_str());
-    return 0;
-  }
   std::string model_path;
   std::vector<int> prompt;
   std::string prompt_text;
   bool prompt_from_file = false;
   bool prompt_from_text = false;
+  bool prompt_from_tokens = false;
   int count = 32;
   int threads = 0;
   int prefill_threads = 0;
@@ -2525,6 +2499,10 @@ int run_generate(int argc, char** argv) {
   std::string gpu_mode = "off";
 
   for (int index = 2; index < argc; ++index) {
+    if (is_help_flag(argv[index])) {
+      std::printf("%s", tge::cli::command_usage("generate").c_str());
+      return 0;
+    }
     if (std::strcmp(argv[index], "--print-ids") == 0) {
       print_ids = true;
       continue;
@@ -2585,7 +2563,8 @@ int run_generate(int argc, char** argv) {
     if (std::strcmp(flag, "--model") == 0) {
       model_path = value;
     } else if (std::strcmp(flag, "--tokens") == 0) {
-      prompt = parse_token_list(value);
+      ok = parse_token_list(value, prompt);
+      prompt_from_tokens = ok;
     } else if (std::strcmp(flag, "--prompt") == 0) {
       prompt_text = value;
       prompt_from_text = true;
@@ -2598,13 +2577,13 @@ int run_generate(int argc, char** argv) {
       }
       prompt_from_file = true;
     } else if (std::strcmp(flag, "--n") == 0) {
-      ok = parse_int(value, count);
+      ok = parse_int_at_least(value, 1, count);
     } else if (std::strcmp(flag, "--fused-width") == 0) {
       ok = parse_int(value, fused_width);
     } else if (std::strcmp(flag, "--threads") == 0) {
-      ok = parse_int(value, threads);
+      ok = parse_int_at_least(value, 0, threads);
     } else if (std::strcmp(flag, "--prefill-threads") == 0) {
-      ok = parse_int(value, prefill_threads);
+      ok = parse_int_at_least(value, 0, prefill_threads);
     } else if (std::strcmp(flag, "--tokenizer-cache-dir") == 0) {
       tokenizer_cache_dir = value;
       tokenizer_cache = true;
@@ -2613,7 +2592,7 @@ int run_generate(int argc, char** argv) {
       ok = parse_int(value, pin_threads) &&
            (pin_threads == 0 || pin_threads == 1);
     } else if (std::strcmp(flag, "--context") == 0) {
-      ok = parse_int(value, context_limit);
+      ok = parse_int_at_least(value, 1, context_limit);
     } else if (std::strcmp(flag, "--vocabulary") == 0) {
       if (std::strcmp(value, "eager") == 0) {
         vocabulary = VocabularyMode::Eager;
@@ -2626,7 +2605,7 @@ int run_generate(int argc, char** argv) {
         return 2;
       }
     } else if (std::strcmp(flag, "--seed") == 0) {
-      ok = parse_int(value, seed);
+      ok = parse_int_at_least(value, 0, seed);
     } else if (std::strcmp(flag, "--sparse-window") == 0) {
       ok = parse_int(value, sparse.window);
     } else if (std::strcmp(flag, "--sparse-stride") == 0) {
@@ -2686,7 +2665,7 @@ int run_generate(int argc, char** argv) {
       kq8d_gate = scopes.gate;
       kq8d_up = scopes.up;
     } else if (std::strcmp(flag, "--top-k") == 0) {
-      ok = parse_int(value, sampling.top_k);
+      ok = parse_int_at_least(value, 0, sampling.top_k);
     } else if (std::strcmp(flag, "--temp") == 0) {
       ok = parse_float(value, sampling.temperature);
     } else if (std::strcmp(flag, "--top-p") == 0) {
@@ -2696,7 +2675,7 @@ int run_generate(int argc, char** argv) {
     } else if (std::strcmp(flag, "--repeat-penalty") == 0) {
       ok = parse_float(value, sampling.repeat_penalty);
     } else if (std::strcmp(flag, "--penalty-window") == 0) {
-      ok = parse_int(value, sampling.penalty_window);
+      ok = parse_int_at_least(value, 0, sampling.penalty_window);
     } else {
       std::fprintf(stderr, "generate: unknown option '%s'\n", flag);
       return 2;
@@ -2737,7 +2716,7 @@ int run_generate(int argc, char** argv) {
     return 2;
   }
   const std::string source_conflict = tge::cli::prompt_source_conflict(
-      prompt_from_file, prompt_from_text, !prompt.empty());
+      prompt_from_file, prompt_from_text, prompt_from_tokens);
   if (!source_conflict.empty()) {
     std::fprintf(stderr, "generate: %s\n", source_conflict.c_str());
     return 2;
@@ -2790,6 +2769,10 @@ int run_gemm_bench(int argc, char** argv, int first) {
   const char* kernel = "packed";
 
   for (int index = first; index < argc; index += 2) {
+    if (is_help_flag(argv[index])) {
+      std::printf("%s", tge::cli::bench_subcommand_usage("gemm").c_str());
+      return 0;
+    }
     if (index + 1 >= argc) {
       std::fprintf(stderr, "bench gemm: '%s' needs a value\n", argv[index]);
       return 2;
@@ -2798,15 +2781,15 @@ int run_gemm_bench(int argc, char** argv, int first) {
     const char* value = argv[index + 1];
     bool ok = false;
     if (std::strcmp(flag, "--m") == 0) {
-      ok = parse_int(value, m);
+      ok = parse_int_at_least(value, 1, m);
     } else if (std::strcmp(flag, "--n") == 0) {
-      ok = parse_int(value, n);
+      ok = parse_int_at_least(value, 1, n);
     } else if (std::strcmp(flag, "--k") == 0) {
-      ok = parse_int(value, k);
+      ok = parse_int_at_least(value, 1, k);
     } else if (std::strcmp(flag, "--repeat") == 0) {
-      ok = parse_int(value, repeat);
+      ok = parse_int_at_least(value, 1, repeat);
     } else if (std::strcmp(flag, "--threads") == 0) {
-      ok = parse_int(value, threads);
+      ok = parse_int_at_least(value, 0, threads);
     } else if (std::strcmp(flag, "--kernel") == 0) {
       ok = std::strcmp(value, "packed") == 0 ||
            std::strcmp(value, "unpacked") == 0 ||
@@ -2833,6 +2816,10 @@ int run_gemv_bench(int argc, char** argv, int first) {
   int threads = 0;
 
   for (int index = first; index < argc; index += 2) {
+    if (is_help_flag(argv[index])) {
+      std::printf("%s", tge::cli::bench_subcommand_usage("gemv").c_str());
+      return 0;
+    }
     if (index + 1 >= argc) {
       std::fprintf(stderr, "bench gemv: '%s' needs a value\n", argv[index]);
       return 2;
@@ -2841,13 +2828,13 @@ int run_gemv_bench(int argc, char** argv, int first) {
     const char* value = argv[index + 1];
     bool ok = false;
     if (std::strcmp(flag, "--rows") == 0) {
-      ok = parse_int(value, rows);
+      ok = parse_int_at_least(value, 1, rows);
     } else if (std::strcmp(flag, "--cols") == 0) {
-      ok = parse_int(value, cols);
+      ok = parse_int_at_least(value, 1, cols);
     } else if (std::strcmp(flag, "--repeat") == 0) {
-      ok = parse_int(value, repeat);
+      ok = parse_int_at_least(value, 1, repeat);
     } else if (std::strcmp(flag, "--threads") == 0) {
-      ok = parse_int(value, threads);
+      ok = parse_int_at_least(value, 0, threads);
     } else {
       std::fprintf(stderr, "bench gemv: unknown option '%s'\n", flag);
       return 2;
@@ -2866,6 +2853,10 @@ int run_mem_bench(int argc, char** argv, int first) {
   int threads = 0;
 
   for (int index = first; index < argc; index += 2) {
+    if (is_help_flag(argv[index])) {
+      std::printf("%s", tge::cli::bench_subcommand_usage("mem").c_str());
+      return 0;
+    }
     if (index + 1 >= argc) {
       std::fprintf(stderr, "bench mem: '%s' needs a value\n", argv[index]);
       return 2;
@@ -2874,11 +2865,11 @@ int run_mem_bench(int argc, char** argv, int first) {
     const char* value = argv[index + 1];
     bool ok = false;
     if (std::strcmp(flag, "--size-mb") == 0) {
-      ok = parse_int(value, size_mb);
+      ok = parse_int_at_least(value, 1, size_mb);
     } else if (std::strcmp(flag, "--repeat") == 0) {
-      ok = parse_int(value, repeat);
+      ok = parse_int_at_least(value, 1, repeat);
     } else if (std::strcmp(flag, "--threads") == 0) {
-      ok = parse_int(value, threads);
+      ok = parse_int_at_least(value, 0, threads);
     } else {
       std::fprintf(stderr, "bench mem: unknown option '%s'\n", flag);
       return 2;
@@ -2901,7 +2892,7 @@ int command_fidelity(const std::string& path, const std::string& corpus_path,
   const tge::cpu::CpuInfo cpu = tge::cpu::detect();
   const tge::cli::Preflight preflight{
       sparse.enabled, sparse.window, sparse.stride, kv_half, kv_q8, vnni,
-      gpu_mode == "on", cpu.features.f16c, cpu.features.avx_vnni};
+      cpu.features.f16c, cpu.features.avx_vnni};
   const std::string preflight_error = tge::cli::validate_preflight(preflight);
   if (!preflight_error.empty()) {
     std::fprintf(stderr, "fidelity: %s\n", preflight_error.c_str());
@@ -2964,7 +2955,7 @@ int command_fidelity(const std::string& path, const std::string& corpus_path,
   candidate->set_use_gpu(gpu_mode != "off");
   {
     tge::cli::Resolved state;
-    state.kv = kv_half ? "f16" : (kv_q8 ? "i8" : "f32");
+    state.kv = tge::cli::kv_label(tge::cli::KvSelection{kv_half, kv_q8, false});
     state.kv_source = kv_auto ? "auto" : "requested";
     state.attention = "scalar-oracle vs auto";
     state.decode_threads = candidate->decode_threads();
@@ -3099,10 +3090,6 @@ int command_fidelity(const std::string& path, const std::string& corpus_path,
 }
 
 int run_fidelity(int argc, char** argv) {
-  if (wants_help(argc, argv, 2)) {
-    std::printf("%s", tge::cli::command_usage("fidelity").c_str());
-    return 0;
-  }
   std::string model_path;
   std::string corpus_path;
   int context = 1024;
@@ -3127,6 +3114,10 @@ int run_fidelity(int argc, char** argv) {
   std::string gpu_mode = "off";
 
   for (int index = 2; index < argc; ++index) {
+    if (is_help_flag(argv[index])) {
+      std::printf("%s", tge::cli::command_usage("fidelity").c_str());
+      return 0;
+    }
     if (std::strcmp(argv[index], "--vnni") == 0) {
       vnni = true;
       continue;
@@ -3179,11 +3170,11 @@ int run_fidelity(int argc, char** argv) {
     } else if (std::strcmp(flag, "--corpus") == 0) {
       corpus_path = value;
     } else if (std::strcmp(flag, "--context") == 0) {
-      ok = parse_int(value, context);
+      ok = parse_int_at_least(value, 1, context);
     } else if (std::strcmp(flag, "--tokens") == 0) {
-      ok = parse_int(value, max_tokens);
+      ok = parse_int_at_least(value, 0, max_tokens);
     } else if (std::strcmp(flag, "--threads") == 0) {
-      ok = parse_int(value, threads);
+      ok = parse_int_at_least(value, 0, threads);
     } else if (std::strcmp(flag, "--kernel") == 0) {
       if (std::strcmp(value, "kq8") == 0) {
         kq8 = true;
@@ -3245,16 +3236,16 @@ int run_fidelity(int argc, char** argv) {
 }
 
 int run_serve(int argc, char** argv) {
-  if (wants_help(argc, argv, 2)) {
-    std::printf("%s", tge::cli::command_usage("serve").c_str());
-    return 0;
-  }
   tge::cli::HttpServerOptions options;
   bool kv_half = false;
   bool kv_q8 = false;
   bool kv_auto = false;
   for (int index = 2; index < argc; ++index) {
     const char* flag = argv[index];
+    if (is_help_flag(flag)) {
+      std::printf("%s", tge::cli::command_usage("serve").c_str());
+      return 0;
+    }
     if (index + 1 >= argc) {
       std::fprintf(stderr, "serve: '%s' needs a value\n", flag);
       return 2;
@@ -3366,7 +3357,7 @@ int dispatch_main(int argc, char** argv) {
     for (int index = 0; index < wide_argc && converted; ++index) {
       const int needed = WideCharToMultiByte(CP_UTF8, 0, wide_argv[index], -1,
                                              nullptr, 0, nullptr, nullptr);
-      if (needed <= 1) {
+      if (needed < 1) {
         converted = false;
         break;
       }
@@ -3398,34 +3389,46 @@ int dispatch_main(int argc, char** argv) {
 
   const std::string command = argv[1];
   if (command == "version" || command == "--version") {
+    if (argc > 2) {
+      std::fprintf(stderr, "version: unexpected argument '%s'\n", argv[2]);
+      return 2;
+    }
     std::printf("%s\n", TGE_VERSION);
     return 0;
   }
   if (command == "help" || command == "--help" || command == "-h") {
+    if (command == "help" && argc == 3) {
+      const std::string focused = tge::cli::command_usage(argv[2]);
+      if (!focused.empty()) {
+        std::printf("%s", focused.c_str());
+        return 0;
+      }
+      if (std::strcmp(argv[2], "bench") == 0) {
+        std::printf("%s", tge::cli::command_usage("bench").c_str());
+        return 0;
+      }
+      std::fprintf(stderr, "help: unknown command '%s'\n", argv[2]);
+      return 2;
+    }
     print_usage();
     return 0;
   }
 
-  // `tge bench <name> --help` must reach that subcommand's own help, as the
-  // generic bench usage promises. Handle it once here, before the continuous/
-  // sessions/batch blocks dispatch (those would otherwise parse --help as a
-  // flag needing a value). An unknown or missing subcommand falls back to the
-  // generic usage.
-  if (command == "bench" && wants_help(argc, argv, 2)) {
-    const std::string focused = argc >= 3
-        ? tge::cli::bench_subcommand_usage(argv[2]) : std::string();
-    std::printf("%s", focused.empty()
-        ? tge::cli::command_usage("bench").c_str() : focused.c_str());
+  // `tge bench --help` (no subcommand) shows the generic bench usage; a
+  // subcommand's own parser routes `tge bench <name> --help` from flag
+  // position so `--help` used as a flag value is never hijacked.
+  if (command == "bench" && argc >= 3 && is_help_flag(argv[2])) {
+    std::printf("%s", tge::cli::command_usage("bench").c_str());
     return 0;
   }
 
   if (command == "info") {
-    if (wants_help(argc, argv, 2)) {
-      std::printf("%s", tge::cli::command_usage("info").c_str());
-      return 0;
-    }
     bool json = false;
     for (int index = 2; index < argc; ++index) {
+      if (is_help_flag(argv[index])) {
+        std::printf("%s", tge::cli::command_usage("info").c_str());
+        return 0;
+      }
       if (std::strcmp(argv[index], "--json") == 0) {
         json = true;
       } else {
@@ -3437,12 +3440,16 @@ int dispatch_main(int argc, char** argv) {
   }
 
   if (command == "gguf") {
-    if (wants_help(argc, argv, 2)) {
+    if (argc == 3 && is_help_flag(argv[2])) {
       std::printf("%s", tge::cli::command_usage("gguf").c_str());
       return 0;
     }
     if (argc < 3) {
       std::fprintf(stderr, "gguf: a model path is required\n");
+      return 2;
+    }
+    if (argc > 3) {
+      std::fprintf(stderr, "gguf: unexpected argument '%s'\n", argv[3]);
       return 2;
     }
     return command_gguf(argv[2]);
@@ -3468,6 +3475,11 @@ int dispatch_main(int argc, char** argv) {
     // --kernel float restores the exact float-only rows.
     bool batch_kq8 = true;
     for (int index = 3; index < argc; ++index) {
+      if (is_help_flag(argv[index])) {
+        std::printf("%s",
+                    tge::cli::bench_subcommand_usage("continuous").c_str());
+        return 0;
+      }
       if (std::strcmp(argv[index], "--vnni") == 0) {
         vnni = true;
         continue;
@@ -3513,19 +3525,19 @@ int dispatch_main(int argc, char** argv) {
       const char* value = argv[index + 1];
       bool ok = true;
       if (std::strcmp(flag, "--model") == 0) model_path = value;
-      else if (std::strcmp(flag, "--requests") == 0) ok = parse_int(value, requests);
-      else if (std::strcmp(flag, "--tokens") == 0) ok = parse_int(value, tokens);
-      else if (std::strcmp(flag, "--threads") == 0) ok = parse_int(value, threads);
+      else if (std::strcmp(flag, "--requests") == 0) ok = parse_int_at_least(value, 1, requests);
+      else if (std::strcmp(flag, "--tokens") == 0) ok = parse_int_at_least(value, 1, tokens);
+      else if (std::strcmp(flag, "--threads") == 0) ok = parse_int_at_least(value, 0, threads);
       else if (std::strcmp(flag, "--sequences") == 0) {
         if (std::strcmp(value, "auto") == 0) {
           sequences = 0;
         } else {
-          ok = parse_int(value, sequences) && sequences >= 0;
+          ok = parse_int_at_least(value, 1, sequences);
         }
       }
-      else if (std::strcmp(flag, "--context") == 0) ok = parse_int(value, context);
-      else if (std::strcmp(flag, "--prompt-tokens") == 0) ok = parse_int(value, prompt_tokens);
-      else if (std::strcmp(flag, "--prefill-threads") == 0) ok = parse_int(value, prefill_threads);
+      else if (std::strcmp(flag, "--context") == 0) ok = parse_int_at_least(value, 1, context);
+      else if (std::strcmp(flag, "--prompt-tokens") == 0) ok = parse_int_at_least(value, 1, prompt_tokens);
+      else if (std::strcmp(flag, "--prefill-threads") == 0) ok = parse_int_at_least(value, 0, prefill_threads);
       else { std::fprintf(stderr, "bench continuous: unknown option '%s'\n", flag); return 2; }
       if (!ok) { std::fprintf(stderr, "bench continuous: invalid value for '%s'\n", flag); return 2; }
       ++index;
@@ -3556,6 +3568,11 @@ int dispatch_main(int argc, char** argv) {
     bool kv_auto = false;
     for (int index = 3; index < argc; index += 2) {
       const char* flag = argv[index];
+      if (is_help_flag(flag)) {
+        std::printf("%s",
+                    tge::cli::bench_subcommand_usage("sessions").c_str());
+        return 0;
+      }
       if (index + 1 >= argc) {
         std::fprintf(stderr, "bench sessions: '%s' needs a value\n", flag);
         return 2;
@@ -3563,11 +3580,11 @@ int dispatch_main(int argc, char** argv) {
       const char* value = argv[index + 1];
       bool ok = true;
       if (std::strcmp(flag, "--model") == 0) model_path = value;
-      else if (std::strcmp(flag, "--sessions") == 0) ok = parse_int(value, sessions);
-      else if (std::strcmp(flag, "--tokens") == 0) ok = parse_int(value, tokens);
-      else if (std::strcmp(flag, "--threads") == 0) ok = parse_int(value, threads_per_session);
-      else if (std::strcmp(flag, "--verify-max") == 0) ok = parse_int(value, verify_max);
-      else if (std::strcmp(flag, "--context") == 0) ok = parse_int(value, context);
+      else if (std::strcmp(flag, "--sessions") == 0) ok = parse_int_at_least(value, 1, sessions);
+      else if (std::strcmp(flag, "--tokens") == 0) ok = parse_int_at_least(value, 1, tokens);
+      else if (std::strcmp(flag, "--threads") == 0) ok = parse_int_at_least(value, 0, threads_per_session);
+      else if (std::strcmp(flag, "--verify-max") == 0) ok = parse_int_at_least(value, 1, verify_max);
+      else if (std::strcmp(flag, "--context") == 0) ok = parse_int_at_least(value, 1, context);
       else if (std::strcmp(flag, "--kv") == 0) {
         tge::cli::KvSelection selection{kv_half, kv_q8, kv_auto};
         ok = tge::cli::apply_kv(selection, value);
@@ -3603,26 +3620,28 @@ int dispatch_main(int argc, char** argv) {
   }
 
   if (command == "plan") {
-    if (wants_help(argc, argv, 2)) {
-      std::printf("%s", tge::cli::command_usage("plan").c_str());
-      return 0;
-    }
     std::string model_path;
     int context = 4096;
     int sessions = 1;
     float bandwidth = 28.0F;
     for (int index = 2; index < argc; index += 2) {
+      const char* flag = argv[index];
+      if (is_help_flag(flag)) {
+        std::printf("%s", tge::cli::command_usage("plan").c_str());
+        return 0;
+      }
       if (index + 1 >= argc) {
-        std::fprintf(stderr, "plan: '%s' needs a value\n", argv[index]);
+        std::fprintf(stderr, "plan: '%s' needs a value\n", flag);
         return 2;
       }
-      const char* flag = argv[index];
       const char* value = argv[index + 1];
       bool ok = true;
       if (std::strcmp(flag, "--model") == 0) model_path = value;
-      else if (std::strcmp(flag, "--context") == 0) ok = parse_int(value, context);
-      else if (std::strcmp(flag, "--sessions") == 0) ok = parse_int(value, sessions);
-      else if (std::strcmp(flag, "--bandwidth") == 0) ok = parse_float(value, bandwidth);
+      else if (std::strcmp(flag, "--context") == 0) ok = parse_int_at_least(value, 1, context);
+      else if (std::strcmp(flag, "--sessions") == 0) ok = parse_int_at_least(value, 1, sessions);
+      else if (std::strcmp(flag, "--bandwidth") == 0) {
+        ok = parse_float(value, bandwidth) && bandwidth > 0.0F;
+      }
       else { std::fprintf(stderr, "plan: unknown option '%s'\n", flag); return 2; }
       if (!ok) { std::fprintf(stderr, "plan: invalid value for '%s'\n", flag); return 2; }
     }
@@ -3653,16 +3672,21 @@ int dispatch_main(int argc, char** argv) {
       int k_format = 0;
       for (int index = 3; index < argc; index += 2) {
         const char* flag = argv[index];
+        if (is_help_flag(flag)) {
+          std::printf("%s",
+                      tge::cli::bench_subcommand_usage("batch").c_str());
+          return 0;
+        }
         if (index + 1 >= argc) {
           std::fprintf(stderr, "bench batch: '%s' needs a value\n", flag);
           return 2;
         }
         const char* value = argv[index + 1];
         bool ok = true;
-        if (std::strcmp(flag, "--rows") == 0) ok = parse_int(value, rows);
-        else if (std::strcmp(flag, "--cols") == 0) ok = parse_int(value, cols);
-        else if (std::strcmp(flag, "--tokens") == 0) ok = parse_int(value, tokens);
-        else if (std::strcmp(flag, "--repeat") == 0) ok = parse_int(value, repeat);
+        if (std::strcmp(flag, "--rows") == 0) ok = parse_int_at_least(value, 1, rows);
+        else if (std::strcmp(flag, "--cols") == 0) ok = parse_int_at_least(value, 1, cols);
+        else if (std::strcmp(flag, "--tokens") == 0) ok = parse_int_at_least(value, 1, tokens);
+        else if (std::strcmp(flag, "--repeat") == 0) ok = parse_int_at_least(value, 1, repeat);
         else if (std::strcmp(flag, "--kernel") == 0) {
           ok = tge::cli::apply_batch_kernel(value, kernel);
         }

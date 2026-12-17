@@ -4,12 +4,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace tge::cli {
 
@@ -157,6 +159,59 @@ inline bool parse_int(const char* text, int& value) {
   return true;
 }
 
+/// True when `argument` is the help flag. Help is honored only where a parser
+/// expects a flag, so a value such as `--prompt --help` is data, not a request
+/// to print usage.
+inline bool is_help_flag(const char* argument) {
+  return argument != nullptr &&
+         (std::strcmp(argument, "--help") == 0 ||
+          std::strcmp(argument, "-h") == 0);
+}
+
+/// Strict integer parser with a lower bound. `value` is untouched on failure.
+inline bool parse_int_at_least(const char* text, int minimum, int& value) {
+  int parsed = 0;
+  if (!parse_int(text, parsed) || parsed < minimum) {
+    return false;
+  }
+  value = parsed;
+  return true;
+}
+
+/// Strict token-id list parser for `--tokens`. Separators are spaces, tabs and
+/// commas. Garbage (`12x`, `1;2`), overflow and an empty list fail instead of
+/// silently truncating the prompt to the first token.
+inline bool parse_token_list(const char* text, std::vector<int>& tokens) {
+  tokens.clear();
+  if (text == nullptr) {
+    return false;
+  }
+  const char* cursor = text;
+  while (*cursor != '\0') {
+    while (*cursor == ' ' || *cursor == ',' || *cursor == '\t') {
+      ++cursor;
+    }
+    if (*cursor == '\0') {
+      break;
+    }
+    char* end = nullptr;
+    errno = 0;
+    const long parsed = std::strtol(cursor, &end, 10);
+    if (end == cursor || errno == ERANGE ||
+        parsed < std::numeric_limits<int>::min() ||
+        parsed > std::numeric_limits<int>::max()) {
+      return false;
+    }
+    cursor = end;
+    if (*cursor != '\0' && *cursor != ' ' && *cursor != ',' &&
+        *cursor != '\t') {
+      return false;
+    }
+    tokens.push_back(static_cast<int>(parsed));
+  }
+  return !tokens.empty();
+}
+
 /// Strict finite float parser shared by every CLI flag. `1e999` used to pass
 /// as +infinity; sampling then mapped every logit to 1.0 and sampled uniformly.
 inline bool parse_float(const char* text, float& value) {
@@ -264,11 +319,14 @@ inline bool apply_batch_kernel(std::string_view value,
   return true;
 }
 
-/// --prompt-file may not be combined with --prompt or --tokens. Returns an empty
-/// string when the combination is valid, otherwise a message without the prefix.
-inline std::string prompt_source_conflict(bool has_file, bool has_text, bool has_tokens) {
-  if (has_file && (has_text || has_tokens)) {
-    return "--prompt-file cannot be combined with --prompt or --tokens";
+/// The three prompt sources are mutually exclusive. Returns an empty string
+/// when at most one is set, otherwise a message without the command prefix.
+inline std::string prompt_source_conflict(bool has_file, bool has_text,
+                                          bool has_tokens) {
+  const int sources = static_cast<int>(has_file) + static_cast<int>(has_text) +
+                      static_cast<int>(has_tokens);
+  if (sources > 1) {
+    return "--prompt, --prompt-file and --tokens are mutually exclusive";
   }
   return {};
 }
@@ -283,7 +341,6 @@ struct Preflight {
   bool kv_half = false;
   bool kv_q8 = false;
   bool vnni = false;
-  bool gpu_on = false;
   bool has_f16c = true;
   bool has_avx_vnni = true;
 };
@@ -335,12 +392,21 @@ inline std::string format_resolved(const Resolved& state) {
 inline std::string command_usage(std::string_view command) {
   if (command == "generate") {
     return "usage: tge generate --model PATH [--prompt TEXT | --prompt-file PATH | --tokens IDS]\n"
-           "                     [--n N] [--kv f32|f16|i8|auto]\n"
+           "                     [--n N] [--context N] [--kv f32|f16|i8|auto]\n"
            "                     [--attention auto|scalar|head|gqa] [--gpu auto|off|on]\n"
-           "                     [--kernel kq8|float] [--speculative] [--sparse]\n"
+           "                     [--kernel kq8|float] [--kq8d SCOPES]\n"
+           "                     [--speculative | --no-speculative] [--fused-width N]\n"
+           "                     [--no-fuse] [--no-skip] [--vnni] [--warm-pages]\n"
+           "                     [--warm-async] [--prefetch] [--sparse]\n"
+           "                     [--sparse-window N] [--sparse-stride N]\n"
            "                     [--temp T] [--top-k N] [--top-p P] [--min-p P]\n"
-           "                     [--repeat-penalty R] [--penalty-window N]\n"
-           "                     [--threads N] [--prefill-threads N]\n";
+           "                     [--repeat-penalty R] [--penalty-window N] [--seed N]\n"
+           "                     [--threads N] [--prefill-threads N] [--pin-threads 1|0]\n"
+           "                     [--vocabulary auto|eager|lazy]\n"
+           "                     [--tokenizer-cache] [--tokenizer-cache-dir PATH]\n"
+           "                     [--print-ids] [--text]\n"
+           "       --kq8d takes head|down|attn|ffn|gate|up|head,down|off; arrays may be comma-joined\n"
+           "       TGE_NO_FUSE=1 and TGE_NO_SKIP=1 are env fallbacks for --no-fuse/--no-skip\n";
   }
   if (command == "serve") {
     return "usage: tge serve --model PATH [--host 127.0.0.1] [--port 8080]\n"
@@ -353,10 +419,12 @@ inline std::string command_usage(std::string_view command) {
   }
   if (command == "fidelity") {
     return "usage: tge fidelity --model PATH --corpus PATH\n"
-           "                      [--context N] [--tokens N] [--kv f32|f16|i8|auto]\n"
+           "                      [--context N] [--tokens N] [--threads N]\n"
+           "                      [--kv f32|f16|i8|auto] [--vnni]\n"
            "                      [--kernel kq8|float]\n"
            "                      [--kq8d head|down|attn|ffn|gate|up|head,down|off]\n"
-           "                      [--gpu auto|off|on] [--sparse]\n";
+           "                      [--gpu auto|off|on] [--sparse]\n"
+           "                      [--sparse-window N] [--sparse-stride N]\n";
   }
   if (command == "bench") {
     return "usage: tge bench <gemm|gemv|mem|batch|sessions|continuous> [options]\n"
@@ -374,11 +442,6 @@ inline std::string command_usage(std::string_view command) {
   return {};
 }
 
-/// Focused help for one `bench <name>` subcommand. The generic bench usage
-/// promises `tge bench <name> --help` shows that benchmark's options, so the
-/// promise must be real: dispatch routes --help with a subcommand here. Returns
-/// an empty string for an unknown/missing subcommand so the caller falls back
-/// to the generic usage. Pure so the help routing is unit-testable.
 /// Verifier rows for a slot with `full_accept_streak` consecutive full
 /// accepts: six until the lock has proven itself twice, then the whole row
 /// budget (32). A partial accept resets the streak, so a broken lock pays at
@@ -389,34 +452,15 @@ inline int verifier_width(int full_accept_streak, int max_width = 32) {
   return full_accept_streak >= 2 ? wide : narrow;
 }
 
-/// Smallest period 1-4 confirmed by the last `2 * period` comparisons of
-/// `history` (`count` tokens). Returns 0 when no period is confirmed. The
-/// guard requires `3 * period` tokens, which is the window the shipped loops
-/// effectively needed; the previous guard allowed `2 * period` and then read
-/// up to `period` tokens before the vector (undefined behaviour). Requiring
-/// two cycles here measured -2.4% (0/5), so the evidence stays at three.
-inline int detect_period(const int* history, int count) {
-  for (int period = 1; period <= 4; ++period) {
-    if (count < 3 * period) {
-      continue;
-    }
-    bool ok = true;
-    for (int i = 0; i < 2 * period; ++i) {
-      if (history[count - 1 - i] != history[count - 1 - i - period]) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok) {
-      return period;
-    }
-  }
-  return 0;
-}
-
-/// Same confirmed-cycle test as detect_period, for longer continuations
-/// (generate's output-period arming). The sessions/continuous loops keep the
-/// 1-4 cap because their pattern arrays hold four entries.
+/// Smallest period 1-`max_period` confirmed by the last `2 * period`
+/// comparisons of `history` (`count` tokens). Returns 0 when no period is
+/// confirmed. The guard requires `3 * period` tokens, which is the window the
+/// shipped loops effectively needed; the previous guard allowed `2 * period`
+/// and then read up to `period` tokens before the vector (undefined
+/// behaviour). Requiring two cycles here measured -2.4% (0/5), so the evidence
+/// stays at three. Generate's output-period arming calls this with 32; the
+/// sessions/continuous loops keep the 1-4 cap because their pattern arrays
+/// hold four entries.
 inline int detect_period_up_to(const int* history, int count, int max_period) {
   const int cap = max_period < 1 ? 1 : max_period;
   for (int period = 1; period <= cap; ++period) {
@@ -437,10 +481,22 @@ inline int detect_period_up_to(const int* history, int count, int max_period) {
   return 0;
 }
 
+/// Smallest confirmed period 1-4; the cap shared by the sessions/continuous
+/// loops. Delegates to detect_period_up_to so both stay one implementation.
+inline int detect_period(const int* history, int count) {
+  return detect_period_up_to(history, count, 4);
+}
+
+/// Focused help for one `bench <name>` subcommand. The generic bench usage
+/// promises `tge bench <name> --help` shows that benchmark's options, so the
+/// promise must be real: each subcommand's parser routes --help here in flag
+/// position. Returns an empty string for an unknown/missing subcommand so the
+/// caller falls back to the generic usage. Pure so the help routing is
+/// unit-testable.
 inline std::string bench_subcommand_usage(std::string_view subcommand) {
   if (subcommand == "gemm") {
     return "usage: tge bench gemm [--m N] [--n N] [--k N] [--repeat N] "
-           "[--threads N]\n";
+           "[--threads N] [--kernel packed|unpacked|unblocked]\n";
   }
   if (subcommand == "gemv") {
     return "usage: tge bench gemv [--rows N] [--cols N] [--repeat N] "

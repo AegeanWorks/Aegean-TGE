@@ -21,6 +21,9 @@ namespace tge::cli {
 /// writes only draft[0..4]; without this, draft[5] is uninitialized stack
 /// memory and the caller copies garbage into the verifier batch.
 inline void complete_draft_tail(int* draft, int filled, int need) {
+  if (filled < 1) {
+    return;
+  }
   for (int index = filled; index < need; ++index) {
     draft[index] = draft[filled - 1];
   }
@@ -82,7 +85,7 @@ inline bool bigram_chain_draft(const std::vector<int>& history, int* draft,
 /// repetitive chain, so they and every longer match keep the full batch.
 inline int exact_match_verify_rows(int span, int need) {
   if (span >= 2) {
-    return 6;
+    return std::min(6, need);
   }
   return std::min(2, need);
 }

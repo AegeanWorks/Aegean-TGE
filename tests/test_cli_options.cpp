@@ -98,6 +98,8 @@ TGE_TEST(bench_help_reaches_each_subcommand) {
   const std::string batch = tge::cli::bench_subcommand_usage("batch");
   TGE_CHECK(batch.find("--kernel") != std::string::npos);
   TGE_CHECK(batch.find("tiled") != std::string::npos);
+  TGE_CHECK(gemm.find("--kernel packed|unpacked|unblocked") !=
+            std::string::npos);
 }
 
 TGE_TEST(verifier_width_widens_only_after_two_full_accepts) {
@@ -137,6 +139,15 @@ TGE_TEST(detect_period_reads_only_confirmed_cycles) {
   // Different tokens.
   const int none[] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
   TGE_CHECK(tge::cli::detect_period(none, 9) == 0);
+
+  // The up-to helper covers generate's longer output periods and shares the
+  // same confirmed-cycle rule.
+  const int five[] = {1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 1, 2, 3, 4, 5};
+  TGE_CHECK(tge::cli::detect_period_up_to(five, 15, 32) == 5);
+  TGE_CHECK(tge::cli::detect_period_up_to(five, 15, 4) == 0);
+  // A non-positive cap clamps to period 1.
+  TGE_CHECK(tge::cli::detect_period_up_to(one, 3, 0) == 1);
+  TGE_CHECK(tge::cli::detect_period_up_to(three, 9, 0) == 0);
 }
 
 TGE_TEST(continuous_help_offers_batch_kernel_choice) {
@@ -180,6 +191,17 @@ TGE_TEST(draft_fills_all_slots_on_five_deep_fallback) {
   }
   // The tail filler uses the last real proposal.
   TGE_CHECK(draft[5] == draft[4]);
+  // The filler must be a no-op with no proposals instead of reading draft[-1].
+  int untouched[2] = {7, 8};
+  tge::cli::complete_draft_tail(untouched, 0, 2);
+  TGE_CHECK(untouched[0] == 7 && untouched[1] == 8);
+}
+
+TGE_TEST(draft_verify_rows_never_exceed_need) {
+  TGE_CHECK(tge::cli::exact_match_verify_rows(2, 6) == 6);
+  TGE_CHECK(tge::cli::exact_match_verify_rows(3, 5) == 5);
+  TGE_CHECK(tge::cli::exact_match_verify_rows(1, 1) == 1);
+  TGE_CHECK(tge::cli::exact_match_verify_rows(0, 6) == 2);
 }
 
 TGE_TEST(draft_verification_rows_follow_match_confidence) {
@@ -311,11 +333,38 @@ TGE_TEST(cli_batch_kernel_rejects_unknown_names) {
   BatchKernelSelection kernel;
   TGE_CHECK(apply_batch_kernel("kq8d", kernel));
   TGE_CHECK(kernel.kq8d && !kernel.kq8 && !kernel.vnni);
+  TGE_CHECK(apply_batch_kernel("kq8x2", kernel));
+  TGE_CHECK(kernel.kq8x2 && !kernel.kq8 && !kernel.kq8d);
   TGE_CHECK(apply_batch_kernel("tiled3x4", kernel));
   TGE_CHECK(kernel.tiled3x4 && !kernel.tiled && !kernel.tiled4);
   TGE_CHECK(apply_batch_kernel("vnni", kernel));
   TGE_CHECK(kernel.vnni && !kernel.tiled3x4);
   TGE_CHECK(!apply_batch_kernel("foobar", kernel));
+}
+
+TGE_TEST(cli_parse_int_at_least_enforces_lower_bound) {
+  using tge::cli::parse_int_at_least;
+  int value = 5;
+  TGE_CHECK(parse_int_at_least("3", 1, value) && value == 3);
+  TGE_CHECK(parse_int_at_least("0", 0, value) && value == 0);
+  TGE_CHECK(!parse_int_at_least("0", 1, value) && value == 0);
+  TGE_CHECK(!parse_int_at_least("-2", 0, value) && value == 0);
+  TGE_CHECK(!parse_int_at_least("12x", 0, value) && value == 0);
+}
+
+TGE_TEST(cli_token_list_parses_strictly) {
+  using tge::cli::parse_token_list;
+  std::vector<int> tokens;
+  TGE_CHECK(parse_token_list("12 34,56\t78", tokens));
+  TGE_CHECK(tokens == std::vector<int>({12, 34, 56, 78}));
+  TGE_CHECK(parse_token_list("-3 0", tokens));
+  TGE_CHECK(tokens == std::vector<int>({-3, 0}));
+  TGE_CHECK(!parse_token_list("", tokens));
+  TGE_CHECK(tokens.empty());
+  TGE_CHECK(!parse_token_list("12x 34", tokens));
+  TGE_CHECK(!parse_token_list("1;2", tokens));
+  TGE_CHECK(!parse_token_list("9999999999", tokens));
+  TGE_CHECK(!parse_token_list(nullptr, tokens));
 }
 
 TGE_TEST(cli_preflight_rejects_impossible_combinations) {
@@ -376,6 +425,24 @@ TGE_TEST(cli_command_usage_is_focused) {
             std::string::npos);
   TGE_CHECK(command_usage("info").find("--json") != std::string::npos);
   TGE_CHECK(command_usage("nope").empty());
+
+  // Focused help must name the flags the parser accepts, so an omission is a
+  // failing test rather than a hidden option.
+  const std::string generate = command_usage("generate");
+  for (const char* flag : {"--context", "--seed", "--pin-threads",
+                           "--vocabulary", "--tokenizer-cache",
+                           "--tokenizer-cache-dir", "--no-speculative",
+                           "--fused-width", "--warm-pages", "--warm-async",
+                           "--no-fuse", "--no-skip", "--vnni", "--kq8d",
+                           "--prefetch", "--print-ids", "--text",
+                           "--sparse-window", "--sparse-stride"}) {
+    TGE_CHECK(generate.find(flag) != std::string::npos);
+  }
+  const std::string fidelity = command_usage("fidelity");
+  for (const char* flag : {"--vnni", "--threads", "--sparse-window",
+                           "--sparse-stride"}) {
+    TGE_CHECK(fidelity.find(flag) != std::string::npos);
+  }
 }
 
 TGE_TEST(cli_info_json_has_every_section_and_escapes) {
@@ -413,6 +480,10 @@ TGE_TEST(cli_info_json_has_every_section_and_escapes) {
   TGE_CHECK(json.find("\"kv_half_context\": " +
                       std::to_string(tge::models::Qwen2::kAutoKvHalfContext)) !=
             std::string::npos);
+  // Shared escaper keeps JSON valid for control characters too.
+  TGE_CHECK(tge::core::json_escape(std::string("a\x01" "b")) ==
+            "a\\u0001b");
+  TGE_CHECK(tge::core::json_escape("tab\there") == "tab\\there");
 }
 
 TGE_TEST(cli_prompt_file_loads_text_and_rejects_bad_paths) {
@@ -441,9 +512,13 @@ TGE_TEST(cli_prompt_file_loads_text_and_rejects_bad_paths) {
 
 TGE_TEST(cli_prompt_file_conflicts_with_other_prompt_sources) {
   TGE_CHECK(tge::cli::prompt_source_conflict(true, false, false).empty());
-  TGE_CHECK(tge::cli::prompt_source_conflict(false, true, true).empty());
+  TGE_CHECK(tge::cli::prompt_source_conflict(false, true, false).empty());
+  TGE_CHECK(tge::cli::prompt_source_conflict(false, false, true).empty());
+  TGE_CHECK(tge::cli::prompt_source_conflict(false, false, false).empty());
   TGE_CHECK(!tge::cli::prompt_source_conflict(true, true, false).empty());
   TGE_CHECK(!tge::cli::prompt_source_conflict(true, false, true).empty());
+  TGE_CHECK(!tge::cli::prompt_source_conflict(false, true, true).empty());
+  TGE_CHECK(!tge::cli::prompt_source_conflict(true, true, true).empty());
 }
 
 TGE_TEST(cli_generate_usage_names_prompt_file) {

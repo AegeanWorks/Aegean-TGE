@@ -65,9 +65,10 @@ delta. Every change and its before/after numbers are recorded in
 `tge info` prints the detected CPU, its instruction sets, the P/E core split, the
 cache hierarchy, system memory, and the resulting memory budget.
 
-`tge generate` runs real greedy decoding on a GGUF model and reports prefill and
-decode token rates. Token ids are supplied directly, so a tokenizer is not
-needed to measure speed; `tge gguf` dumps the metadata and tensors.
+`tge generate` runs real decoding on a GGUF model and reports prefill and decode
+token rates. `--tokens` feeds token ids directly (no tokenizer needed for pure
+speed runs); `--prompt` and `--prompt-file` tokenize text with the model's tokenizer.
+`tge gguf` dumps the metadata and tensors.
 
 `tge serve` runs an OpenAI-compatible HTTP server for one GGUF model:
 `GET /health` returns `{"status":"ok"}`, `GET /v1/models` lists the served
@@ -141,7 +142,7 @@ aegean-tge/
 |---|---|
 | CPU | Intel Core i5-14400F, 10C/16T (6P + 4E), AVX2 + FMA + AVX-VNNI |
 | Best ISA detected | `avx-vnni` |
-| RAM | 16 GiB, single DIMM, 25-29 GB/s threaded read |
+| RAM | 32 GiB installed (16 GiB when the baseline was first captured), single DIMM, 25-29 GB/s threaded read |
 | GPU | AMD Radeon RX 9060 XT, 15.67 GiB VRAM (Vulkan only; no HIP SDK) |
 | **Decode, Qwen2.5-0.5B Q8_0** | **45 t/s short context; 38-39 t/s at 2048 (llama.cpp build 11624: 45.1 / 46.9 t/s, 6 threads)** |
 | **Prompt, 510 tokens** | **166-254 t/s (machine-dependent; llama.cpp: 352.2 t/s, 6 threads)** |
@@ -227,7 +228,7 @@ aegean-tge/
 | kq8d opt-in, `--kq8d down,ffn` | plain decode +15.39% median (12/12, gate cleared); KL 2.894e-03 / top-1 248/255 (subset); default off |
 | Quantized formats | Q8_0, Q5_0, Q5_1, Q4_0, Q4_K, Q5_K, Q6_K |
 | Context | 4096 by default, `--context` up to 32768 |
-| Tests | 227 cases, all passing |
+| Tests | 232 cases, all passing |
 
 Greedy output matched llama.cpp token for token on the original arithmetic, on
 Q8_0 and on Q4_K_M (which mixes four quantized formats in one file). On the

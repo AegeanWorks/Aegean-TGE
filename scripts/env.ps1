@@ -39,4 +39,8 @@ if ($paths.Count -gt 0) {
 Write-Host "aegean-tge toolchain:" -ForegroundColor Cyan
 g++ --version | Select-Object -First 1
 cmake --version | Select-Object -First 1
-ninja --version
+if (Get-Command ninja -ErrorAction SilentlyContinue) {
+  ninja --version
+} else {
+  Write-Warning 'ninja not found; install Ninja so the CMake presets can configure'
+}

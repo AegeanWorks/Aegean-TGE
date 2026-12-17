@@ -5,6 +5,7 @@
 
 #include "tge/core/cpu.hpp"
 #include "tge/core/dispatch.hpp"
+#include "tge/core/json_escape.hpp"
 #include "tge/gpu/backend.hpp"
 #include "tge/memory/budget.hpp"
 #include "tge/memory/system_ram.hpp"
@@ -12,32 +13,7 @@
 
 namespace tge::cli {
 
-inline std::string json_escape(std::string_view text) {
-  std::string escaped;
-  escaped.reserve(text.size() + 8);
-  for (const char letter : text) {
-    switch (letter) {
-      case '"':
-        escaped += "\\\"";
-        break;
-      case '\\':
-        escaped += "\\\\";
-        break;
-      case '\n':
-        escaped += "\\n";
-        break;
-      case '\r':
-        escaped += "\\r";
-        break;
-      case '\t':
-        escaped += "\\t";
-        break;
-      default:
-        escaped.push_back(letter);
-    }
-  }
-  return escaped;
-}
+using tge::core::json_escape;
 
 inline const char* gpu_status_name(tge::gpu::GpuStatus status) {
   switch (status) {

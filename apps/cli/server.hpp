@@ -106,6 +106,138 @@ class HttpServer {
  public:
   explicit HttpServer(HttpServerOptions options) : options_(std::move(options)) {}
 
+  static constexpr std::size_t kMaxHeaderBytes = 64 * 1024;
+  static constexpr std::size_t kMaxBodyBytes = 16 * 1024 * 1024;
+
+  enum class ReadStatus { Ok, Closed, BadRequest, TooLarge };
+
+  struct Route {
+    enum class Kind { Health, Models, Completions, MethodNotAllowed, NotFound };
+    Kind kind = Kind::NotFound;
+    bool chat = false;
+  };
+
+  /// Pure routing decision for one parsed request (OPTIONS is answered before
+  /// routing). Extracted so method/path rules are testable without a socket.
+  static Route route_request(const std::string& method,
+                             const std::string& path) {
+    const bool is_completion_path =
+        path == "/v1/chat/completions" || path == "/v1/completions" ||
+        path == "/chat/completions" || path == "/completions";
+    const bool is_model_path = path == "/v1/models" || path == "/models";
+    const bool is_health_path = path == "/health";
+    Route route;
+    if (method == "GET" && is_health_path) {
+      route.kind = Route::Kind::Health;
+      return route;
+    }
+    if (method == "GET" && is_model_path) {
+      route.kind = Route::Kind::Models;
+      return route;
+    }
+    if ((is_completion_path || is_model_path || is_health_path) &&
+        method != (is_completion_path ? "POST" : "GET")) {
+      route.kind = Route::Kind::MethodNotAllowed;
+      return route;
+    }
+    if (!is_completion_path) {
+      route.kind = Route::Kind::NotFound;
+      return route;
+    }
+    route.kind = Route::Kind::Completions;
+    route.chat = path.find("chat") != std::string::npos;
+    return route;
+  }
+
+  /// Parses a request line and header block (without the terminating blank
+  /// line) and validates framing headers. The body is read by `read_request`.
+  /// Pure over its inputs so the header rules are testable without sockets.
+  static ReadStatus parse_request_head(const std::string& header_block,
+                                       HttpRequest& request,
+                                       std::size_t& content_length,
+                                       std::string& error) {
+    const std::size_t line_end = header_block.find("\r\n");
+    const std::string request_line =
+        line_end == std::string::npos ? header_block
+                                      : header_block.substr(0, line_end);
+    const std::size_t first_space = request_line.find(' ');
+    const std::size_t second_space =
+        first_space == std::string::npos
+            ? std::string::npos
+            : request_line.find(' ', first_space + 1);
+    if (first_space == std::string::npos ||
+        second_space == std::string::npos) {
+      error = "malformed request line";
+      return ReadStatus::BadRequest;
+    }
+    request.method = request_line.substr(0, first_space);
+    request.target =
+        request_line.substr(first_space + 1, second_space - first_space - 1);
+    const std::string version = request_line.substr(second_space + 1);
+    if (!version.starts_with("HTTP/")) {
+      error = "malformed HTTP version";
+      return ReadStatus::BadRequest;
+    }
+    const std::size_t query = request.target.find('?');
+    request.path = query == std::string::npos
+                       ? request.target
+                       : request.target.substr(0, query);
+
+    std::size_t position =
+        line_end == std::string::npos ? header_block.size() : line_end + 2;
+    while (position < header_block.size()) {
+      const std::size_t next = header_block.find("\r\n", position);
+      const std::string line =
+          next == std::string::npos
+              ? header_block.substr(position)
+              : header_block.substr(position, next - position);
+      const std::size_t colon = line.find(':');
+      if (colon != std::string::npos) {
+        request.headers.emplace_back(lower(trim(line.substr(0, colon))),
+                                     trim(line.substr(colon + 1)));
+      }
+      if (next == std::string::npos) {
+        break;
+      }
+      position = next + 2;
+    }
+
+    if (!request.header("transfer-encoding").empty()) {
+      error = "Transfer-Encoding is not supported; send a Content-Length body";
+      return ReadStatus::BadRequest;
+    }
+    std::string length_text;
+    for (const auto& entry : request.headers) {
+      if (entry.first != "content-length") {
+        continue;
+      }
+      if (!length_text.empty() && entry.second != length_text) {
+        error = "conflicting Content-Length headers";
+        return ReadStatus::BadRequest;
+      }
+      length_text = entry.second;
+    }
+    content_length = 0;
+    if (!length_text.empty()) {
+      if (!std::all_of(length_text.begin(), length_text.end(),
+                       [](unsigned char ch) { return std::isdigit(ch); })) {
+        error = "invalid Content-Length";
+        return ReadStatus::BadRequest;
+      }
+      try {
+        content_length = static_cast<std::size_t>(std::stoull(length_text));
+      } catch (...) {
+        error = "invalid Content-Length";
+        return ReadStatus::BadRequest;
+      }
+      if (content_length > kMaxBodyBytes) {
+        error = "request body too large";
+        return ReadStatus::TooLarge;
+      }
+    }
+    return ReadStatus::Ok;
+  }
+
   int run() {
     SocketRuntime runtime;
     std::string error;
@@ -357,12 +489,8 @@ class HttpServer {
     return std::string(text.substr(begin, end - begin));
   }
 
-  enum class ReadStatus { Ok, Closed, BadRequest, TooLarge };
-
   static ReadStatus read_request(SocketHandle handle, HttpRequest& request,
                                  std::string& error) {
-    constexpr std::size_t kMaxHeaderBytes = 64 * 1024;
-    constexpr std::size_t kMaxBodyBytes = 16 * 1024 * 1024;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     std::string buffer;
     buffer.reserve(8192);
@@ -390,81 +518,11 @@ class HttpServer {
     }
     const std::string header_block = buffer.substr(0, header_end);
     std::string body = buffer.substr(header_end + 4);
-
-    const std::size_t line_end = header_block.find("\r\n");
-    const std::string request_line =
-        line_end == std::string::npos ? header_block : header_block.substr(0, line_end);
-    const std::size_t first_space = request_line.find(' ');
-    const std::size_t second_space =
-        first_space == std::string::npos
-            ? std::string::npos
-            : request_line.find(' ', first_space + 1);
-    if (first_space == std::string::npos || second_space == std::string::npos) {
-      error = "malformed request line";
-      return ReadStatus::BadRequest;
-    }
-    request.method = request_line.substr(0, first_space);
-    request.target = request_line.substr(first_space + 1, second_space - first_space - 1);
-    const std::string version = request_line.substr(second_space + 1);
-    if (!version.starts_with("HTTP/")) {
-      error = "malformed HTTP version";
-      return ReadStatus::BadRequest;
-    }
-    const std::size_t query = request.target.find('?');
-    request.path =
-        query == std::string::npos ? request.target : request.target.substr(0, query);
-
-    std::size_t position = line_end == std::string::npos
-                               ? header_block.size()
-                               : line_end + 2;
-    while (position < header_block.size()) {
-      const std::size_t next = header_block.find("\r\n", position);
-      const std::string line = next == std::string::npos
-                                   ? header_block.substr(position)
-                                   : header_block.substr(position, next - position);
-      const std::size_t colon = line.find(':');
-      if (colon != std::string::npos) {
-        request.headers.emplace_back(lower(trim(line.substr(0, colon))),
-                                     trim(line.substr(colon + 1)));
-      }
-      if (next == std::string::npos) {
-        break;
-      }
-      position = next + 2;
-    }
-
-    if (!request.header("transfer-encoding").empty()) {
-      error = "Transfer-Encoding is not supported; send a Content-Length body";
-      return ReadStatus::BadRequest;
-    }
-    std::string length_text;
-    for (const auto& entry : request.headers) {
-      if (entry.first != "content-length") {
-        continue;
-      }
-      if (!length_text.empty() && entry.second != length_text) {
-        error = "conflicting Content-Length headers";
-        return ReadStatus::BadRequest;
-      }
-      length_text = entry.second;
-    }
     std::size_t content_length = 0;
-    if (!length_text.empty()) {
-      if (!std::all_of(length_text.begin(), length_text.end(),
-                       [](unsigned char ch) { return std::isdigit(ch); })) {
-        error = "invalid Content-Length";
-        return ReadStatus::BadRequest;
-      }
-      try {
-        content_length = static_cast<std::size_t>(std::stoull(length_text));
-      } catch (...) {
-        error = "invalid Content-Length";
-        return ReadStatus::BadRequest;
-      }
-      if (content_length > kMaxBodyBytes) {
-        error = "request body too large";
-        return ReadStatus::TooLarge;
-      }
+    const ReadStatus head_status =
+        parse_request_head(header_block, request, content_length, error);
+    if (head_status != ReadStatus::Ok) {
+      return head_status;
     }
     const std::string expect = lower(request.header("expect"));
     if (!expect.empty() && expect.find("100-continue") != std::string::npos) {
@@ -705,39 +763,29 @@ class HttpServer {
         std::chrono::duration_cast<std::chrono::seconds>(
             std::chrono::system_clock::now().time_since_epoch())
             .count());
-    if (request.method == "GET" && request.path == "/health") {
+    const Route route = route_request(request.method, request.path);
+    if (route.kind == Route::Kind::Health) {
       write_json(handle, 200, format_health_json());
       log_request(request, 200, "");
       return;
     }
-    if (request.method == "GET" &&
-        (request.path == "/v1/models" || request.path == "/models")) {
+    if (route.kind == Route::Kind::Models) {
       write_json(handle, 200, format_models_json(options_.alias, now_seconds));
       log_request(request, 200, "");
       return;
     }
-    const bool is_completion_path =
-        request.path == "/v1/chat/completions" || request.path == "/v1/completions" ||
-        request.path == "/chat/completions" || request.path == "/completions";
-    const bool is_model_path = request.path == "/v1/models" || request.path == "/models";
-    const bool is_health_path = request.path == "/health";
-    if (is_completion_path && request.method != "POST") {
+    if (route.kind == Route::Kind::MethodNotAllowed) {
       write_error(handle, 405, "method not allowed", "invalid_request_error");
       log_request(request, 405, "");
       return;
     }
-    if ((is_model_path || is_health_path) && request.method != "GET") {
-      write_error(handle, 405, "method not allowed", "invalid_request_error");
-      log_request(request, 405, "");
-      return;
-    }
-    if (!is_completion_path) {
+    if (route.kind == Route::Kind::NotFound) {
       write_error(handle, 404, "unknown endpoint: " + request.path,
                   "invalid_request_error");
       log_request(request, 404, "");
       return;
     }
-    const bool chat = request.path.find("chat") != std::string::npos;
+    const bool chat = route.chat;
     JsonValue root;
     if (!parse_json(request.body, root, error)) {
       write_error(handle, 400, "invalid JSON body: " + error);

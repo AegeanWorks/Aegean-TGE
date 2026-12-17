@@ -86,6 +86,15 @@ def main(argv: list[str]) -> int:
     if arguments.runs < 1:
         print("measure_startup: --runs must be at least 1", file=sys.stderr)
         return 2
+    if arguments.n < 1:
+        print("measure_startup: --n must be at least 1", file=sys.stderr)
+        return 2
+    if arguments.threads < 1:
+        print("measure_startup: --threads must be at least 1", file=sys.stderr)
+        return 2
+    if arguments.timeout <= 0:
+        print("measure_startup: --timeout must be positive", file=sys.stderr)
+        return 2
     if not arguments.binary.is_file():
         print(f"measure_startup: no binary at {arguments.binary}", file=sys.stderr)
         return 2

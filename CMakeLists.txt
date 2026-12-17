@@ -118,22 +118,18 @@ if(TGE_ENABLE_VULKAN)
   find_package(Vulkan QUIET)
 endif()
 if(Vulkan_FOUND)
-  target_sources(tge_core PRIVATE src/gpu/vulkan_context.cpp)
-  target_link_libraries(tge_core PUBLIC Vulkan::Vulkan)
-  target_compile_definitions(tge_core PUBLIC TGE_HAS_VULKAN=1)
-
   # Shader pipeline: glslc compiles each .comp to SPIR-V, then bin2h.cmake
   # embeds it as an aligned byte array so the binary stays single-file.
   # The SDK installer does not put Bin on PATH, so look there explicitly.
   find_program(TGE_GLSLC glslc
-    PATHS "$ENV{VULKAN_SDK}/Bin" "C:/VulkanSDK/1.4.363.0/Bin"
+    PATHS "$ENV{VULKAN_SDK}/Bin"
     NO_DEFAULT_PATH)
   find_program(TGE_GLSLC glslc)
-  if(NOT TGE_GLSLC)
-    message(FATAL_ERROR "TGE_ENABLE_VULKAN is on and Vulkan was found, but "
-                        "glslc is missing; install the SDK Bin tools or set "
-                        "TGE_ENABLE_VULKAN=OFF")
-  endif()
+endif()
+if(Vulkan_FOUND AND TGE_GLSLC)
+  target_sources(tge_core PRIVATE src/gpu/vulkan_context.cpp)
+  target_link_libraries(tge_core PUBLIC Vulkan::Vulkan)
+  target_compile_definitions(tge_core PUBLIC TGE_HAS_VULKAN=1)
   set(TGE_SPV_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/tge/gpu")
   file(MAKE_DIRECTORY "${TGE_SPV_DIR}")
   set(TGE_GPU_SHADERS "")
@@ -166,6 +162,11 @@ if(Vulkan_FOUND)
   add_dependencies(tge_core tge_gpu_shaders)
   target_include_directories(tge_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 else()
+  if(Vulkan_FOUND AND NOT TGE_GLSLC)
+    message(WARNING "Vulkan was found but glslc is missing; building "
+                    "CPU-only (install the SDK Bin tools or set "
+                    "TGE_ENABLE_VULKAN=OFF to silence this)")
+  endif()
   target_compile_definitions(tge_core PUBLIC TGE_HAS_VULKAN=0)
 endif()
 
@@ -211,6 +212,30 @@ if(TGE_BUILD_TESTS)
     tests/test_server_protocol.cpp
   )
   target_link_libraries(tge_tests PRIVATE tge_core)
+  if(WIN32)
+    target_link_libraries(tge_tests PRIVATE ws2_32)
+  endif()
   target_include_directories(tge_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/apps/cli")
   add_test(NAME tge_tests COMMAND tge_tests)
+
+  # Public CLI dispatch smoke tests: exit codes and help routing that live in
+  # main.cpp rather than the pure-helper unit tests.
+  add_test(NAME tge_cli_help COMMAND tge --help)
+  set_tests_properties(tge_cli_help PROPERTIES
+    PASS_REGULAR_EXPRESSION "usage: tge <command>")
+  add_test(NAME tge_cli_generate_help COMMAND tge generate --help)
+  set_tests_properties(tge_cli_generate_help PROPERTIES
+    PASS_REGULAR_EXPRESSION "--prompt-file")
+  add_test(NAME tge_cli_help_topic COMMAND tge help generate)
+  set_tests_properties(tge_cli_help_topic PROPERTIES
+    PASS_REGULAR_EXPRESSION "usage: tge generate")
+  add_test(NAME tge_cli_bench_gemm_help COMMAND tge bench gemm --help)
+  set_tests_properties(tge_cli_bench_gemm_help PROPERTIES
+    PASS_REGULAR_EXPRESSION "--kernel packed")
+  add_test(NAME tge_cli_unknown_command COMMAND tge frobnicate)
+  set_tests_properties(tge_cli_unknown_command PROPERTIES WILL_FAIL TRUE)
+  add_test(NAME tge_cli_bad_context COMMAND tge generate --model missing.gguf --context 9999999999)
+  set_tests_properties(tge_cli_bad_context PROPERTIES WILL_FAIL TRUE)
+  add_test(NAME tge_cli_gguf_extra_arg COMMAND tge gguf a b)
+  set_tests_properties(tge_cli_gguf_extra_arg PROPERTIES WILL_FAIL TRUE)
 endif()

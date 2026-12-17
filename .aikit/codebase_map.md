@@ -10,11 +10,11 @@
 - **Total Classes**: `0`
 - **Total Top-Level Functions**: `4`
 - **Total Class Methods**: `0`
-- **Total Source Lines**: `128`
+- **Total Source Lines**: `137`
 
 ## 🧭 Map Coverage
 - **Indexed**: python (`1` module(s))
-- **Not indexed by this map**: cpp (`80` file(s))
+- **Not indexed by this map**: cpp (`81` file(s))
 
 > Only the languages listed under Indexed are catalogued. A language above is reported as not indexed, never as verified by this map.
 
@@ -25,7 +25,7 @@
 ### [`scripts/measure_startup.py`](scripts/measure_startup.py)
 > *Measure the per-invocation startup path of `tge generate`.*
 
-**Size**: `128` lines
+**Size**: `137` lines
 
 **Functions:**
 - `def default_binary()` - *The release CLI, resolved relative to this script, never an absolute path.*

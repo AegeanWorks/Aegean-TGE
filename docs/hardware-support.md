@@ -32,11 +32,11 @@ now installed, best ISA reports `avx-vnni`).
 - **The specification named an i5-10400F; the machine has an i5-14400F.** This is
   better (10 cores vs 6), but it introduces hybrid P/E cores, so a naive "spawn
   one worker per logical processor" pool is already wrong on the target machine.
-- **RAM is the bottleneck, not VRAM.** 16 GiB in a single DIMM against 15.67 GiB
-  of VRAM. A 7B Q4 model needs roughly 4.4 GiB of weights plus KV cache; with
-  1.95 GiB free during the audit it does not fit without closing applications.
-  Memory-constrained mode (Mode D) is therefore the first *useful* mode, not a
-  corner case.
+- **RAM is the bottleneck, not VRAM.** The 2026-11-01 audit snapshot had 16 GiB
+  in a single DIMM against 15.67 GiB of VRAM; the machine now reports 32.00 GiB
+  installed (2026-11-04), still a single DIMM. A 7B Q4 model needs roughly
+  4.4 GiB of weights plus KV cache, so memory-constrained placement stays a
+  first-class case.
 - **A single DIMM means single-channel bandwidth.** Memory-bound decode will be
   roughly half the speed it would be with two sticks of the same size.
 

@@ -1,5 +1,7 @@
 #include "tge/core/cpu.hpp"
 
+#include "tge/core/json_escape.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -189,18 +191,6 @@ void detect_topology(Topology& topology) {
   }
 }
 
-std::string escape(const std::string& text) {
-  std::string out;
-  out.reserve(text.size());
-  for (char ch : text) {
-    if (ch == '"' || ch == '\\') {
-      out.push_back('\\');
-    }
-    out.push_back(ch);
-  }
-  return out;
-}
-
 }  // namespace
 
 const char* CpuInfo::best_isa() const {
@@ -361,8 +351,8 @@ std::string to_json(const CpuInfo& info) {
   const Features& f = info.features;
   std::ostringstream out;
   out << "{\n";
-  out << "  \"vendor\": \"" << escape(info.vendor) << "\",\n";
-  out << "  \"brand\": \"" << escape(info.brand) << "\",\n";
+  out << "  \"vendor\": \"" << tge::core::json_escape(info.vendor) << "\",\n";
+  out << "  \"brand\": \"" << tge::core::json_escape(info.brand) << "\",\n";
   out << "  \"family\": " << info.family << ",\n";
   out << "  \"model\": " << info.model << ",\n";
   out << "  \"stepping\": " << info.stepping << ",\n";
