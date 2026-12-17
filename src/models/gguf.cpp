@@ -529,7 +529,6 @@ File File::open(const std::string& path, bool load_large_arrays,
     ::lseek(descriptor, 0, SEEK_SET);
   } else if (warm_async) {
     constexpr std::uint64_t kChunk = 4u << 20;
-    constexpr unsigned kLanes = 8;
     const std::uint64_t total = static_cast<std::uint64_t>(status.st_size);
     unsigned kLanes = 16;
     if (const char* lanes_env = std::getenv("TGE_WARM_LANES")) {

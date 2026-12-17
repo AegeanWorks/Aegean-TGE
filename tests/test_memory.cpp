@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <limits>
+#include <new>
 #include <utility>
 
 #include "harness.hpp"
@@ -178,6 +179,19 @@ TGE_TEST(plan_place_handles_kv_overflow) {
       tge::models::place(wide, 1000, 1000000, 100000);
   TGE_CHECK(many.max_context == 0);
   TGE_CHECK(many.max_sessions == 0);
+}
+
+TGE_TEST(no_init_allocator_rejects_size_overflow) {
+  // count * sizeof(T) used to wrap before operator new, handing back a small
+  // buffer for a huge vector. The guard must throw bad_alloc instead.
+  tge::models::NoInitAllocator<float> allocator;
+  bool threw = false;
+  try {
+    (void)allocator.allocate(std::numeric_limits<std::size_t>::max() / 2 + 1);
+  } catch (const std::bad_alloc&) {
+    threw = true;
+  }
+  TGE_CHECK(threw);
 }
 
 TGE_TEST(budget_release_beyond_reserved_throws) {

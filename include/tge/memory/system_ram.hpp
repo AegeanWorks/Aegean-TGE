@@ -8,7 +8,8 @@ namespace tge::memory {
 /// Physical and commit memory as Windows reports it. Commit memory includes the
 /// pagefile and is reported for diagnostics only: it is never used to plan
 /// inference placement, because pagefile-backed execution is not a supported
-/// memory tier.
+/// memory tier. Other platforms have no native query yet and return zeroed
+/// fields; this engine currently targets Windows 11 x64.
 struct SystemMemory {
   std::uint64_t total_physical = 0;
   std::uint64_t available_physical = 0;

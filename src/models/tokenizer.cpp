@@ -15,37 +15,52 @@ namespace tge::models {
 namespace {
 
 /// Reads one UTF-8 code point and advances the cursor. Returns 0 at the end.
+/// Malformed sequences yield U+FFFD and consume only the lead byte, so a bad
+/// byte cannot swallow the ASCII text that follows it.
 std::uint32_t next_codepoint(const std::string& text, std::size_t& position) {
   if (position >= text.size()) {
     return 0;
   }
   const auto lead = static_cast<unsigned char>(text[position]);
-  int extra = 0;
-  std::uint32_t value = 0;
   if (lead < 0x80) {
     ++position;
     return lead;
   }
+  int extra = 0;
+  std::uint32_t value = 0;
+  std::uint32_t minimum = 0;
   if ((lead & 0xE0) == 0xC0) {
     extra = 1;
     value = lead & 0x1Fu;
+    minimum = 0x80;
   } else if ((lead & 0xF0) == 0xE0) {
     extra = 2;
     value = lead & 0x0Fu;
+    minimum = 0x800;
   } else if ((lead & 0xF8) == 0xF0) {
     extra = 3;
     value = lead & 0x07u;
+    minimum = 0x10000;
   } else {
     ++position;
     return 0xFFFD;
   }
   if (position + static_cast<std::size_t>(extra) >= text.size()) {
-    position = text.size();
+    ++position;
     return 0xFFFD;
   }
   for (int index = 1; index <= extra; ++index) {
     const auto continuation = static_cast<unsigned char>(text[position + index]);
+    if ((continuation & 0xC0) != 0x80) {
+      ++position;
+      return 0xFFFD;
+    }
     value = (value << 6) | (continuation & 0x3Fu);
+  }
+  if (value < minimum || value > 0x10FFFF ||
+      (value >= 0xD800 && value <= 0xDFFF)) {
+    ++position;
+    return 0xFFFD;
   }
   position += static_cast<std::size_t>(extra) + 1;
   return value;
@@ -169,73 +184,9 @@ std::vector<std::string> split_pre_tokens(const std::string& text,
     std::size_t length = 0;
     std::uint32_t code_point = peek(position, length);
 
-    if (is_space(code_point) && code_point != ' ' &&
-        code_point != '\t') {
-      // Newlines stand alone, with any spaces that precede them.
-      while (position < size) {
-        code_point = peek(position, length);
-        if (!is_space(code_point)) {
-          break;
-        }
-        position += length;
-      }
-      pieces.push_back(text.substr(start, position - start));
-      continue;
-    }
-
-    if (code_point == ' ') {
-      // Count the run. A single trailing space binds to the following word; any
-      // extra spaces are their own pieces, matching the reference splitter.
-      std::size_t run = 0;
-      while (position + run < size && text[position + run] == ' ') {
-        ++run;
-      }
-      std::size_t after = 0;
-      const std::uint32_t following = peek(position + run, after);
-      if (following != 0 &&
-          (is_letter(following) || is_punctuation(following))) {
-        if (run > 1) {
-          // Emit the excess spaces, then let the next round take " " + word or
-          // " " + punctuation run.
-          pieces.push_back(text.substr(start, run - 1));
-          position += run - 1;
-          continue;
-        }
-        position += 1;  // consume the single space
-        if (is_letter(following)) {
-          while (position < size) {
-            code_point = peek(position, length);
-            if (!is_letter(code_point)) {
-              break;
-            }
-            position += length;
-          }
-        } else {
-          // An optional space leads a punctuation run in the reference pattern,
-          // so ` =` and ` +` stay single pieces.
-          while (position < size) {
-            code_point = peek(position, length);
-            if (!is_punctuation(code_point)) {
-              break;
-            }
-            position += length;
-          }
-          while (position < size) {
-            code_point = peek(position, length);
-            if (code_point != '\r' && code_point != '\n') {
-              break;
-            }
-            position += length;
-          }
-        }
-        pieces.push_back(text.substr(start, position - start));
-        continue;
-      }
-      position += run;
-      pieces.push_back(text.substr(start, run));
-      continue;
-    }
-
+    // Reference rule `[^\r\n\p{L}\p{N}]?\p{L}+`: a letter run, optionally
+    // led by one non-CR/LF, non-letter, non-number character (a space or tab
+    // before a word, or one punctuation leader such as `[i`).
     if (is_letter(code_point)) {
       while (position < size) {
         code_point = peek(position, length);
@@ -247,7 +198,26 @@ std::vector<std::string> split_pre_tokens(const std::string& text,
       pieces.push_back(text.substr(start, position - start));
       continue;
     }
+    if (code_point != '\r' && code_point != '\n' &&
+        !is_ascii_digit(code_point)) {
+      std::size_t following_length = 0;
+      const std::uint32_t following =
+          peek(position + length, following_length);
+      if (position + length < size && is_letter(following)) {
+        position += length;
+        while (position < size) {
+          code_point = peek(position, length);
+          if (!is_letter(code_point)) {
+            break;
+          }
+          position += length;
+        }
+        pieces.push_back(text.substr(start, position - start));
+        continue;
+      }
+    }
 
+    // `\p{N}`: one ASCII digit for Qwen2; tiktoken groups up to three.
     if (is_ascii_digit(code_point)) {
       if (group_digits) {
         // Tiktoken digit run: up to three ASCII digits, greedy from the left.
@@ -271,42 +241,76 @@ std::vector<std::string> split_pre_tokens(const std::string& text,
       continue;
     }
 
-    // Punctuation run. One non-letter, non-digit character may lead the
-    // following letter run: `[i`, `.com` and `/path` are single pieces in the
-    // reference splitter.
-    int punctuation_count = 0;
-    while (position < size) {
-      code_point = peek(position, length);
-      if (!is_punctuation(code_point)) {
-        break;
+    // ` ?[^\s\p{L}\p{N}]+[\r\n]*`: an optional space leads a punctuation
+    // run, which keeps any trailing CR/LF.
+    const bool space_leads_punctuation = [&]() {
+      if (code_point != ' ') {
+        return false;
       }
-      position += length;
-      ++punctuation_count;
-    }
-    if (punctuation_count == 1) {
-      const std::uint32_t following = peek(position, length);
-      if (following != 0 && is_letter(following)) {
-        while (position < size) {
-          code_point = peek(position, length);
-          if (!is_letter(code_point)) {
-            break;
-          }
-          position += length;
+      std::size_t following_length = 0;
+      const std::uint32_t following =
+          peek(position + length, following_length);
+      return position + length < size && is_punctuation(following);
+    }();
+    if (is_punctuation(code_point) || space_leads_punctuation) {
+      if (space_leads_punctuation) {
+        position += length;
+      }
+      while (position < size) {
+        code_point = peek(position, length);
+        if (!is_punctuation(code_point)) {
+          break;
         }
-        pieces.push_back(text.substr(start, position - start));
-        continue;
+        position += length;
       }
-    }
-    // Newlines immediately after a punctuation run stay with it.
-    while (position < size) {
-      code_point = peek(position, length);
-      if (code_point != '\r' && code_point != '\n') {
-        break;
+      while (position < size) {
+        code_point = peek(position, length);
+        if (code_point != '\r' && code_point != '\n') {
+          break;
+        }
+        position += length;
       }
-      position += length;
+      pieces.push_back(text.substr(start, position - start));
+      continue;
     }
+
+    // Whitespace rules: `\s*[\r\n]+` binds a run through its last newline;
+    // `\s+(?!\S)` leaves the final whitespace unit of a run for the next
+    // piece; `\s+` matches the remainder. This matches the reference splitter
+    // on indented lines, tabs and trailing spaces.
+    if (is_space(code_point)) {
+      std::size_t cursor = position;
+      std::size_t last_unit_start = position;
+      std::size_t last_newline_end = position;
+      bool has_newline = false;
+      while (cursor < size) {
+        std::size_t unit = 0;
+        const std::uint32_t whitespace = peek(cursor, unit);
+        if (!is_space(whitespace)) {
+          break;
+        }
+        last_unit_start = cursor;
+        cursor += unit;
+        if (whitespace == '\r' || whitespace == '\n') {
+          has_newline = true;
+          last_newline_end = cursor;
+        }
+      }
+      if (has_newline) {
+        position = last_newline_end;
+      } else if (cursor == size) {
+        position = cursor;
+      } else if (last_unit_start > position) {
+        position = last_unit_start;
+      } else {
+        position = cursor;
+      }
+      pieces.push_back(text.substr(start, position - start));
+      continue;
+    }
+
+    // Unknown byte, such as an invalid UTF-8 sequence: consume one unit.
     if (position == start) {
-      // Unknown byte, such as an invalid UTF-8 sequence: consume one unit.
       position += length == 0 ? 1 : length;
     }
     pieces.push_back(text.substr(start, position - start));
@@ -849,6 +853,7 @@ bool Tokenizer::load_cache(const std::string& file, std::uint64_t key,
       return false;
     }
     std::size_t occupied = 0;
+    std::size_t tombstones = 0;
     for (std::uint32_t slot_index = 0; slot_index < slot_count; ++slot_index) {
       const StringIndex::Slot& slot = index.slots_[slot_index];
       if (slot.state > 2) {
@@ -860,13 +865,15 @@ bool Tokenizer::load_cache(const std::string& file, std::uint64_t key,
           return false;
         }
         ++occupied;
+      } else if (slot.state == 2) {
+        ++tombstones;
       }
     }
     std::uint64_t stored_size = 0;
     std::uint64_t stored_tombstones = 0;
     if (!reader.u64(stored_size) || !reader.u64(stored_tombstones) ||
         stored_size > slot_count || stored_tombstones > slot_count ||
-        stored_size != occupied) {
+        stored_size != occupied || stored_tombstones != tombstones) {
       return false;
     }
     index.size_ = static_cast<std::size_t>(stored_size);
@@ -887,6 +894,11 @@ bool Tokenizer::load_cache(const std::string& file, std::uint64_t key,
   if (control_count > 0 &&
       !reader.raw(restored->control_.data(), control_count)) {
     return false;
+  }
+  for (const std::uint8_t flag : restored->control_) {
+    if (flag > 1) {
+      return false;
+    }
   }
   std::uint32_t control_token_count = 0;
   if (!reader.u32(control_token_count) || control_token_count > piece_count ||
@@ -958,6 +970,10 @@ bool Tokenizer::load_cache(const std::string& file, std::uint64_t key,
     if (!std::isfinite(score)) {
       return false;
     }
+  }
+  if (restored->spm_ ? restored->scores_.size() != piece_count
+                     : !restored->scores_.empty()) {
+    return false;
   }
   if (reader.remaining() != 0) {
     return false;
@@ -1252,9 +1268,9 @@ std::vector<int> Tokenizer::encode_spm(const std::string& text) const {
     int index = 0;
     while (position < normalized.size()) {
       const std::size_t begin = position;
-      const std::uint32_t code_point = next_codepoint(normalized, position);
-      if (code_point == 0 || position <= begin) {
-        break;  // Cannot happen: position always advances on valid input.
+      (void)next_codepoint(normalized, position);
+      if (position <= begin) {
+        break;  // Cannot happen: next_codepoint always advances.
       }
       Symbol symbol;
       symbol.start = begin;

@@ -76,16 +76,18 @@ template for Qwen2.5-family models, content tokenized without special-token
 matching so user text cannot forge turns) and `POST /v1/completions` accepts a
 raw prompt. Both generation endpoints support `max_tokens`
 (`max_completion_tokens`), `temperature`, `top_p`, `top_k`, `min_p`,
-`repeat_penalty`, `penalty_window`, `seed`, `stop` (up to 4 strings) and
-`stream` (Server-Sent Events with `data: [DONE]`, plus
+`repeat_penalty`, `penalty_window`, `seed` (non-negative integer), `stop` (up to
+4 strings) and `stream` (Server-Sent Events with `data: [DONE]`, plus
 `stream_options.include_usage` for a final usage chunk). `--host`, `--port`,
 `--alias`, `--context`, `--threads`, `--prefill-threads`, `--kv`, `--kernel`,
 `--kq8d` and `--cors on|off` (CORS headers for browser clients; off by default)
-mirror the `generate` options. Connections are handled on worker threads so
-`/health` and `/v1/models` stay responsive while a request generates; model
-generation itself is serialized on the single KV cache. A request larger than
-the remaining context is clamped to the window and finishes with
-`finish_reason: "length"`.
+mirror the `generate` options. Connections are handled on worker threads (up to
+64 concurrent; beyond that the server answers 503) so `/health` and `/v1/models`
+stay responsive while a request generates; model generation itself is
+serialized on the single KV cache. Empty prompts and prompts that fill the
+context window are rejected with HTTP 400 before any streaming headers are sent.
+A request larger than the remaining context is clamped to the window and
+finishes with `finish_reason: "length"`.
 
 `tge bench gemv` measures the decode shape in isolation: one activation vector
 through a weight matrix, streamed once. `tge bench gemm` measures prompt
@@ -225,7 +227,7 @@ aegean-tge/
 | kq8d opt-in, `--kq8d down,ffn` | plain decode +15.39% median (12/12, gate cleared); KL 2.894e-03 / top-1 248/255 (subset); default off |
 | Quantized formats | Q8_0, Q5_0, Q5_1, Q4_0, Q4_K, Q5_K, Q6_K |
 | Context | 4096 by default, `--context` up to 32768 |
-| Tests | 221 cases, all passing |
+| Tests | 227 cases, all passing |
 
 Greedy output matched llama.cpp token for token on the original arithmetic, on
 Q8_0 and on Q4_K_M (which mixes four quantized formats in one file). On the

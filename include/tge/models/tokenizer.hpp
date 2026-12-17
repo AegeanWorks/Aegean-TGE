@@ -262,7 +262,7 @@ class Tokenizer {
 
   /// Arms SentencePiece mode on a freshly loaded vocabulary: reads the
   /// scores, records byte fallbacks, and removes byte and special pieces
-  /// from the Viterbi lookup (bytes match by value, specials only by the
+  /// from the merge vocabulary (bytes match by value, specials only by the
   /// literal control-token pass). Returns false with `error` set when the
   /// file cannot support the mode.
   static bool enable_spm(Tokenizer* tokenizer, const gguf::File& file,
@@ -286,8 +286,8 @@ class Tokenizer {
   /// tiktoken-style digit grouping (see `llama_bpe()`); false keeps the
   /// Qwen2 single-digit splitting the engine originally shipped with.
   bool llama_bpe_digits_ = false;
-  /// SentencePiece mode (see `spm()`): Viterbi over `scores_` instead of
-  /// merges. The longest piece bounds the per-position lookup window.
+  /// SentencePiece mode (see `spm()`): greedy best-first pair merges scored
+  /// by `scores_` (merge ranks) instead of a merges table.
   bool spm_ = false;
   std::vector<float> scores_;
   std::array<int, 256> byte_token_{};

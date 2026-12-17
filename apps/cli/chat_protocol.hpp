@@ -296,9 +296,9 @@ inline bool parse_generation_request(const JsonValue& root, bool chat,
   const JsonValue* seed_field = root.find("seed");
   if (seed_field != nullptr && !seed_field->is_null()) {
     if (!seed_field->is_number() || seed_field->number != std::floor(seed_field->number) ||
-        seed_field->number < -9223372036854775808.0 ||
+        seed_field->number < 0.0 ||
         seed_field->number > 9223372036854775807.0) {
-      error = "seed must be an integer";
+      error = "seed must be a non-negative integer";
       return false;
     }
     out.sampling.seed = static_cast<std::uint32_t>(static_cast<std::uint64_t>(seed_field->number));

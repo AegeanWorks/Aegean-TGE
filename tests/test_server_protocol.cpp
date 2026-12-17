@@ -130,6 +130,8 @@ TGE_TEST(generation_request_rejects_bad_fields) {
   TGE_REQUIRE(parse_json(R"({"messages":[{"role":"user","content":"x"}],"seed":4294967296})", root, error));
   TGE_REQUIRE(parse_generation_request(root, true, request, error));
   TGE_CHECK(request.sampling.seed == 0U);
+  TGE_REQUIRE(parse_json(R"({"messages":[{"role":"user","content":"x"}],"seed":-1})", root, error));
+  TGE_CHECK(!parse_generation_request(root, true, request, error));
 }
 
 TGE_TEST(protocol_responses_are_valid_json) {

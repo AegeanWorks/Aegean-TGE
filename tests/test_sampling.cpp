@@ -450,6 +450,9 @@ TGE_TEST(sampling_rejects_invalid_params) {
   params.temperature = inf;
   TGE_CHECK(throws(params));
   params = tge::models::SamplingParams{};
+  params.temperature = -0.5F;
+  TGE_CHECK(throws(params));
+  params = tge::models::SamplingParams{};
   params.repeat_penalty = 0.0F;
   TGE_CHECK(throws(params));
   params = tge::models::SamplingParams{};
@@ -482,6 +485,25 @@ TGE_TEST(sampling_rejects_invalid_params) {
     Scratch scratch;
     TGE_CHECK(draw(scratch, logits, 4, tge::models::SamplingParams{}) == 1);
   }
+}
+
+TGE_TEST(sampling_zero_draw_skips_zero_weight_tokens) {
+  // 0x21CF7D makes xorshift32's first draw exactly 0. With p[0] = 0 the old
+  // scan returned token 0 before subtracting any positive mass.
+  std::uint32_t state = 0x21CF7Du;
+  const float probabilities[2] = {0.0F, 1.0F};
+  TGE_CHECK(tge::models::categorical_sample(probabilities, 2, state) == 1);
+
+  // 0x53951C03 draws 0.948 (rejecting draft 0 at q=0.2) then exactly 0.
+  // Token 0 is the rejected draft and has no remainder weight, so the old
+  // rejection scan returned the draft token on a rejection.
+  const float draft_probs[3] = {0.2F, 0.3F, 0.5F};
+  std::uint32_t rejection_state = 0x53951C03u;
+  const tge::models::SpeculativeVerdict verdict =
+      tge::models::speculative_accept(draft_probs, 3, 0, rejection_state);
+  TGE_CHECK(!verdict.accepted);
+  TGE_CHECK(verdict.token != 0);
+  TGE_CHECK(verdict.token == 1);
 }
 
 TGE_TEST(sampling_seed_zero_is_not_degenerate) {

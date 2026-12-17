@@ -120,15 +120,24 @@ int categorical_sample(const float* probabilities, int count,
   if (!(total > 0.0F)) {
     return 0;
   }
-  // Same scan as the no-cut path: walk down from a uniform draw.
+  // Same scan as the no-cut path: walk down from a uniform draw. A draw can
+  // be exactly zero (next_random returns 0 for some xorshift states), so
+  // zero-weight entries must be skipped rather than selected before any
+  // positive mass is subtracted.
   float target = next_random(random_state) * total;
+  int last_positive = 0;
   for (int index = 0; index < count; ++index) {
-    target -= probabilities[index];
+    const float probability = probabilities[index];
+    if (!(probability > 0.0F)) {
+      continue;
+    }
+    last_positive = index;
+    target -= probability;
     if (target <= 0.0F) {
       return index;
     }
   }
-  return count - 1;
+  return last_positive;
 }
 
 void validate_sampling_params(const SamplingParams& params,
@@ -136,8 +145,9 @@ void validate_sampling_params(const SamplingParams& params,
   // Loud errors for meaningless inputs that used to degrade silently into
   // biased draws. The documented "off" sentinels (top_k/top_p/min_p at
   // defaults, penalty 1.0, window 0) all pass.
-  if (!std::isfinite(params.temperature)) {
-    throw std::invalid_argument("sample_token: temperature must be finite");
+  if (!std::isfinite(params.temperature) || params.temperature < 0.0F) {
+    throw std::invalid_argument(
+        "sample_token: temperature must be finite and >= 0");
   }
   if (params.top_k < 0) {
     throw std::invalid_argument("sample_token: negative top_k");
@@ -202,6 +212,7 @@ SpeculativeVerdict speculative_accept(const float* probabilities, int count,
     return verdict;
   }
   float target = next_random(random_state) * remainder;
+  int last_positive = -1;
   for (int index = 0; index < count; ++index) {
     float weight = probabilities[index];
     if (index == draft && weight > total) {
@@ -209,13 +220,20 @@ SpeculativeVerdict speculative_accept(const float* probabilities, int count,
     } else if (index == draft) {
       weight = 0.0F;
     }
+    if (!(weight > 0.0F)) {
+      continue;
+    }
+    last_positive = index;
     target -= weight;
     if (target <= 0.0F) {
       verdict.token = index;
       return verdict;
     }
   }
-  verdict.token = count - 1 == draft ? 0 : count - 1;
+  // Rounding left `target` above every positive weight: return the last
+  // positive-weight token, never the rejected draft token.
+  verdict.token =
+      last_positive >= 0 ? last_positive : (count - 1 == draft ? 0 : count - 1);
   return verdict;
 }
 

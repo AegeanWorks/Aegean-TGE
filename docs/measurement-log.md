@@ -81,6 +81,7 @@ one before and one after, repeated two or three times when the delta is small.
 | 2026-12-16 | HTTP server hardening (`tge serve` fixes from review) | feature/correctness, no kernel or generation-loop change; `measure.ps1` before/after | same selected kernels; before gemv 1.330 ms 25.24 t/s, mem read 58.59 GB/s | after gemv 1.412 ms 23.76 t/s, mem read 53.59 GB/s (within documented ±20% machine noise); stop-leak fixed, thread-per-connection with model mutex, SIGPIPE ignored, SO_SNDTIMEO/read deadline, CORS opt-in, 405 consistency, chunked reject, 100-continue, stream usage, seed/max_tokens/n validation; tests 215 | **kept** |
 | 2026-12-16 | GGUF/memory review hardening (KV overflow guards, config/alignment checks) | correctness/safety, no kernel or generation-loop change; `measure.ps1` before/after | same selected kernels; before gemv 1.399 ms 23.98 t/s, mem read 55.55 GB/s | after gemv 1.332 ms 25.19 t/s, mem read 54.76 GB/s (within documented +/-20% noise); plan KV overflow rejected, oversized kv_dim rejected, gguf alignment guard; tests 215 -> 217 | **kept** |
 | 2026-12-16 | CLI review hardening (strict flag parsing, shared kq8d/bench parsers, guards) | correctness/UX, parse/validation paths only; `measure.ps1` before/after | same selected kernels; before gemv 1.510 ms 22.23 t/s, mem read 55.06 GB/s | after gemv 1.367 ms 24.56 t/s, mem read 56.61 GB/s (within documented +/-20% noise); parse_int/parse_float reject overflow and non-finite values, kq8d parser deduped, bench kernel names validated, sequences>=0, prefill rate guarded, tokenizer-cache-dir implies cache; tests 217 -> 221 | **kept** |
+| 2026-12-17 | Second free-model review batch (server/protocol, tokenizer parity/cache, sampling edges, allocator/POSIX guards) | correctness/safety and doc changes; no kernel, dequant or decode-loop math changed; `measure.ps1` before/after | same selected kernels (`avx2-fma`, 16 logical, 12 decode); before gemv 1.264 ms 26.54 t/s, mem read 53.45 GB/s | after gemv 1.483 ms 22.63 t/s (repeat 1.486 ms 22.58), mem read 51.06/58.58 GB/s; host-noise outliers in ffn/kbatch up to 20x; tests 221 -> 227 | **kept** |
 
 ## 1. f32 GEMM
 
@@ -13893,3 +13894,41 @@ cross-reference, and updated `scripts/env.ps1` (newest toolchain first, accept
 an existing `g++` on PATH) plus README prerequisites/test count. Added 4 tests
 (221 total). Live checks: overflow/inf/kernel/sequences flags exit 2 with a
 clear message; `bench gemm --kernel packed` runs.
+
+## 2026-12-17 - Second free-model review batch
+
+Review-driven fixes from the hard-v4 delegate reviews (server/protocol,
+opportunities/perf guard, tokenizer/sampling), confined to HTTP/protocol,
+tokenizer, sampler validation and memory guards; no kernel, dequant or decode
+loop changed. `scripts/measure.ps1` before the first edit and after the batch
+selected the same kernels (`avx2-fma`, 16 logical, 12 decode threads).
+
+Changes:
+- Server (`apps/cli/server.hpp`, `chat_protocol.hpp`): empty/over-context
+  prompts are validated before streaming headers and return HTTP 400 with
+  `invalid_request_error` (also set in `generate()`); SSE errors use the result
+  error type; `status_text` knows `499`/`503` and no longer defaults to OK;
+  incomplete header/body reads carry a message; a 64-connection cap answers
+  `503 Service Unavailable` instead of spawning unbounded detached threads;
+  negative `seed` values are rejected instead of casting an out-of-range
+  double to unsigned.
+- Memory/platform (`include/tge/models/qwen2.hpp`, `src/models/gguf.cpp`,
+  `system_ram.hpp`): `NoInitAllocator` rejects `count * sizeof(T)` overflow;
+  removed the duplicate POSIX `kLanes` declaration that broke non-Windows
+  compilation of `gguf.cpp`; documented `system_ram` as Windows-only.
+- Tokenizer (`src/models/tokenizer.cpp`, `tokenizer.hpp`): procedural splitter
+  now matches the reference regex for indentation, tabs and spaces before
+  newlines (fuzzed on 20k ASCII strings, zero mismatches; new synthetic test);
+  malformed UTF-8 consumes one lead byte and returns U+FFFD instead of
+  swallowing following text; SPM symbol splitting no longer stops at NUL;
+  cache load validates SPM score counts, control flags and tombstone counts
+  with a malformed-sidecar regression test; stale Viterbi comments corrected.
+- Sampling (`src/models/sampling.cpp`, `sampling.hpp`): negative temperature is
+  rejected; categorical and speculative rejection scans skip zero-weight
+  entries so an exact-zero RNG draw cannot select a zero-probability token or
+  the rejected draft token.
+
+Validation: 227/227 tests pass (`scripts/test.cmd`), including 6 new regression
+tests. `measure.ps1` diff: gemv 1.264 ms (26.54 t/s) -> 1.483 ms (22.63 t/s),
+repeat 1.486 ms (22.58 t/s), mem read 53.45 -> 51.06/58.58 GB/s, with
+ffn/kbatch host-noise outliers up to 20x on the second run (no kernel change).

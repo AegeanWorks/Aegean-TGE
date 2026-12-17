@@ -2,7 +2,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -35,6 +37,9 @@ struct NoInitAllocator {
   NoInitAllocator(const NoInitAllocator<U>&) noexcept {}
 
   T* allocate(std::size_t count) {
+    if (count > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
+      throw std::bad_alloc();
+    }
     return static_cast<T*>(::operator new(count * sizeof(T)));
   }
   void deallocate(T* pointer, std::size_t) noexcept { ::operator delete(pointer); }

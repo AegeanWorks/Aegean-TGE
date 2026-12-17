@@ -182,10 +182,33 @@ class HttpServer {
         continue;
       }
       configure_client_socket(client);
-      std::thread([this, client]() {
-        handle_connection(client);
+      if (active_connections_.fetch_add(1, std::memory_order_acq_rel) >=
+          kMaxConnections) {
+        active_connections_.fetch_sub(1, std::memory_order_relaxed);
+        write_error(client, 503, "server busy; retry shortly", "server_error");
         close_socket(client);
-      }).detach();
+        continue;
+      }
+      try {
+        std::thread([this, client]() {
+          struct ConnectionGuard {
+            std::atomic<int>& count;
+            ~ConnectionGuard() {
+              count.fetch_sub(1, std::memory_order_relaxed);
+            }
+          } guard{active_connections_};
+          try {
+            handle_connection(client);
+          } catch (...) {
+            // A detached worker must not terminate the server.
+          }
+          close_socket(client);
+        }).detach();
+      } catch (...) {
+        active_connections_.fetch_sub(1, std::memory_order_relaxed);
+        close_socket(client);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      }
     }
     close_socket(listener);
     return 0;
@@ -348,7 +371,11 @@ class HttpServer {
     while (header_end == std::string::npos) {
       const int got = recv(handle, scratch, sizeof(scratch), 0);
       if (got <= 0) {
-        return buffer.empty() ? ReadStatus::Closed : ReadStatus::BadRequest;
+        if (buffer.empty()) {
+          return ReadStatus::Closed;
+        }
+        error = "incomplete request headers";
+        return ReadStatus::BadRequest;
       }
       buffer.append(scratch, static_cast<std::size_t>(got));
       header_end = buffer.find("\r\n\r\n");
@@ -446,6 +473,7 @@ class HttpServer {
     while (body.size() < content_length) {
       const int got = recv(handle, scratch, sizeof(scratch), 0);
       if (got <= 0) {
+        error = "incomplete request body";
         return ReadStatus::BadRequest;
       }
       body.append(scratch, static_cast<std::size_t>(got));
@@ -475,10 +503,14 @@ class HttpServer {
         return "Method Not Allowed";
       case 413:
         return "Payload Too Large";
+      case 499:
+        return "Client Closed Request";
       case 500:
         return "Internal Server Error";
+      case 503:
+        return "Service Unavailable";
       default:
-        return "OK";
+        return "Error";
     }
   }
 
@@ -518,6 +550,19 @@ class HttpServer {
     int completion_tokens = 0;
   };
 
+  static std::string prompt_rejection(const std::vector<int>& prompt_tokens,
+                                      int max_context) {
+    if (prompt_tokens.empty()) {
+      return "prompt produced no tokens";
+    }
+    if (static_cast<int>(prompt_tokens.size()) >= max_context) {
+      return "prompt is longer than the context window (" +
+             std::to_string(prompt_tokens.size()) + " tokens, max " +
+             std::to_string(max_context) + ")";
+    }
+    return {};
+  }
+
   GenerationResult generate(const GenerationRequest& request,
                             const std::vector<int>& prompt_tokens,
                             const std::function<bool(const std::string&)>& on_delta) {
@@ -525,18 +570,12 @@ class HttpServer {
     result.prompt_tokens = static_cast<int>(prompt_tokens.size());
     const int vocab = model_->vocab_size();
     const int max_context = model_->max_context();
-    if (prompt_tokens.empty()) {
+    const std::string rejection = prompt_rejection(prompt_tokens, max_context);
+    if (!rejection.empty()) {
       result.ok = false;
       result.status = 400;
-      result.error_message = "prompt produced no tokens";
-      return result;
-    }
-    if (static_cast<int>(prompt_tokens.size()) >= max_context) {
-      result.ok = false;
-      result.status = 400;
-      result.error_message = "prompt is longer than the context window (" +
-                             std::to_string(prompt_tokens.size()) + " tokens, max " +
-                             std::to_string(max_context) + ")";
+      result.error_type = "invalid_request_error";
+      result.error_message = rejection;
       return result;
     }
     const int max_new = std::min(request.max_tokens,
@@ -717,6 +756,13 @@ class HttpServer {
     } else {
       prompt_tokens = tokenizer_->encode(generation_request.prompt, false);
     }
+    const std::string rejection =
+        prompt_rejection(prompt_tokens, model_->max_context());
+    if (!rejection.empty()) {
+      write_error(handle, 400, rejection, "invalid_request_error");
+      log_request(request, 400, "");
+      return;
+    }
     const std::string id = (chat ? "chatcmpl-" : "cmpl-") +
                            std::to_string(now_seconds) + "-" +
                            std::to_string(++request_counter_);
@@ -771,8 +817,11 @@ class HttpServer {
         [&](const std::string& delta) { return send_chunk(delta, ""); });
     if (!result.ok) {
       // Headers are already out; emit an SSE error event and close.
-      send_all(handle, "data: " + format_error_json(result.error_message, "server_error") +
-                           "\n\n");
+      const std::string error_type =
+          result.error_type.empty() ? "server_error" : result.error_type;
+      send_all(handle,
+               "data: " + format_error_json(result.error_message, error_type) +
+                   "\n\n");
       log_request(request, result.status, "");
       return;
     }
@@ -798,6 +847,8 @@ class HttpServer {
   mutable std::mutex log_mutex_;
   std::mutex model_mutex_;
   std::atomic<std::uint64_t> request_counter_{0};
+  static constexpr int kMaxConnections = 64;
+  std::atomic<int> active_connections_{0};
 };
 
 inline int run_http_server(HttpServerOptions options) {

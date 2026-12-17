@@ -495,6 +495,28 @@ TGE_TEST(tokenizer_decodes_byte_level_pieces) {
   TGE_CHECK(tokenizer->decode(ids) == " hello!");
 }
 
+TGE_TEST(tokenizer_decode_does_not_swallow_after_malformed_utf8) {
+  // Regression: a truncated multi-byte sequence set position to end-of-piece
+  // and dropped the ASCII byte after it. Decoding must advance one byte on an
+  // invalid lead and keep the following text.
+  std::vector<std::uint8_t> out;
+  put_u32(out, 0x46554747u);
+  put_u32(out, 3);
+  put_u64(out, 0);  // tensors
+  put_u64(out, 1);  // metadata entries
+  put_string(out, "tokenizer.ggml.tokens");
+  put_u32(out, 9);  // array
+  put_u32(out, 8);  // of strings
+  put_u64(out, 1);
+  put_string(out, std::string("\xE9") + "a");
+  const TempFile temp(out, "tge_gguf_bad_utf8.gguf");
+  const tge::gguf::File file = tge::gguf::File::open(temp.path());
+  std::string error;
+  const auto tokenizer = tge::models::Tokenizer::from_gguf(file, error);
+  TGE_REQUIRE(tokenizer != nullptr);
+  TGE_CHECK(tokenizer->decode({0}) == "a");
+}
+
 TGE_TEST(tokenizer_matches_control_tokens_in_text) {
   // A control token and a four-letter word. The token-type table marks index 0
   // as CONTROL (3), which is how a chat template stays one id when typed.
@@ -690,6 +712,174 @@ TGE_TEST(tokenizer_matches_the_reference_split_rules) {
   const std::vector<int> dotcom = tokenizer->encode(".com");
   TGE_REQUIRE(dotcom.size() == 1);
   TGE_CHECK(dotcom[0] == 12);
+}
+
+namespace {
+
+std::string mapped_byte_symbol(int byte) {
+  static const std::vector<std::string> table = [] {
+    std::vector<std::string> symbols(256);
+    int next = 0;
+    for (int value = 0; value < 256; ++value) {
+      const bool printable =
+          (value >= '!' && value <= '~') || (value >= 161 && value <= 172) ||
+          (value >= 174 && value <= 255);
+      const int code_point = printable ? value : 256 + next++;
+      std::string symbol;
+      if (code_point < 0x80) {
+        symbol.push_back(static_cast<char>(code_point));
+      } else {
+        symbol.push_back(static_cast<char>(0xC0 | (code_point >> 6)));
+        symbol.push_back(static_cast<char>(0x80 | (code_point & 0x3F)));
+      }
+      symbols[static_cast<std::size_t>(value)] = symbol;
+    }
+    return symbols;
+  }();
+  return table[static_cast<std::size_t>(byte)];
+}
+
+std::string mapped_text(const std::string& text) {
+  std::string out;
+  for (const unsigned char byte : text) {
+    out += mapped_byte_symbol(byte);
+  }
+  return out;
+}
+
+std::vector<std::uint8_t> build_byte_vocab(
+    const std::vector<std::string>& extra_tokens,
+    const std::vector<std::string>& merges) {
+  std::vector<std::string> tokens;
+  tokens.reserve(256 + extra_tokens.size());
+  for (int byte = 0; byte < 256; ++byte) {
+    tokens.push_back(mapped_byte_symbol(byte));
+  }
+  for (const std::string& token : extra_tokens) {
+    tokens.push_back(token);
+  }
+  std::vector<std::uint8_t> out;
+  put_u32(out, 0x46554747u);
+  put_u32(out, 3);
+  put_u64(out, 0);  // tensors
+  put_u64(out, 2);  // metadata entries
+  put_string(out, "tokenizer.ggml.tokens");
+  put_u32(out, 9);  // array
+  put_u32(out, 8);  // of strings
+  put_u64(out, tokens.size());
+  for (const std::string& token : tokens) {
+    put_string(out, token);
+  }
+  put_string(out, "tokenizer.ggml.merges");
+  put_u32(out, 9);
+  put_u32(out, 8);
+  put_u64(out, merges.size());
+  for (const std::string& merge : merges) {
+    put_string(out, merge);
+  }
+  return out;
+}
+
+}  // namespace
+
+TGE_TEST(tokenizer_whitespace_matches_reference_splitter) {
+  // Regression: the procedural splitter consumed spaces after a newline,
+  // emitted spaces before a newline apart from it, and split a tab off a
+  // following word, diverging from the reference rules on indented code.
+  const std::string space = mapped_text(" ");
+  const std::string tab = mapped_text("\t");
+  const std::string newline = mapped_text("\n");
+  const std::string two_spaces = mapped_text("  ");
+  const std::string two_spaces_newline = mapped_text("  \n");
+  const std::string tab_newline = mapped_text("\t\n");
+  std::vector<std::string> targets = {
+      two_spaces, space + "x", mapped_text("\thello"),
+      two_spaces_newline, tab_newline, "hello"};
+  std::vector<std::string> merges = {
+      space + " " + space,
+      space + " x",
+      tab + " h",
+      tab + "h e",
+      tab + "he l",
+      tab + "hel l",
+      tab + "hell o",
+      two_spaces + " " + newline,
+      tab + " " + newline,
+      "h e",
+      "he l",
+      "hel l",
+      "hell o",
+  };
+  const TempFile temp(build_byte_vocab(targets, merges),
+                      "tge_gguf_ws_split.gguf");
+  const tge::gguf::File file = tge::gguf::File::open(temp.path());
+  std::string error;
+  const auto tokenizer = tge::models::Tokenizer::from_gguf(file, error);
+  TGE_REQUIRE(tokenizer != nullptr);
+
+  // Reference pieces: "\n", "  ", " x".
+  TGE_CHECK(tokenizer->encode("\n   x") == std::vector<int>({10, 256, 257}));
+  // "\thello" is one piece, not tab + word.
+  TGE_CHECK(tokenizer->encode("\thello") == std::vector<int>({258}));
+  // Spaces before a newline bind to it: "x", "  \n", "y".
+  TGE_CHECK(tokenizer->encode("x  \ny") == std::vector<int>({120, 259, 121}));
+  // "\t\n" then "hello".
+  TGE_CHECK(tokenizer->encode("\t\nhello") ==
+            std::vector<int>({260, 261}));
+}
+
+TGE_TEST(tokenizer_cache_rejects_malformed_spm_state) {
+  // A sidecar claiming SPM mode without a per-piece score table used to load
+  // and leave encode_spm indexing scores_ past the end. Corruption must be a
+  // silent cache miss that rebuilds from the model.
+  const TempFile temp(
+      build_byte_vocab({"hello"}, {"h e", "he l", "hel l", "hell o"}),
+      "tge_gguf_cache_bad.gguf");
+  static std::atomic<int> counter{0};
+  std::error_code ignored;
+  const std::filesystem::path cache_dir =
+      std::filesystem::temp_directory_path(ignored) /
+      ("tge-tokenizer-cache-bad." +
+       std::to_string(counter.fetch_add(1, std::memory_order_relaxed)));
+  std::filesystem::remove_all(cache_dir, ignored);
+  std::string error;
+  const auto cold = tge::models::Tokenizer::from_path(
+      temp.path(), error, cache_dir.string());
+  TGE_REQUIRE(cold != nullptr);
+  TGE_CHECK(cold->encode("hello") == std::vector<int>({256}));
+
+  std::filesystem::path sidecar;
+  for (const auto& entry : std::filesystem::directory_iterator(cache_dir)) {
+    if (entry.path().extension() == ".bin") {
+      sidecar = entry.path();
+    }
+  }
+  TGE_REQUIRE(!sidecar.empty());
+  std::vector<std::uint8_t> bytes(
+      static_cast<std::size_t>(std::filesystem::file_size(sidecar)), 0);
+  {
+    std::ifstream in(sidecar, std::ios::binary);
+    TGE_REQUIRE(static_cast<bool>(
+        in.read(reinterpret_cast<char*>(bytes.data()),
+                static_cast<std::streamsize>(bytes.size()))));
+  }
+  const std::size_t spm_offset = bytes.size() - sizeof(int) * 256 - 8;
+  TGE_REQUIRE(spm_offset < bytes.size());
+  TGE_CHECK(bytes[spm_offset] == 0);
+  bytes[spm_offset] = 1;  // spm_ = true while scores_ stays empty
+  {
+    std::ofstream out(sidecar,
+                      std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(bytes.data()),
+              static_cast<std::streamsize>(bytes.size()));
+  }
+
+  const auto warm = tge::models::Tokenizer::from_path(
+      temp.path(), error, cache_dir.string());
+  TGE_REQUIRE(warm != nullptr);
+  TGE_CHECK(!warm->spm());
+  TGE_CHECK(warm->encode("hello") == std::vector<int>({256}));
+  std::filesystem::remove_all(cache_dir, ignored);
 }
 
 TGE_TEST(tokenizer_groups_digits_for_llama_bpe_only) {
@@ -1731,6 +1921,48 @@ TGE_TEST(spm_selects_the_best_scoring_path) {
   // U+2581 reads back as a space; the byte piece reads back as its byte.
   TGE_CHECK(tokenizer->decode({4}) == " a");
   TGE_CHECK(tokenizer->decode({3, 5}) == " c");
+}
+
+TGE_TEST(spm_encoder_does_not_truncate_at_embedded_nul) {
+  // Regression: next_codepoint returns 0 for a NUL byte as well as for the
+  // end of the string; the SPM symbol splitter stopped there and silently
+  // dropped the rest of the prompt.
+  std::vector<std::uint8_t> out;
+  put_u32(out, 0x46554747u);
+  put_u32(out, 3);
+  put_u64(out, 0);  // tensors
+  put_u64(out, 3);  // metadata entries
+  put_string(out, "tokenizer.ggml.tokens");
+  put_u32(out, 9);  // array of strings
+  put_u32(out, 8);
+  put_u64(out, 4);
+  put_string(out, "a");
+  put_string(out, "b");
+  put_string(out, "\xE2\x96\x81");  // U+2581
+  put_string(out, "<0x00>");
+  put_string(out, "tokenizer.ggml.scores");
+  put_u32(out, 9);  // array of f32
+  put_u32(out, 6);
+  put_u64(out, 4);
+  for (int index = 0; index < 4; ++index) {
+    const float score = 0.0F;
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &score, sizeof(bits));
+    put_u32(out, bits);
+  }
+  put_string(out, "tokenizer.ggml.model");
+  put_u32(out, 8);  // string
+  put_string(out, "llama");
+  const TempFile temp(out, "tge_gguf_spm_nul.gguf");
+  const tge::gguf::File file = tge::gguf::File::open(temp.path());
+  std::string error;
+  const auto tokenizer = tge::models::Tokenizer::from_gguf(file, error);
+  TGE_REQUIRE(tokenizer != nullptr);
+  TGE_REQUIRE(tokenizer->spm());
+  const std::string input("a\0b", 3);
+  const std::vector<int> ids = tokenizer->encode(input);
+  TGE_CHECK(ids == std::vector<int>({2, 0, 3, 1}));
+  TGE_CHECK(tokenizer->decode(ids) == std::string(" a\0b", 4));
 }
 
 TGE_TEST(spm_preserves_merge_and_byte_fallback_sequences) {
