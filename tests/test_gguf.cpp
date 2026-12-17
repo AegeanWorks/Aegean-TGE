@@ -1722,6 +1722,66 @@ TGE_TEST(phi_model_forward_is_finite_and_deterministic) {
     replay_token = sequence[step];
   }
 }
+TGE_TEST(verify_draft_logits_matches_sequential_forward) {
+  // Speculative verification must produce the same next-token predictions and
+  // committed KV rows as decoding the drafts one at a time; a mismatch here
+  // would make the speculative fast path diverge from baseline output.
+  const TempFile temp(build_phi_model(true), "tge_gguf_phi_verify.gguf");
+  std::string error;
+  std::unique_ptr<tge::models::Qwen2> verified =
+      tge::models::Qwen2::load(temp.path(), error, 16);
+  TGE_REQUIRE(verified != nullptr);
+  std::unique_ptr<tge::models::Qwen2> sequential =
+      tge::models::Qwen2::load(temp.path(), error, 16);
+  TGE_REQUIRE(sequential != nullptr);
+  const int vocab = verified->config().vocab_size;
+  const int prompt[] = {1, 2, 3, 4};
+  TGE_REQUIRE(verified->prefill(prompt, 4, 0) != nullptr);
+  TGE_REQUIRE(sequential->prefill(prompt, 4, 0) != nullptr);
+
+  const int feed[] = {5, 6, 7, 8};
+  const int rows = 4;
+  const float* verify_rows = verified->verify_draft_logits(feed, rows, 4);
+  TGE_REQUIRE(verify_rows != nullptr);
+  for (int row = 0; row < rows; ++row) {
+    const float* sequential_row = sequential->forward(feed[row], 4 + row);
+    TGE_REQUIRE(sequential_row != nullptr);
+    const float* verify_row =
+        verify_rows + static_cast<std::size_t>(row) * vocab;
+    TGE_CHECK(tge::models::Qwen2::argmax(verify_row, vocab) ==
+              tge::models::Qwen2::argmax(sequential_row, vocab));
+    for (int index = 0; index < vocab; ++index) {
+      const float difference = std::fabs(verify_row[index] -
+                                         sequential_row[index]);
+      TGE_CHECK(difference <=
+                1e-3F * (1.0F + std::fabs(sequential_row[index])));
+    }
+  }
+
+  // verify_draft is the argmax view over the same rows.
+  int predicted[tge::models::Qwen2::kVerifierMaxRows] = {};
+  TGE_CHECK(verified->verify_draft(feed, rows, 4, predicted) == rows);
+  const float* rebuilt = verified->verify_draft_logits(feed, rows, 4);
+  TGE_REQUIRE(rebuilt != nullptr);
+  for (int row = 0; row < rows; ++row) {
+    TGE_CHECK(predicted[row] ==
+              tge::models::Qwen2::argmax(
+                  rebuilt + static_cast<std::size_t>(row) * vocab, vocab));
+  }
+
+  // Both paths must have committed identical KV rows: a decode step placed
+  // after the verification rows matches one-at-a-time decoding.
+  const int next_token = 9;
+  const float* verified_next =
+      verified->forward(next_token, 4 + rows);
+  const float* sequential_next =
+      sequential->forward(next_token, 4 + rows);
+  TGE_REQUIRE(verified_next != nullptr);
+  TGE_REQUIRE(sequential_next != nullptr);
+  TGE_CHECK(tge::models::Qwen2::argmax(verified_next, vocab) ==
+            tge::models::Qwen2::argmax(sequential_next, vocab));
+}
+
 /// Zero-weight one-block phi3-shaped model bytes shared by the load test
 /// and the forward smoke test below.
 std::vector<std::uint8_t> build_phi_model(bool patterned) {

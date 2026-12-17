@@ -228,7 +228,7 @@ aegean-tge/
 | kq8d opt-in, `--kq8d down,ffn` | plain decode +15.39% median (12/12, gate cleared); KL 2.894e-03 / top-1 248/255 (subset); default off |
 | Quantized formats | Q8_0, Q5_0, Q5_1, Q4_0, Q4_K, Q5_K, Q6_K |
 | Context | 4096 by default, `--context` up to 32768 |
-| Tests | 236 cases, all passing |
+| Tests | 237 cases, all passing |
 
 Greedy output matched llama.cpp token for token on the original arithmetic, on
 Q8_0 and on Q4_K_M (which mixes four quantized formats in one file). On the

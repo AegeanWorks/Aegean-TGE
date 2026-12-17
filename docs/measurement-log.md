@@ -85,6 +85,7 @@ one before and one after, repeated two or three times when the delta is small.
 | 2026-12-17 | Third free-model review batch (CLI parser/help/range hardening, server route/parse seams, tests/CMake/docs) | correctness/UX/tests and compile-time refactors; no kernel, dequant or decode-loop math changed; `measure.ps1` before/after | same selected kernels; baseline run noisy under concurrent host load (gemv 1.443 ms 23.25 t/s, mem read 21.30 GB/s) | after runs clean: gemv 1.343 ms 24.98 t/s and 1.242 ms 27.02 t/s, mem read 54.43/54.68 GB/s (same kernels; consistent with prior clean 1.483 ms/51.06 GB/s); tests 227 -> 232 + 7 CTest CLI smoke tests | **kept** |
 | 2026-12-17 | Engine/memory safety review batch (per-model prefix cache, session admission, config range checks, Vulkan mutex) | correctness/safety; no kernel, dequant or decode-loop math changed; `measure.ps1` before/after | same selected kernels (`avx2-fma` -> `avx2-fma`, 16 logical, 12 decode); before gemv 1.216 ms 27.61 t/s, mem read 56.89 GB/s | after gemv 1.244 ms 26.98 t/s, mem read 58.72 GB/s (within documented +/-20% noise); tests 232 -> 236 | **kept** |
 | 2026-12-17 | Gate prefix-table debug traces behind TGE_PREFIX_DEBUG=1 | diagnostics only, prefill path; `measure.ps1` after change | prior clean after: gemv 1.244 ms 26.98 t/s, mem read 58.72 GB/s | after runs under heavy host contention: gemv 1.641 ms 20.45 t/s / 1.872 ms 17.92 t/s, mem read 53.84 / 49.71 GB/s, with batch ffns/kbatch down4 outliers up to 20x (same kernels; below the documented noise band because the host was busy); stderr is clean on generate and serve | **kept** |
+| 2026-12-17 | Add synthetic-model verify_draft/verify_draft_logits regression test | tests only, no production change; `measure.ps1` before/after | same kernels; before run under swarm load (gemv 6.755 ms 4.97 t/s, mem read 52.06 GB/s, batch outliers) | after gemv 1.326 ms 25.30 t/s, mem read 55.70 GB/s (same kernels; within documented noise); tests 236 -> 237 | **kept** |
 
 ## 1. f32 GEMM
 
@@ -14042,3 +14043,17 @@ with a usage chunk and `data: [DONE]`.
 logical, 12 decode threads); both snapshots ran under heavy host contention
 (gemv 1.641 ms / 20.45 t/s and 1.872 ms / 17.92 t/s, mem read 53.84 / 49.71
 GB/s, batch outliers up to 20x), with no kernel or decode-loop change.
+
+## 2026-12-17 - Verify-path regression test
+
+Added `verify_draft_logits_matches_sequential_forward` to
+`tests/test_gguf.cpp`: on the patterned synthetic phi fixture it checks that a
+batched `verify_draft_logits`/`verify_draft` pass yields the same row argmax and
+comparable logits as one-at-a-time `forward` for the same tokens, and that a
+decode step after the verification rows matches sequential decoding (committed
+KV rows identical). Test-only change; no production code touched.
+
+`measure.ps1` before (host busy with the review swarm: gemv 6.755 ms / 4.97 t/s,
+mem read 52.06 GB/s) and after (gemv 1.326 ms / 25.30 t/s, mem read 55.70 GB/s)
+selected the same kernels (`avx2-fma`, 16 logical, 12 decode threads). Tests
+237/237 pass, 8/8 CTest pass.
