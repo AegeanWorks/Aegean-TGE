@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <stdexcept>
@@ -55,6 +56,16 @@ static constexpr int kMultiPrefixCap = 256;
 // Grouped-query attention splits decode positions into at most this many
 // chunks; the scratch is sized for the maximum.
 constexpr int kMaxGqaChunks = 16;
+
+// Prefix-table traces are opt-in via TGE_PREFIX_DEBUG=1. Unconditional stderr
+// writes polluted CLI and server logs on every >=16-token prefill.
+bool prefix_debug() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("TGE_PREFIX_DEBUG");
+    return value != nullptr && std::strcmp(value, "1") == 0;
+  }();
+  return enabled;
+}
 
 inline std::uint64_t clock_ns() {
   return static_cast<std::uint64_t>(
@@ -2424,13 +2435,15 @@ const float* Qwen2::forward_batch(const int* tokens, const int* positions,
           entry.last_use = ++prefix_tick_;
           entry.valid = true;
           ++prefix_populates_;
-          if (evict) {
-            std::fprintf(stderr, "[cow-mp] EVICT slot=%d\n", slot);
+          if (prefix_debug()) {
+            if (evict) {
+              std::fprintf(stderr, "[cow-mp] EVICT slot=%d\n", slot);
+            }
+            std::fprintf(stderr,
+                         "[cow-mp] POPULATE C=%d layers=%d kv_dim=%d slot=%d "
+                         "(batch)\n",
+                         cap, config_.block_count, kv_dim, slot);
           }
-          std::fprintf(stderr,
-                       "[cow-mp] POPULATE C=%d layers=%d kv_dim=%d slot=%d "
-                       "(batch)\n",
-                       cap, config_.block_count, kv_dim, slot);
         }
       }
     }
@@ -2548,8 +2561,10 @@ bool Qwen2::prime_cache_from_table(int sequence, const int* tokens,
       }
     }
   }
-  std::fprintf(stderr, "[cow-mp] PRIME seq=%d C=%d slot=%d\n", sequence, count,
-               best_slot);
+  if (prefix_debug()) {
+    std::fprintf(stderr, "[cow-mp] PRIME seq=%d C=%d slot=%d\n", sequence,
+                 count, best_slot);
+  }
   return true;
 }
 
@@ -2975,18 +2990,20 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
         prefix_table_[best_slot].last_use = ++prefix_tick_;
         ++prefix_hits_;
         prefix_saved_ += prefix_rows;
-        std::fprintf(stderr,
-                     "[cow-mp] HIT seq=%d C=%d rows=%d exact=%d hits=%ld "
-                     "saved_tok=%ld slot=%d\n",
-                     sequence, best_run, prefix_rows, exact_hit ? 1 : 0,
-                     prefix_hits_, prefix_saved_, best_slot);
+        if (prefix_debug()) {
+          std::fprintf(stderr,
+                       "[cow-mp] HIT seq=%d C=%d rows=%d exact=%d hits=%ld "
+                       "saved_tok=%ld slot=%d\n",
+                       sequence, best_run, prefix_rows, exact_hit ? 1 : 0,
+                       prefix_hits_, prefix_saved_, best_slot);
+        }
         if (exact_hit) {
           std::memcpy(
               logits_.data(), entry.last_logits.data(),
               sizeof(float) * static_cast<std::size_t>(config_.vocab_size));
           return logits_.data();
         }
-      } else {
+      } else if (prefix_debug()) {
         std::fprintf(stderr, "[cow-mp] MISS seq=%d best=%d slot=%d\n",
                      sequence, best_run, best_slot);
       }
@@ -3270,12 +3287,14 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
         entry.valid = true;
         prefix_pending_slot_ = slot;
         ++prefix_populates_;
-        if (evict) {
-          std::fprintf(stderr, "[cow-mp] EVICT slot=%d\n", slot);
+        if (prefix_debug()) {
+          if (evict) {
+            std::fprintf(stderr, "[cow-mp] EVICT slot=%d\n", slot);
+          }
+          std::fprintf(stderr,
+                       "[cow-mp] POPULATE C=%d layers=%d kv_dim=%d slot=%d\n",
+                       cap, config_.block_count, kv_dim, slot);
         }
-        std::fprintf(stderr,
-                     "[cow-mp] POPULATE C=%d layers=%d kv_dim=%d slot=%d\n",
-                     cap, config_.block_count, kv_dim, slot);
       }
     }
   }

@@ -84,6 +84,7 @@ one before and one after, repeated two or three times when the delta is small.
 | 2026-12-17 | Second free-model review batch (server/protocol, tokenizer parity/cache, sampling edges, allocator/POSIX guards) | correctness/safety and doc changes; no kernel, dequant or decode-loop math changed; `measure.ps1` before/after | same selected kernels (`avx2-fma`, 16 logical, 12 decode); before gemv 1.264 ms 26.54 t/s, mem read 53.45 GB/s | after gemv 1.483 ms 22.63 t/s (repeat 1.486 ms 22.58), mem read 51.06/58.58 GB/s; host-noise outliers in ffn/kbatch up to 20x; tests 221 -> 227 | **kept** |
 | 2026-12-17 | Third free-model review batch (CLI parser/help/range hardening, server route/parse seams, tests/CMake/docs) | correctness/UX/tests and compile-time refactors; no kernel, dequant or decode-loop math changed; `measure.ps1` before/after | same selected kernels; baseline run noisy under concurrent host load (gemv 1.443 ms 23.25 t/s, mem read 21.30 GB/s) | after runs clean: gemv 1.343 ms 24.98 t/s and 1.242 ms 27.02 t/s, mem read 54.43/54.68 GB/s (same kernels; consistent with prior clean 1.483 ms/51.06 GB/s); tests 227 -> 232 + 7 CTest CLI smoke tests | **kept** |
 | 2026-12-17 | Engine/memory safety review batch (per-model prefix cache, session admission, config range checks, Vulkan mutex) | correctness/safety; no kernel, dequant or decode-loop math changed; `measure.ps1` before/after | same selected kernels (`avx2-fma` -> `avx2-fma`, 16 logical, 12 decode); before gemv 1.216 ms 27.61 t/s, mem read 56.89 GB/s | after gemv 1.244 ms 26.98 t/s, mem read 58.72 GB/s (within documented +/-20% noise); tests 232 -> 236 | **kept** |
+| 2026-12-17 | Gate prefix-table debug traces behind TGE_PREFIX_DEBUG=1 | diagnostics only, prefill path; `measure.ps1` after change | prior clean after: gemv 1.244 ms 26.98 t/s, mem read 58.72 GB/s | after runs under heavy host contention: gemv 1.641 ms 20.45 t/s / 1.872 ms 17.92 t/s, mem read 53.84 / 49.71 GB/s, with batch ffns/kbatch down4 outliers up to 20x (same kernels; below the documented noise band because the host was busy); stderr is clean on generate and serve | **kept** |
 
 ## 1. f32 GEMM
 
@@ -14018,3 +14019,26 @@ prefix isolation, planned session limit, out-of-range config integer, missing
 feed-forward length) and 8/8 CTest tests pass. `measure.ps1` diff: gemv
 1.216 ms (27.61 t/s) -> 1.244 ms (26.98 t/s), mem read 56.89 -> 58.72 GB/s,
 same kernels, within documented +/-20% noise.
+
+## 2026-12-17 - Prefix debug trace gate
+
+Found during a live `tge generate` smoke run after the engine review batch:
+`src/models/qwen2.cpp` wrote unconditional `[cow-mp] MISS/HIT/POPULATE/EVICT`
+lines to stderr on every prefill (including server requests), polluting CLI and
+server logs. Traces are now opt-in via `TGE_PREFIX_DEBUG=1` through a cached
+`prefix_debug()` helper; default runs stay silent at no per-token cost (the
+helper sits on the prefill path only, never in decode).
+
+Live verification on `qwen2.5-0.5b-instruct-q4_k_m.gguf`: `tge generate
+--prompt "Hello" --n 8 --temp 0` decoded 19.66 t/s with clean stderr; `tge serve
+--context 64` answered `/health` 200 and `/v1/models` 200 with empty stderr,
+returned HTTP 400 `invalid_request_error` for a 158-token streaming prompt
+before SSE headers, HTTP 400 for `seed: -1`, HTTP 405/404 for wrong method and
+unknown path, and HTTP 400 for chunked transfer encoding; a normal chat request
+returned content `4`, and streaming with `stream_options.include_usage` ended
+with a usage chunk and `data: [DONE]`.
+
+`measure.ps1` after the change selected the same kernels (`avx2-fma`, 16
+logical, 12 decode threads); both snapshots ran under heavy host contention
+(gemv 1.641 ms / 20.45 t/s and 1.872 ms / 17.92 t/s, mem read 53.84 / 49.71
+GB/s, batch outliers up to 20x), with no kernel or decode-loop change.
