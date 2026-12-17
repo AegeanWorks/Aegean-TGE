@@ -1,17 +1,17 @@
 {
   "active_task": {
     "active_phase": 5,
-    "completed_at": 1797548272.66504,
-    "completed_head": "37e711142b4720173b5488f006133c9206785d7e",
-    "completed_tree": "c4763c3d27e67383c03603487a0cc690236aa6c2",
+    "completed_at": 1797549354.46581,
+    "completed_head": "285212e7f262d2fb9bb5e3303cfdd7fa6173f2e9",
+    "completed_tree": "96973a7ff2e28cdc1a6d91ac21042ef6270b22c9",
     "continuations": [],
     "last_phase": "phase 4",
-    "lease_until": 1797555470.19764,
+    "lease_until": 1797556551.71255,
     "owner": "kilo:t3",
     "started_by": "kilo:t3",
     "status": "completed",
-    "task_id": "TGE-VERIFY-TEST",
-    "updated_at": 1797548270.19764,
+    "task_id": "TGE-GPU-CONC",
+    "updated_at": 1797549351.71255,
     "workspaces": [
       {
         "name": "aegean-tge",
@@ -20,64 +20,6 @@
     ]
   },
   "checkpoints": [
-    {
-      "agent": "kilo:t3",
-      "checklists": "passed",
-      "description": "[2/2] 4/4 AIKit gates passed (217 tests); KV overflow and config guards verified",
-      "files_affected": [],
-      "phase": "phase 4",
-      "phase_num": 4,
-      "status": "in_progress",
-      "task_id": "TGE-MEM-SAFETY",
-      "timestamp": 1797445650.17425,
-      "timestamp_str": "2026-12-16 21:27:30",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
-    {
-      "agent": "kilo:t3",
-      "delivery": {
-        "forced": false,
-        "roots": [
-          ""
-        ]
-      },
-      "description": "Task 'TGE-MEM-SAFETY' completed successfully.",
-      "head": "f63b1b75fefa8b9c26995dae4194e31e05e462c3",
-      "phase": "completed",
-      "phase_num": 5,
-      "status": "completed",
-      "task_id": "TGE-MEM-SAFETY",
-      "timestamp": 1797445664.57479,
-      "timestamp_str": "2026-12-16 21:27:44"
-    },
-    {
-      "agent": "kilo:t3",
-      "description": "Apply CLI/tests/docs review fixes: strict parse_int/parse_float shared in cli_options.hpp, sampling rejects non-finite temperature, shared kq8d scope parser, bench gemm/batch kernel validation (incl. format-kernel mismatch), sequences>=0, prefill rate guard, tokenizer-cache-dir implies cache, usage/help/comment/env.ps1/README corrections, 4 new tests",
-      "files_affected": [],
-      "impact_assessment": {
-        "benefits": "Malformed or out-of-range flags fail cleanly with exit 2 instead of wrapping/sampling uniformly/running a different kernel; helpers unit-tested",
-        "mitigation": "parse/validation paths only; measure.ps1 before/after same kernels within noise; 221 tests pass",
-        "risks": "contract: unknown bench kernel names and mismatched kernel/format now rejected; tokenizer-cache-dir enables cache; no kernel or decode-loop change",
-        "why": "Apply free-model subagent review findings for Aegean TGE CLI, tests and docs"
-      },
-      "phase": "phase 2",
-      "phase_num": 2,
-      "status": "in_progress",
-      "task_id": "TGE-CLI-HARDEN",
-      "timestamp": 1797447703.80714,
-      "timestamp_str": "2026-12-16 22:01:43",
-      "workspaces": [
-        {
-          "name": "aegean-tge",
-          "path": "projects/aegean-tge"
-        }
-      ]
-    },
     {
       "agent": "kilo:t3",
       "checklists": "passed",
@@ -402,6 +344,64 @@
       "task_id": "TGE-VERIFY-TEST",
       "timestamp": 1797548272.66504,
       "timestamp_str": "2026-12-18 01:57:52"
+    },
+    {
+      "agent": "kilo:t3",
+      "description": "Apply GPU/concurrency review batch: q8_weight_fits bounds guard in gemv_q8/gemm_q8, copy_buffer_once timeout drain, run_q8_call reset checks, atomic g_status + info snapshot with command_info init ordering, dead wants_gpu_gqa removal, Q8-only GPU wishes, documented single-session contract, new bounds test",
+      "files_affected": [],
+      "impact_assessment": {
+        "benefits": "No out-of-bounds shader reads or in-flight buffer destroys on GPU failures, race-free GPU status without hot-path locks, accurate info --json GPU snapshot, no dead/misleading GPU eligibility",
+        "mitigation": "all changes in GPU guards/state, CLI info ordering, docs and one pure test; 238 unit + 8 CTest pass; measure.ps1 same kernels; G-002 logged",
+        "risks": "contract: info() returns GpuInfo by value; Qwen2 GPU wishes are Q8_0 only; setters/timers documented single-session; no kernel or decode-loop change",
+        "why": "Apply verified findings from hard-v4 delegate reviews of Aegean TGE GPU backend/offload and thread pool/concurrency"
+      },
+      "phase": "phase 2",
+      "phase_num": 2,
+      "status": "in_progress",
+      "task_id": "TGE-GPU-CONC",
+      "timestamp": 1797549348.29363,
+      "timestamp_str": "2026-12-18 02:15:48",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "checklists": "passed",
+      "description": "[2/2] 4/4 AIKit gates passed (238 unit cases + 8 CTest tests); GPU bounds, drain, state and info snapshot verified live",
+      "files_affected": [],
+      "phase": "phase 4",
+      "phase_num": 4,
+      "status": "in_progress",
+      "task_id": "TGE-GPU-CONC",
+      "timestamp": 1797549351.71255,
+      "timestamp_str": "2026-12-18 02:15:51",
+      "workspaces": [
+        {
+          "name": "aegean-tge",
+          "path": "projects/aegean-tge"
+        }
+      ]
+    },
+    {
+      "agent": "kilo:t3",
+      "delivery": {
+        "forced": false,
+        "roots": [
+          ""
+        ]
+      },
+      "description": "Task 'TGE-GPU-CONC' completed successfully.",
+      "head": "285212e7f262d2fb9bb5e3303cfdd7fa6173f2e9",
+      "phase": "completed",
+      "phase_num": 5,
+      "status": "completed",
+      "task_id": "TGE-GPU-CONC",
+      "timestamp": 1797549354.46581,
+      "timestamp_str": "2026-12-18 02:15:54"
     }
   ],
   "version": 1
