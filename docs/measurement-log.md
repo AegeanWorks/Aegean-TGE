@@ -86,6 +86,7 @@ one before and one after, repeated two or three times when the delta is small.
 | 2026-12-17 | Engine/memory safety review batch (per-model prefix cache, session admission, config range checks, Vulkan mutex) | correctness/safety; no kernel, dequant or decode-loop math changed; `measure.ps1` before/after | same selected kernels (`avx2-fma` -> `avx2-fma`, 16 logical, 12 decode); before gemv 1.216 ms 27.61 t/s, mem read 56.89 GB/s | after gemv 1.244 ms 26.98 t/s, mem read 58.72 GB/s (within documented +/-20% noise); tests 232 -> 236 | **kept** |
 | 2026-12-17 | Gate prefix-table debug traces behind TGE_PREFIX_DEBUG=1 | diagnostics only, prefill path; `measure.ps1` after change | prior clean after: gemv 1.244 ms 26.98 t/s, mem read 58.72 GB/s | after runs under heavy host contention: gemv 1.641 ms 20.45 t/s / 1.872 ms 17.92 t/s, mem read 53.84 / 49.71 GB/s, with batch ffns/kbatch down4 outliers up to 20x (same kernels; below the documented noise band because the host was busy); stderr is clean on generate and serve | **kept** |
 | 2026-12-17 | Add synthetic-model verify_draft/verify_draft_logits regression test | tests only, no production change; `measure.ps1` before/after | same kernels; before run under swarm load (gemv 6.755 ms 4.97 t/s, mem read 52.06 GB/s, batch outliers) | after gemv 1.326 ms 25.30 t/s, mem read 55.70 GB/s (same kernels; within documented noise); tests 236 -> 237 | **kept** |
+| 2026-12-17 | GPU/concurrency review batch (Q8 weight-bounds guard, copy-drain, reset checks, atomic GPU status, info snapshot, dead GQA predicate, Q8-only GPU wishes, contract docs) | correctness/safety; no kernel, dequant or decode-loop math changed; `measure.ps1` after (baseline at HEAD 951806f: gemv 1.326 ms 25.30 t/s, mem read 55.70 GB/s) | same selected kernels (`avx2-fma`, 16 logical, 12 decode); after gemv 1.615 ms 20.78 t/s, mem read 59.29 GB/s (host noise, no CPU hot-path change); tests 237 -> 238 | **kept** |
 
 ## 1. f32 GEMM
 
@@ -14057,3 +14058,50 @@ KV rows identical). Test-only change; no production code touched.
 mem read 52.06 GB/s) and after (gemv 1.326 ms / 25.30 t/s, mem read 55.70 GB/s)
 selected the same kernels (`avx2-fma`, 16 logical, 12 decode threads). Tests
 237/237 pass, 8/8 CTest pass.
+
+## 2026-12-17 - GPU and concurrency review batch
+
+Review-driven fixes from the hard-v4 delegate reviews of GPU backend/offload and
+thread pool/concurrency (`src/gpu/vulkan_context.cpp`, `src/gpu/noop.cpp`,
+`include/tge/gpu/backend.hpp`, `include/tge/models/qwen2.hpp`,
+`src/models/qwen2.cpp`, `apps/cli/main.cpp`); no kernel, dequant or decode-loop
+math changed. `scripts/measure.ps1` after the batch selected the same kernels
+(`avx2-fma`, 16 logical, 12 decode threads); the closest clean baseline is the
+snapshot at HEAD `951806f` (gemv 1.326 ms / 25.30 t/s, mem read 55.70 GB/s).
+
+Changes:
+- GPU bounds: new pure `q8_weight_fits()` predicate in `backend.hpp`;
+  `gemv_q8` and `gemm_q8` reject a weight buffer smaller than
+  `(rows - 1) * row_stride_bytes + blocks * 34` (overflow-safe) before any
+  upload/dispatch, so a truncated buffer can no longer make the shader read
+  past the resident copy or report `ok=true` with garbage.
+- GPU submission safety: `copy_buffer_once` now drains the fence with an
+  infinite wait on a 5 s timeout before destroying the fence, command buffer
+  or staging/device buffers (matching `run_q8_call`/`run_noop`); `run_q8_call`
+  checks the `vkResetDescriptorPool`/`vkResetCommandBuffer`/`vkResetFences`
+  results and returns `{false}` on failure. (The `vkCmd*` recording calls are
+  `void` in Vulkan 1.1; nothing to check there.)
+- GPU state: `g_status` is `std::atomic<GpuStatus>`, so `status()`/`use_gpu()`
+  are race-free without a mutex on the per-token dispatch check; `info()` now
+  returns a `GpuInfo` snapshot taken under the backend mutex (header updated);
+  the no-SDK noop backend mirrors the same contract. `command_info` calls
+  `gpu::init()` before snapshotting `gpu::info()`, fixing an unspecified
+  argument-evaluation order that left `tge info --json` with an empty GPU
+  snapshot after `info()` became by-value.
+- Model GPU wishes: removed the dead `Qwen2::wants_gpu_gqa` predicate (no GPU
+  attention shader exists; the backend `eligible_gqa`/`want_gqa_gpu` threshold
+  helpers stay for future shader work and their tests);
+  `wants_gpu_batch`/`wants_gpu_output` advertise Q8_0 only, matching the
+  dispatch guards (F32 has no GPU kernel).
+- Concurrency contract: `qwen2.hpp` now documents that setters, lazy pool
+  creation and phase timers are single-session/configure-before-inference state
+  (the server serializes generation/setup with its own lock); no lock was
+  added to the per-matvec pool path, preserving decode speed.
+- Tests: added `gpu_q8_weight_bounds_predicate` in `tests/test_gpu_fallback.cpp`
+  (valid/truncated/wider-stride/overflow cases).
+
+Validation: 238/238 unit cases pass, 8/8 CTest pass, 4/4 AIKit gates; live
+`tge info --json` now reports `status: ready`, `available: true`, device
+`AMD Radeon RX 9060 XT` and both heap sizes. `measure.ps1` after: gemv 1.615 ms
+(20.78 t/s), mem read 59.29 GB/s, same kernels (host noise; no CPU hot-path
+change in this batch).

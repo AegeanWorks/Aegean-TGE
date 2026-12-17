@@ -55,6 +55,27 @@ TGE_TEST(gpu_gqa_threshold_mirrors_uses_gqa) {
   TGE_CHECK(!tge::gpu::want_gqa_gpu(256, 0));
 }
 
+TGE_TEST(gpu_q8_weight_bounds_predicate) {
+  // Q8_0 row = (cols / 32) * 34 bytes. q8_weight_fits must reject truncated
+  // buffers before upload so the shader can never read past device memory.
+  TGE_CHECK(tge::gpu::q8_weight_fits(4 * 68, 4, 64, 68));
+  TGE_CHECK(!tge::gpu::q8_weight_fits(4 * 68 - 1, 4, 64, 68));
+  TGE_CHECK(!tge::gpu::q8_weight_fits(4 * 68 - 2, 4, 64, 68));
+  TGE_CHECK(tge::gpu::q8_weight_fits(68, 1, 64, 68));
+  TGE_CHECK(!tge::gpu::q8_weight_fits(67, 1, 64, 68));
+  // A wider row stride is accepted as long as the bytes are present.
+  TGE_CHECK(tge::gpu::q8_weight_fits(3 * 72 + 68, 4, 64, 72));
+  TGE_CHECK(!tge::gpu::q8_weight_fits(3 * 72 + 67, 4, 64, 72));
+  TGE_CHECK(!tge::gpu::q8_weight_fits(4 * 72, 4, 64, 67));
+  TGE_CHECK(!tge::gpu::q8_weight_fits(4 * 68, 4, 33, 68));
+  TGE_CHECK(!tge::gpu::q8_weight_fits(0, 0, 64, 68));
+  TGE_CHECK(!tge::gpu::q8_weight_fits(4 * 68, -1, 64, 68));
+  // Huge row count/stride combination must fail cleanly, not overflow.
+  TGE_CHECK(!tge::gpu::q8_weight_fits(
+      std::numeric_limits<std::size_t>::max(), 1000000, 64,
+      std::numeric_limits<std::size_t>::max() / 2));
+}
+
 TGE_TEST(gpu_transfer_budget_is_exact) {
   // Qwen2.5-0.5B geometry: hidden 896 f32, vocab 151936.
   constexpr int kHidden = 896;

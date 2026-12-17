@@ -2384,9 +2384,13 @@ int command_info(bool json) {
 
   if (json) {
     tge::memory::MemoryBudget budget;
+    // Bring the backend up before snapshotting its facts: argument evaluation
+    // order is unspecified, and info() now returns a copy.
+    const tge::gpu::GpuStatus gpu_status = tge::gpu::init();
+    const tge::gpu::GpuInfo gpu_info = tge::gpu::info();
     const std::string payload = tge::cli::info_json(
-        cpu, memory, budget.snapshot(), kernels, tge::gpu::init(),
-        tge::gpu::info(), tge::cpu::resolve_thread_count(0),
+        cpu, memory, budget.snapshot(), kernels, gpu_status, gpu_info,
+        tge::cpu::resolve_thread_count(0),
         tge::cpu::resolve_decode_threads());
     std::printf("%s", payload.c_str());
     return 0;

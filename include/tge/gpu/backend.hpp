@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace tge::gpu {
 
@@ -59,15 +60,16 @@ GpuStatus init();
 void shutdown();
 
 /// Cached status from the last init() (Disabled before the first call).
-/// Reads the cached state without locking; do not call concurrently with
-/// shutdown().
+/// Atomics-backed: safe to call concurrently with shutdown() or init().
 GpuStatus status();
 
-/// Device facts from the last init(). All zeros when not Ready. The returned
-/// reference stays valid until shutdown().
-const GpuInfo& info();
+/// Snapshot of the device facts from the last init(). All zeros when not
+/// Ready. Safe to call concurrently with shutdown() (returns a copy taken
+/// under the backend mutex).
+GpuInfo info();
 
-/// True only when offload is permitted: status() == Ready.
+/// True only when offload is permitted: status() == Ready. Atomic load with
+/// no lock, so it stays cheap on the per-token dispatch check.
 bool use_gpu();
 
 /// No-op compute round trip. Dispatches the embedded `noop` shader (writes
@@ -117,8 +119,31 @@ GemmQ8Result gemm_q8(const void* weights, std::size_t weight_bytes, int rows,
                      const float* input, float* output, int tokens);
 
 /// Pure predicates, testable without a GPU ---------------------------------
+/// True when a Q8_0 matrix of `rows` x `cols` (cols a multiple of 32) with
+/// `row_stride_bytes` between row starts fits inside `weight_bytes`. The GPU
+/// entry points validate this before uploading so a truncated weight buffer
+/// can never make the shader read past the resident device copy.
+inline bool q8_weight_fits(std::size_t weight_bytes, int rows, int cols,
+                           std::size_t row_stride_bytes) {
+  if (rows <= 0 || cols <= 0 || (cols % 32) != 0 || row_stride_bytes == 0) {
+    return false;
+  }
+  const std::size_t blocks = static_cast<std::size_t>(cols) / 32u;
+  const std::size_t row_bytes = blocks * 34u;
+  if (row_stride_bytes < row_bytes) {
+    return false;
+  }
+  const std::size_t last_row = static_cast<std::size_t>(rows - 1);
+  if (last_row >
+      (std::numeric_limits<std::size_t>::max() - row_bytes) /
+          row_stride_bytes) {
+    return false;
+  }
+  return weight_bytes >= last_row * row_stride_bytes + row_bytes;
+}
+
 /// Batch-matvec offload wish (tokens in the call). The caller conjoins the
-/// type/mode guards (F32/Q8_0 only, !scalar, attention != Scalar); this
+/// type/mode guards (Q8_0 only, !scalar, attention != Scalar); this
 /// answers only the size question.
 inline bool want_batch_gpu(int tokens) {
   return tokens >= GpuThresholds::kMinBatchTokens;
@@ -154,9 +179,9 @@ inline std::size_t short_decode_output_bytes(int hidden, int vocab_size) {
 
 /// Full placement predicate for one batched matvec (Stage-2 §5 conjunctions,
 /// minus backend readiness, which the dispatcher adds via use_gpu()).
-/// `supported_type`: the weight is Q8_0 or F32 (K-quants and VNNI-quantized
-/// rows stay on the CPU kernels). `clean_flags`: no VNNI activations, no
-/// scalar-oracle arm, attention schedule is not forced Scalar.
+/// `supported_type`: the weight is Q8_0 (the F32 twin is unwritten; K-quants
+/// and VNNI-quantized rows stay on the CPU kernels). `clean_flags`: no VNNI
+/// activations, no scalar-oracle arm, attention schedule is not forced Scalar.
 inline bool eligible_batch(bool requested, int tokens, bool supported_type,
                            bool clean_flags) {
   return requested && want_batch_gpu(tokens) && supported_type && clean_flags;
@@ -164,7 +189,7 @@ inline bool eligible_batch(bool requested, int tokens, bool supported_type,
 
 /// Decode-output offload wish: the single-token 151936-wide projection.
 /// Same conjunctions as the batch rule minus the token floor (one H2D +
-/// one D2H around a single dispatch still wins ~5 ms on this box).
+/// one D2H around a single dispatch still wins ~5 ms on this box). Q8_0 only.
 inline bool eligible_decode_output(bool requested, bool supported_type,
                                    bool clean_flags) {
   return requested && supported_type && clean_flags;

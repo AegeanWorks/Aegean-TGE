@@ -17,6 +17,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -37,11 +38,12 @@ constexpr std::uint64_t kFenceTimeoutNs = 5000000000ULL;
 // (init/shutdown/dispatch) so concurrent first init or offload calls from two
 // model instances cannot race descriptor/command/fence/buffer state. Current
 // generation is serialized by the caller, so this lock is uncontended on the
-// normal path; status()/info()/use_gpu() read the cached state and must not
-// race with shutdown().
+// normal path. status()/use_gpu() read the atomic state without locking (cheap
+// on the per-token dispatch check); info() copies the device facts under the
+// same mutex as init()/shutdown().
 std::mutex g_mutex;
 
-GpuStatus g_status = GpuStatus::Disabled;
+std::atomic<GpuStatus> g_status{GpuStatus::Disabled};
 GpuInfo g_info;
 VkInstance g_instance = nullptr;
 VkPhysicalDevice g_phys = nullptr;
@@ -352,8 +354,8 @@ void teardown() {
 
 GpuStatus init() {
   std::lock_guard<std::mutex> lock(g_mutex);
-  if (g_status != GpuStatus::Disabled) {
-    return g_status;
+  if (g_status.load(std::memory_order_acquire) != GpuStatus::Disabled) {
+    return g_status.load(std::memory_order_relaxed);
   }
   g_info = GpuInfo{};
 
@@ -370,7 +372,7 @@ GpuStatus init() {
     g_status = GpuStatus::Unavailable;
     std::strncpy(g_info.name, "vkCreateInstance failed",
                  sizeof(g_info.name) - 1);
-    return g_status;
+    return g_status.load(std::memory_order_relaxed);
   }
 
   std::uint32_t device_count = 0;
@@ -381,7 +383,7 @@ GpuStatus init() {
     g_status = GpuStatus::Unavailable;
     std::strncpy(g_info.name, "no physical devices",
                  sizeof(g_info.name) - 1);
-    return g_status;
+    return g_status.load(std::memory_order_relaxed);
   }
 
   // Bounded static buffer: more than 8 GPUs on one box is not a target.
@@ -393,7 +395,7 @@ GpuStatus init() {
     g_status = GpuStatus::Unavailable;
     std::strncpy(g_info.name, "device enumeration failed",
                  sizeof(g_info.name) - 1);
-    return g_status;
+    return g_status.load(std::memory_order_relaxed);
   }
 
   int chosen = -1;
@@ -428,7 +430,7 @@ GpuStatus init() {
       teardown();
       g_status = GpuStatus::Unavailable;
       std::strncpy(g_info.name, "no compute queue", sizeof(g_info.name) - 1);
-      return g_status;
+      return g_status.load(std::memory_order_relaxed);
     }
     vkGetPhysicalDeviceProperties(devices[static_cast<std::uint32_t>(chosen)],
                                  &chosen_props);
@@ -452,7 +454,7 @@ GpuStatus init() {
     g_status = GpuStatus::Unavailable;
     std::strncpy(g_info.name, "vkCreateDevice failed",
                  sizeof(g_info.name) - 1);
-    return g_status;
+    return g_status.load(std::memory_order_relaxed);
   }
   vkGetDeviceQueue(g_device, chosen_family, 0, &g_queue);
   g_family = chosen_family;
@@ -468,7 +470,7 @@ GpuStatus init() {
     g_status = GpuStatus::Unavailable;
     std::strncpy(g_info.name, "command pool failed",
                  sizeof(g_info.name) - 1);
-    return g_status;
+    return g_status.load(std::memory_order_relaxed);
   }
 
   std::strncpy(g_info.name, chosen_props.deviceName, sizeof(g_info.name) - 1);
@@ -490,10 +492,10 @@ GpuStatus init() {
   fill_heap_sizes(g_phys, g_info);
   g_info.available = g_info.device_local_bytes > 0;
   g_status = g_info.available ? GpuStatus::Ready : GpuStatus::Unavailable;
-  if (g_status != GpuStatus::Ready) {
+  if (g_status.load(std::memory_order_acquire) != GpuStatus::Ready) {
     teardown();
   }
-  return g_status;
+  return g_status.load(std::memory_order_relaxed);
 }
 
 void shutdown() {
@@ -503,16 +505,21 @@ void shutdown() {
   g_info = GpuInfo{};
 }
 
-GpuStatus status() { return g_status; }
+GpuStatus status() { return g_status.load(std::memory_order_acquire); }
 
-const GpuInfo& info() { return g_info; }
+GpuInfo info() {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  return g_info;
+}
 
-bool use_gpu() { return g_status == GpuStatus::Ready; }
+bool use_gpu() {
+  return g_status.load(std::memory_order_acquire) == GpuStatus::Ready;
+}
 
 NoopResult run_noop() {
   std::lock_guard<std::mutex> lock(g_mutex);
   NoopResult result;
-  if (g_status != GpuStatus::Ready) {
+  if (g_status.load(std::memory_order_acquire) != GpuStatus::Ready) {
     return result;
   }
 
@@ -807,6 +814,13 @@ bool copy_buffer_once(VkBuffer dst, VkBuffer src, VkDeviceSize size) {
   if (ok) {
     ok = vkWaitForFences(g_device, 1, &fence, VK_TRUE, kFenceTimeoutNs) ==
          VK_SUCCESS;
+    if (!ok) {
+      // The submit succeeded and the copy may still be reading the staging
+      // buffer and using the command buffer. Drain before destroying either,
+      // exactly like run_q8_call; returning false lets the caller drop the
+      // upload and fall back to the CPU path.
+      vkWaitForFences(g_device, 1, &fence, VK_TRUE, UINT64_MAX);
+    }
   }
   if (fence != nullptr) {
     vkDestroyFence(g_device, fence, nullptr);
@@ -1011,9 +1025,11 @@ static bool run_q8_call(VkPipeline pipe, VkPipelineLayout pipe_layout,
                  static_cast<VkDeviceSize>(out_bytes))) {
     return false;
   }
-  vkResetDescriptorPool(g_device, g_io_pool, 0);
-  vkResetCommandBuffer(g_cmd, 0);
-  vkResetFences(g_device, 1, &g_fence);
+  if (vkResetDescriptorPool(g_device, g_io_pool, 0) != VK_SUCCESS ||
+      vkResetCommandBuffer(g_cmd, 0) != VK_SUCCESS ||
+      vkResetFences(g_device, 1, &g_fence) != VK_SUCCESS) {
+    return false;
+  }
   VkDescriptorSet set = nullptr;
   VkDescriptorSetAllocateInfo set_alloc{};
   set_alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
@@ -1106,17 +1122,14 @@ GemvQ8Result gemv_q8(const void* weights, std::size_t weight_bytes, int rows,
                      const float* input, float* output) {
   std::lock_guard<std::mutex> lock(g_mutex);
   GemvQ8Result result;
-  if (g_status != GpuStatus::Ready) {
+  if (g_status.load(std::memory_order_acquire) != GpuStatus::Ready) {
     return result;
   }
   if (weights == nullptr || input == nullptr || output == nullptr ||
-      rows <= 0 || cols <= 0 || (cols % 32) != 0 || row_stride_bytes == 0) {
+      !q8_weight_fits(weight_bytes, rows, cols, row_stride_bytes)) {
     return result;
   }
   const std::uint32_t blocks = static_cast<std::uint32_t>(cols) / 32u;
-  if (row_stride_bytes < static_cast<std::size_t>(blocks) * 34u) {
-    return result;
-  }
   const std::size_t in_bytes = static_cast<std::size_t>(cols) * sizeof(float);
   const std::size_t out_bytes = static_cast<std::size_t>(rows) * sizeof(float);
   VkBuffer resident = nullptr;
@@ -1202,19 +1215,16 @@ GemmQ8Result gemm_q8(const void* weights, std::size_t weight_bytes, int rows,
                      const float* input, float* output, int tokens) {
   std::lock_guard<std::mutex> lock(g_mutex);
   GemmQ8Result result;
-  if (g_status != GpuStatus::Ready) {
+  if (g_status.load(std::memory_order_acquire) != GpuStatus::Ready) {
     return result;
   }
   if (weights == nullptr || input == nullptr || output == nullptr ||
-      rows <= 0 || cols <= 0 || (cols % 32) != 0 || row_stride_bytes == 0 ||
-      tokens <= 0) {
+      tokens <= 0 ||
+      !q8_weight_fits(weight_bytes, rows, cols, row_stride_bytes)) {
     return result;
   }
   const std::uint32_t blocks =
       static_cast<std::uint32_t>(cols) / 32u;
-  if (row_stride_bytes < static_cast<std::size_t>(blocks) * 34u) {
-    return result;
-  }
   const std::size_t in_bytes = static_cast<std::size_t>(tokens) *
                                static_cast<std::size_t>(cols) * sizeof(float);
   const std::size_t out_bytes = static_cast<std::size_t>(tokens) *

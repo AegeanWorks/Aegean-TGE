@@ -10,7 +10,9 @@
 
 #include "tge/gpu/backend.hpp"
 
+#include <atomic>
 #include <cstring>
+#include <mutex>
 
 #ifndef TGE_HAS_VULKAN
 #define TGE_HAS_VULKAN 0
@@ -32,7 +34,8 @@
 namespace tge::gpu {
 namespace {
 
-GpuStatus g_status = GpuStatus::Disabled;
+std::mutex g_mutex;
+std::atomic<GpuStatus> g_status{GpuStatus::Disabled};
 GpuInfo g_info;
 bool g_loader_present = false;
 
@@ -56,8 +59,9 @@ void probe_loader() {
 }  // namespace
 
 GpuStatus init() {
-  if (g_status != GpuStatus::Disabled) {
-    return g_status;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (g_status.load(std::memory_order_acquire) != GpuStatus::Disabled) {
+    return g_status.load(std::memory_order_relaxed);
   }
   probe_loader();
   g_info = GpuInfo{};
@@ -68,21 +72,27 @@ GpuStatus init() {
     std::strncpy(g_info.name, "no vulkan loader", sizeof(g_info.name) - 1);
   }
   g_info.available = false;
-  g_status = GpuStatus::Unavailable;
-  return g_status;
+  g_status.store(GpuStatus::Unavailable, std::memory_order_release);
+  return g_status.load(std::memory_order_relaxed);
 }
 
 void shutdown() {
-  g_status = GpuStatus::Disabled;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_status.store(GpuStatus::Disabled, std::memory_order_release);
   g_info = GpuInfo{};
   g_loader_present = false;
 }
 
-GpuStatus status() { return g_status; }
+GpuStatus status() { return g_status.load(std::memory_order_acquire); }
 
-const GpuInfo& info() { return g_info; }
+GpuInfo info() {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  return g_info;
+}
 
-bool use_gpu() { return g_status == GpuStatus::Ready; }
+bool use_gpu() {
+  return g_status.load(std::memory_order_acquire) == GpuStatus::Ready;
+}
 
 NoopResult run_noop() { return NoopResult{}; }
 

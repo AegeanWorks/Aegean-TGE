@@ -200,6 +200,10 @@ class Qwen2 {
   /// Worker threads used by every matrix-vector call. 0 selects the default.
   /// Each model owns its own decode and prefill pools, so concurrent sessions
   /// never publish into a shared worker set.
+  /// Configuration contract: setters and pool creation are not synchronized;
+  /// configure before the first forward/prefill (the server already serializes
+  /// generation and setup with its own lock). A model instance is not
+  /// concurrently mutable while inference is running.
   void set_threads(int threads);
 
   /// Prefill worker override for the phase-specific plan. 0 (default) means
@@ -311,14 +315,13 @@ class Qwen2 {
 
   /// Placement wishes. Backend readiness is NOT included; the dispatcher
   /// conjoins `gpu::use_gpu()` at the call site, so these stay unit-testable
-  /// without a GPU. Batch: tokens >= 8 on Q8_0/F32 with clean flags (no
-  /// VNNI activations, no scalar-oracle arm, schedule not forced Scalar).
-  /// GQA: grouped schedule already holds for the span, dense path only (no
-  /// sparse subset, no scalar arm). Everything else keeps the CPU kernels.
+  /// without a GPU. Batch: tokens >= 8 on Q8_0 with clean flags (no VNNI
+  /// activations, no scalar-oracle arm, schedule not forced Scalar).
+  /// Everything else keeps the CPU kernels (F32 and K-quants have no GPU
+  /// kernel yet). There is no GPU attention shader, so no GQA wish exists.
   bool wants_gpu_batch(int tokens, gguf::TensorType type) const;
-  bool wants_gpu_gqa(int span) const;
   /// Decode-output wish: the single-token 151936-wide projection. Same
-  /// conjunctions as batch minus the token floor.
+  /// conjunctions as batch minus the token floor; Q8_0 only.
   bool wants_gpu_output(gguf::TensorType type) const;
 
   /// Independent KV slots the model can decode at once.
@@ -513,6 +516,8 @@ class Qwen2 {
   /// Lazy per-session pools; the decode and prefill sizes differ.
   /// Decode is bandwidth-bound and stays on a few pinned P-core threads;
   /// prefill is compute-bound and takes every logical core, unpinned.
+  /// Lazy creation and set_threads() resets are unsynchronized by design
+  /// (no lock on the per-token pool path); configure before inference.
   core::ThreadPool& decode_pool() const {
     if (!decode_pool_) {
       create_decode_pool();
@@ -614,6 +619,10 @@ class Qwen2 {
   int tiny_hint_ = 0;
   // 13-worker hint for 65-128-token prompts with no explicit --threads.
   int mid_hint_ = 0;
+  // Phase timers are single-session diagnostics: one model instance is used by
+  // one generation at a time (the server serializes generation). Plain
+  // counters avoid per-matvec atomic cost; do not read/reset them concurrently
+  // with inference on the same instance.
   mutable std::uint64_t phase_matvec_ns_ = 0;
   mutable std::uint64_t phase_attn_ns_ = 0;
   mutable std::uint64_t phase_norm_ns_ = 0;

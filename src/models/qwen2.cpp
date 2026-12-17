@@ -870,27 +870,16 @@ void Qwen2::set_vnni(bool enabled) {
 }
 
 bool Qwen2::wants_gpu_batch(int tokens, gguf::TensorType type) const {
-  const bool supported = type == gguf::TensorType::Q8_0 ||
-                         type == gguf::TensorType::F32;
+  // Only Q8_0 has a GPU kernel; the F32 twin is unwritten and the dispatch
+  // sites gate on Q8_0, so do not advertise F32 eligibility here.
+  const bool supported = type == gguf::TensorType::Q8_0;
   const bool clean = !vnni_ && !scalar_kernels_ &&
                      attention_mode_ != AttentionMode::Scalar;
   return gpu::eligible_batch(use_gpu_requested_, tokens, supported, clean);
 }
 
-bool Qwen2::wants_gpu_gqa(int span) const {
-  const int threads = decode_threads();
-  // uses_gqa() already encodes the grouped schedule floor (span >= 256 with
-  // threads > 1); the sparse subset keeps its exact gather path and the
-  // scalar arm keeps the oracle, so neither ever offloads.
-  const bool follows = uses_gqa(span - 1);
-  const bool dense = !uses_sparse(span - 1) && !scalar_kernels_ &&
-                     attention_mode_ != AttentionMode::Scalar;
-  return gpu::eligible_gqa(use_gpu_requested_, span, threads, follows, dense);
-}
-
 bool Qwen2::wants_gpu_output(gguf::TensorType type) const {
-  const bool supported = type == gguf::TensorType::Q8_0 ||
-                         type == gguf::TensorType::F32;
+  const bool supported = type == gguf::TensorType::Q8_0;
   const bool clean = !vnni_ && !scalar_kernels_ &&
                      attention_mode_ != AttentionMode::Scalar;
   return gpu::eligible_decode_output(use_gpu_requested_, supported, clean);
