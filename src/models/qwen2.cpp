@@ -45,48 +45,11 @@ constexpr int kPrefillChunk = 128;
 // (same tokens, same positions, resident rows recomputed nowhere; f16 traffic
 // converts losslessly on both sides, i8 traffic copies the quantized bytes and
 // scales verbatim). The verifier path (all_logits) is excluded; entries are
-// kind-tagged so f32, f16 and i8 runs never share bytes. Cleared on every
-// model load so different files with the same geometry can never false-hit
-// (e.g. Q8_0 vs Q4_K_M share layers/kv_dim). Replaces the former
-// first-prefix-wins single snapshot, which could never serve a second distinct
-// shared prefix in the same process.
-struct MultiPrefix {
-  std::vector<int> tokens;
-  std::vector<float> k;
-  std::vector<float> v;
-  // Final-row logits from the populating prefill. An exact prompt hit can
-  // restore the KV rows and return these verbatim, so every slot consumes
-  // the byte-identical first-token logits the populating slot saw (a trailing
-  // 1-row chunk would otherwise differ from the 64-row chunk by reduction
-  // order and diverge on near ties).
-  std::vector<float> last_logits;
-  // i8 KV snapshot: quantized rows and their per-32-block scales, copied
-  // verbatim so a hit restores the exact stored bytes.
-  std::vector<std::int8_t> k_q8;
-  std::vector<std::int8_t> v_q8;
-  std::vector<float> k_q8_scales;
-  std::vector<float> v_q8_scales;
-  int layers = 0;
-  int kv_dim = 0;
-  // KV tier tag: a snapshot populated from one tier must never serve
-  // another. f32 and f16 runs of the same prompt compute different K/V
-  // rows (the f16 store rounds), so cross-tier reuse would mix unpriced
-  // numerics. The float table stores float either way (f16 traffic converts
-  // losslessly on both sides), and the i8 table stores the quantized bytes.
-  bool half = false;
-  bool q8 = false;
-  long last_use = 0;
-  bool valid = false;
-};
-static MultiPrefix g_mprefix_table[4];
-static long g_mprefix_tick = 0;
-// Set by the populate block; the public prefill() stores the final-row
-// logits into that entry once prefill_run returns them.
-static int g_mprefix_pending_slot = -1;
-static long g_mprefix_hits = 0;
-static long g_mprefix_saved = 0;
-static long g_mprefix_populates = 0;
-static constexpr int kMultiPrefixSlots = 4;
+// kind-tagged so f32, f16 and i8 runs never share bytes. The table is owned
+// by each Qwen2 instance (see PrefixEntry in qwen2.hpp), so different files
+// with the same geometry can never false-hit (e.g. Q8_0 vs Q4_K_M share
+// layers/kv_dim) and concurrent instances cannot race on shared state.
+// Replaces the former first-prefix-wins single snapshot.
 static constexpr int kMultiPrefixCap = 256;
 
 // Grouped-query attention splits decode positions into at most this many
@@ -266,18 +229,29 @@ Qwen2Config read_config(const gguf::File& file) {
   }
   const std::string prefix = architecture + ".";
 
+  // Metadata integers are narrowed to int for the config. A negative signed
+  // value or a value above INT_MAX must be rejected, not truncated/wrapped:
+  // as_u64 maps negatives to huge unsigned values, and static_cast<int> of
+  // 2^32+1 would otherwise silently become 1.
+  const auto read_int_meta = [&file, &prefix](const char* key,
+                                              std::uint64_t fallback) -> int {
+    const std::uint64_t value = file.get_u64(prefix + key, fallback);
+    if (value > static_cast<std::uint64_t>(
+                    std::numeric_limits<int>::max())) {
+      throw std::runtime_error(std::string("model configuration: ") + key +
+                               " is out of range");
+    }
+    return static_cast<int>(value);
+  };
+
   Qwen2Config config;
-  config.block_count = static_cast<int>(file.get_u64(prefix + "block_count", 0));
-  config.embedding_length =
-      static_cast<int>(file.get_u64(prefix + "embedding_length", 0));
-  config.feed_forward_length =
-      static_cast<int>(file.get_u64(prefix + "feed_forward_length", 0));
-  config.head_count =
-      static_cast<int>(file.get_u64(prefix + "attention.head_count", 0));
-  config.head_count_kv = static_cast<int>(
-      file.get_u64(prefix + "attention.head_count_kv", config.head_count));
-  config.context_length =
-      static_cast<int>(file.get_u64(prefix + "context_length", 0));
+  config.block_count = read_int_meta("block_count", 0);
+  config.embedding_length = read_int_meta("embedding_length", 0);
+  config.feed_forward_length = read_int_meta("feed_forward_length", 0);
+  config.head_count = read_int_meta("attention.head_count", 0);
+  config.head_count_kv = read_int_meta(
+      "attention.head_count_kv", static_cast<std::uint64_t>(config.head_count));
+  config.context_length = read_int_meta("context_length", 0);
   config.rms_epsilon = static_cast<float>(
       file.get_f64(prefix + "attention.layer_norm_rms_epsilon", -1.0));
   if (config.rms_epsilon < 0.0F) {
@@ -304,8 +278,8 @@ Qwen2Config read_config(const gguf::File& file) {
       file.get_f64(prefix + "rope.scaling.attn_factor", 1.0));
   // Long/short factor selection pivots on the original context length;
   // 0 falls back to the file context at load, mirroring n_ctx_train.
-  config.rope_orig_context = static_cast<int>(
-      file.get_u64(prefix + "rope.scaling.original_context_length", 0));
+  config.rope_orig_context =
+      read_int_meta("rope.scaling.original_context_length", 0);
 
   // Only the no-blend scalings run here: linear, su/longrope (explicit
   // per-dim factors, possibly absent), or no key at all. Classic YaRN
@@ -376,12 +350,14 @@ Qwen2Config read_config(const gguf::File& file) {
   }
 
   if (config.block_count <= 0 || config.embedding_length <= 0 ||
-      config.head_count <= 0 || config.head_count_kv <= 0) {
+      config.feed_forward_length <= 0 || config.head_count <= 0 ||
+      config.head_count_kv <= 0) {
     throw std::runtime_error("model configuration is incomplete");
   }
-  config.head_dim = static_cast<int>(file.get_u64(
-      prefix + "attention.key_length",
-      config.embedding_length / config.head_count));
+  config.head_dim = read_int_meta("attention.key_length",
+                                  static_cast<std::uint64_t>(
+                                      config.embedding_length /
+                                      config.head_count));
 
   // Grouped-query attention divides the query heads into whole KV groups, and
   // every kernel needs a usable head width. A malformed file is rejected here
@@ -406,8 +382,7 @@ Qwen2Config read_config(const gguf::File& file) {
   // below the head width) would silently mis-rotate under the full-head
   // tables built at load. Every file seen so far rotates the whole head;
   // anything else stops here until a partial-RoPE path exists.
-  const int rope_dim = static_cast<int>(
-      file.get_u64(prefix + "rope.dimension_count", 0));
+  const int rope_dim = read_int_meta("rope.dimension_count", 0);
   if (rope_dim > 0 && rope_dim != config.head_dim) {
     throw std::runtime_error("partial RoPE is not supported");
   }
@@ -422,13 +397,27 @@ Qwen2Config read_config(const gguf::File& file) {
   // The vocabulary size is the output projection's row count. With tied
   // word embeddings there is no output tensor, so fall back to the
   // embedding table's row count (same layout, verified row-per-token).
+  const auto read_vocab_rows = [](const gguf::TensorInfo* tensor) -> int {
+    if (tensor == nullptr || tensor->shape.size() != 2) {
+      return 0;
+    }
+    if (tensor->shape[1] >
+        static_cast<std::uint64_t>(std::numeric_limits<int>::max())) {
+      throw std::runtime_error(
+          "model configuration: vocabulary size is out of range");
+    }
+    return static_cast<int>(tensor->shape[1]);
+  };
   if (const gguf::TensorInfo* output = file.tensor("output.weight");
-      output != nullptr && output->shape.size() == 2) {
-    config.vocab_size = static_cast<int>(output->shape[1]);
+      output != nullptr) {
+    config.vocab_size = read_vocab_rows(output);
   } else if (const gguf::TensorInfo* embd = file.tensor("token_embd.weight");
-             embd != nullptr && embd->shape.size() == 2) {
-    config.vocab_size = static_cast<int>(embd->shape[1]);
+             embd != nullptr) {
+    config.vocab_size = read_vocab_rows(embd);
   }
+  // A metadata-only file has no vocabulary tensor yet; load() rejects the
+  // missing tensor before allocating anything. A present tensor must yield a
+  // positive vocabulary size.
   return config;
 }
 
@@ -464,6 +453,9 @@ std::unique_ptr<Qwen2> Qwen2::load(const std::string& path, std::string& error,
       // output matvec expects, so the matrix aliases the same bytes.
       model->output_ = model->token_embd_;
     }
+    if (config.vocab_size <= 0) {
+      throw std::runtime_error("model configuration is incomplete");
+    }
     model->output_norm_ = model->vector("output_norm.weight",
                                         config.embedding_length);
 
@@ -481,10 +473,16 @@ std::unique_ptr<Qwen2> Qwen2::load(const std::string& path, std::string& error,
     const ModelPlan plan = analyse(model->file_, model->context_);
     model->default_decode_threads_ =
         cpu::resolve_decode_threads(plan.parameter_bytes);
+    const int requested_sessions = std::max(1, sequences);
     const PlacementDecision decision =
         place(plan, static_cast<std::int64_t>(memory::MemoryBudget{}.snapshot().usable),
-              model->context_, std::max(1, sequences));
+              model->context_, requested_sessions);
     if (!decision.weights_fit) {
+      throw std::runtime_error("plan: " + decision.reason);
+    }
+    // Honour place()'s admission decision instead of allocating sequence_count_
+    // caches that the plan says do not fit.
+    if (decision.max_sessions < requested_sessions) {
       throw std::runtime_error("plan: " + decision.reason);
     }
     if (decision.max_context == 0) {
@@ -725,29 +723,8 @@ std::unique_ptr<Qwen2> Qwen2::load(const std::string& path, std::string& error,
       }
     }
 
-    // A new file means a new weight stream: drop any cross-sequence prefix
-    // table from a previous load so same-geometry files (e.g. Q8_0 vs
-    // Q4_K_M) can never false-hit on identical leading ids.
-    for (int slot = 0; slot < kMultiPrefixSlots; ++slot) {
-      g_mprefix_table[slot].tokens.clear();
-      g_mprefix_table[slot].k.clear();
-      g_mprefix_table[slot].v.clear();
-      g_mprefix_table[slot].k_q8.clear();
-      g_mprefix_table[slot].v_q8.clear();
-      g_mprefix_table[slot].k_q8_scales.clear();
-      g_mprefix_table[slot].v_q8_scales.clear();
-      g_mprefix_table[slot].layers = 0;
-      g_mprefix_table[slot].kv_dim = 0;
-      g_mprefix_table[slot].half = false;
-      g_mprefix_table[slot].q8 = false;
-      g_mprefix_table[slot].last_use = 0;
-      g_mprefix_table[slot].valid = false;
-    }
-    g_mprefix_tick = 0;
-    g_mprefix_hits = 0;
-    g_mprefix_saved = 0;
-    g_mprefix_populates = 0;
-
+    // Each instance starts with an empty per-model prefix table: no
+    // cross-model or cross-load state exists to clear.
     return model;
   } catch (const std::exception& exception) {
     error = exception.what();
@@ -2325,7 +2302,7 @@ const float* Qwen2::forward_batch(const int* tokens, const int* positions,
       if (full) {
         int best = 0;
         for (int slot = 0; slot < kMultiPrefixSlots; ++slot) {
-          const MultiPrefix& entry = g_mprefix_table[slot];
+          const PrefixEntry& entry = prefix_table_[slot];
           if (!entry.valid || entry.layers != config_.block_count ||
               entry.kv_dim != kv_dim || entry.half != kv_half_ ||
               entry.q8 != kv_q8_) {
@@ -2344,7 +2321,7 @@ const float* Qwen2::forward_batch(const int* tokens, const int* positions,
         if (best < 16) {
           int slot = -1;
           for (int candidate = 0; candidate < kMultiPrefixSlots; ++candidate) {
-            if (!g_mprefix_table[candidate].valid) {
+            if (!prefix_table_[candidate].valid) {
               slot = candidate;
               break;
             }
@@ -2353,14 +2330,14 @@ const float* Qwen2::forward_batch(const int* tokens, const int* positions,
           if (slot < 0) {
             slot = 0;
             for (int candidate = 1; candidate < kMultiPrefixSlots; ++candidate) {
-              if (g_mprefix_table[candidate].last_use <
-                  g_mprefix_table[slot].last_use) {
+              if (prefix_table_[candidate].last_use <
+                  prefix_table_[slot].last_use) {
                 slot = candidate;
               }
             }
             evict = true;
           }
-          MultiPrefix& entry = g_mprefix_table[slot];
+          PrefixEntry& entry = prefix_table_[slot];
           entry.tokens = ordered;
           entry.layers = config_.block_count;
           entry.kv_dim = kv_dim;
@@ -2372,6 +2349,9 @@ const float* Qwen2::forward_batch(const int* tokens, const int* positions,
           entry.v_q8.clear();
           entry.k_q8_scales.clear();
           entry.v_q8_scales.clear();
+          // Batch population has no final-row logits; drop any stale ones from
+          // the evicted entry so an exact-hit path cannot return old prompt's.
+          entry.last_logits.clear();
           if (kv_q8_) {
             entry.k_q8.assign(
                 static_cast<std::size_t>(config_.block_count) * cap * kv_dim, 0);
@@ -2441,9 +2421,9 @@ const float* Qwen2::forward_batch(const int* tokens, const int* positions,
               }
             }
           }
-          entry.last_use = ++g_mprefix_tick;
+          entry.last_use = ++prefix_tick_;
           entry.valid = true;
-          ++g_mprefix_populates;
+          ++prefix_populates_;
           if (evict) {
             std::fprintf(stderr, "[cow-mp] EVICT slot=%d\n", slot);
           }
@@ -2476,7 +2456,7 @@ int Qwen2::shared_prefix_len(const int* tokens, int count) const {
   const int kv_dim = config_.kv_dim();
   int best = 0;
   for (int slot = 0; slot < kMultiPrefixSlots; ++slot) {
-    const MultiPrefix& entry = g_mprefix_table[slot];
+    const PrefixEntry& entry = prefix_table_[slot];
     if (!entry.valid || entry.layers != config_.block_count ||
         entry.kv_dim != kv_dim || entry.half != kv_half_ ||
         entry.q8 != kv_q8_) {
@@ -2504,7 +2484,7 @@ bool Qwen2::prime_cache_from_table(int sequence, const int* tokens,
   int best_slot = -1;
   int best = 0;
   for (int slot = 0; slot < kMultiPrefixSlots; ++slot) {
-    const MultiPrefix& entry = g_mprefix_table[slot];
+    const PrefixEntry& entry = prefix_table_[slot];
     if (!entry.valid || entry.layers != config_.block_count ||
         entry.kv_dim != kv_dim || entry.half != kv_half_ ||
         entry.q8 != kv_q8_) {
@@ -2524,7 +2504,7 @@ bool Qwen2::prime_cache_from_table(int sequence, const int* tokens,
   if (best_slot < 0 || best < count) {
     return false;
   }
-  const MultiPrefix& entry = g_mprefix_table[best_slot];
+  const PrefixEntry& entry = prefix_table_[best_slot];
   const int cached = static_cast<int>(entry.tokens.size());
   for (int layer = 0; layer < config_.block_count; ++layer) {
     for (int pos = 0; pos < count; ++pos) {
@@ -2802,13 +2782,21 @@ TGE_NOINLINE const float* Qwen2::forward_impl(int sequence, int token,
 
 const float* Qwen2::prefill(const int* tokens, int count, int start_position,
                             int sequence) {
-  const float* logits =
-      prefill_run(tokens, count, start_position, nullptr, sequence);
-  if (g_mprefix_pending_slot >= 0) {
-    MultiPrefix& entry = g_mprefix_table[g_mprefix_pending_slot];
-    entry.last_logits.assign(logits,
-                             logits + static_cast<std::size_t>(config_.vocab_size));
-    g_mprefix_pending_slot = -1;
+  // Clear any pending marker left by a previous failed prefill so a throw can
+  // never publish logits into a stale or evicted slot.
+  prefix_pending_slot_ = -1;
+  const float* logits = nullptr;
+  try {
+    logits = prefill_run(tokens, count, start_position, nullptr, sequence);
+  } catch (...) {
+    prefix_pending_slot_ = -1;
+    throw;
+  }
+  if (prefix_pending_slot_ >= 0) {
+    PrefixEntry& entry = prefix_table_[prefix_pending_slot_];
+    entry.last_logits.assign(
+        logits, logits + static_cast<std::size_t>(config_.vocab_size));
+    prefix_pending_slot_ = -1;
   }
   return logits;
 }
@@ -2816,6 +2804,7 @@ const float* Qwen2::prefill(const int* tokens, int count, int start_position,
 const float* Qwen2::prefill_run(const int* tokens, int count, int start_position,
                                 float* all_logits, int sequence,
                                 bool decode_attention) {
+  prefix_pending_slot_ = -1;
   prefill_hint_ = 0;
   short_hint_ = 0;
   mid_hint_ = 0;
@@ -2869,12 +2858,7 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
   // with 3/3 final-logits memcmp; the verifier path (all_logits) is
   // excluded. Cost when nothing repeats is one integer scan per call.
   {
-    struct PrefixRecord {
-      int sequence = -1;
-      int start = -1;
-      std::vector<int> tokens;
-    };
-    static thread_local std::vector<PrefixRecord> prefix_records;
+    std::vector<PrefixRecord>& prefix_records = prefix_records_;
     if (all_logits == nullptr && sequence >= 0) {
       const std::size_t slot = static_cast<std::size_t>(sequence);
       if (prefix_records.size() <= slot) {
@@ -2912,7 +2896,7 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
       int best_run = 0;
       int best_cached = 0;
       for (int slot = 0; slot < kMultiPrefixSlots; ++slot) {
-        const MultiPrefix& entry = g_mprefix_table[slot];
+        const PrefixEntry& entry = prefix_table_[slot];
         if (!entry.valid || entry.layers != config_.block_count ||
             entry.kv_dim != kv_dim || entry.half != kv_half_ ||
             entry.q8 != kv_q8_) {
@@ -2932,13 +2916,13 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
       }
       const bool exact_hit =
           best_slot >= 0 && best_run >= 16 && count == best_run &&
-          static_cast<int>(g_mprefix_table[best_slot].last_logits.size()) ==
+          static_cast<int>(prefix_table_[best_slot].last_logits.size()) ==
               config_.vocab_size;
       if (exact_hit || (best_slot >= 0 && best_run >= 16 && count > best_run)) {
         // The cached rows are copied for both an exact prompt hit and a
         // longer prompt that extends the cached prefix.
         const int prefix_rows = best_run;
-        const MultiPrefix& entry = g_mprefix_table[best_slot];
+        const PrefixEntry& entry = prefix_table_[best_slot];
         for (int layer = 0; layer < config_.block_count; ++layer) {
           for (int pos = 0; pos < prefix_rows; ++pos) {
             const std::size_t dst =
@@ -2988,14 +2972,14 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
           }
         }
         consumed = prefix_rows;
-        g_mprefix_table[best_slot].last_use = ++g_mprefix_tick;
-        ++g_mprefix_hits;
-        g_mprefix_saved += prefix_rows;
+        prefix_table_[best_slot].last_use = ++prefix_tick_;
+        ++prefix_hits_;
+        prefix_saved_ += prefix_rows;
         std::fprintf(stderr,
                      "[cow-mp] HIT seq=%d C=%d rows=%d exact=%d hits=%ld "
                      "saved_tok=%ld slot=%d\n",
                      sequence, best_run, prefix_rows, exact_hit ? 1 : 0,
-                     g_mprefix_hits, g_mprefix_saved, best_slot);
+                     prefix_hits_, prefix_saved_, best_slot);
         if (exact_hit) {
           std::memcpy(
               logits_.data(), entry.last_logits.data(),
@@ -3168,7 +3152,7 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
         sequence >= 0 && count >= 16) {
       int best = 0;
       for (int slot = 0; slot < kMultiPrefixSlots; ++slot) {
-        const MultiPrefix& entry = g_mprefix_table[slot];
+        const PrefixEntry& entry = prefix_table_[slot];
         if (!entry.valid || entry.layers != config_.block_count ||
             entry.kv_dim != kv_dim || entry.half != kv_half_ ||
             entry.q8 != kv_q8_) {
@@ -3188,7 +3172,7 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
         const int cap = count < kMultiPrefixCap ? count : kMultiPrefixCap;
         int slot = -1;
         for (int candidate = 0; candidate < kMultiPrefixSlots; ++candidate) {
-          if (!g_mprefix_table[candidate].valid) {
+          if (!prefix_table_[candidate].valid) {
             slot = candidate;
             break;
           }
@@ -3197,14 +3181,14 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
         if (slot < 0) {
           slot = 0;
           for (int candidate = 1; candidate < kMultiPrefixSlots; ++candidate) {
-            if (g_mprefix_table[candidate].last_use <
-                g_mprefix_table[slot].last_use) {
+            if (prefix_table_[candidate].last_use <
+                prefix_table_[slot].last_use) {
               slot = candidate;
             }
           }
           evict = true;
         }
-        MultiPrefix& entry = g_mprefix_table[slot];
+        PrefixEntry& entry = prefix_table_[slot];
         entry.tokens.assign(tokens, tokens + cap);
         entry.layers = config_.block_count;
         entry.kv_dim = kv_dim;
@@ -3282,10 +3266,10 @@ const float* Qwen2::prefill_run(const int* tokens, int count, int start_position
             }
           }
         }
-        entry.last_use = ++g_mprefix_tick;
+        entry.last_use = ++prefix_tick_;
         entry.valid = true;
-        g_mprefix_pending_slot = slot;
-        ++g_mprefix_populates;
+        prefix_pending_slot_ = slot;
+        ++prefix_populates_;
         if (evict) {
           std::fprintf(stderr, "[cow-mp] EVICT slot=%d\n", slot);
         }

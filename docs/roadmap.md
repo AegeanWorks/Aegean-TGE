@@ -160,7 +160,8 @@ regressions in the shipped paths:
 
 - `--kv auto` resolves from the requested context before the model loads, not
   from the model's clamped context.
-- The multi-prefix table is process-global and tagged by geometry and KV tier,
-  not by weight identity; it is cleared on the next load.
+- Resolved: the multi-prefix table is now per `Qwen2` instance (tagged by
+  geometry and KV tier as well), so a different weight stream can never reuse
+  another model's KV rows and concurrent instances cannot race on shared state.
 - `decode` silently skips out-of-range or negative ids; a strict variant is a
   separate API.

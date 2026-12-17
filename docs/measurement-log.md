@@ -83,6 +83,7 @@ one before and one after, repeated two or three times when the delta is small.
 | 2026-12-16 | CLI review hardening (strict flag parsing, shared kq8d/bench parsers, guards) | correctness/UX, parse/validation paths only; `measure.ps1` before/after | same selected kernels; before gemv 1.510 ms 22.23 t/s, mem read 55.06 GB/s | after gemv 1.367 ms 24.56 t/s, mem read 56.61 GB/s (within documented +/-20% noise); parse_int/parse_float reject overflow and non-finite values, kq8d parser deduped, bench kernel names validated, sequences>=0, prefill rate guarded, tokenizer-cache-dir implies cache; tests 217 -> 221 | **kept** |
 | 2026-12-17 | Second free-model review batch (server/protocol, tokenizer parity/cache, sampling edges, allocator/POSIX guards) | correctness/safety and doc changes; no kernel, dequant or decode-loop math changed; `measure.ps1` before/after | same selected kernels (`avx2-fma`, 16 logical, 12 decode); before gemv 1.264 ms 26.54 t/s, mem read 53.45 GB/s | after gemv 1.483 ms 22.63 t/s (repeat 1.486 ms 22.58), mem read 51.06/58.58 GB/s; host-noise outliers in ffn/kbatch up to 20x; tests 221 -> 227 | **kept** |
 | 2026-12-17 | Third free-model review batch (CLI parser/help/range hardening, server route/parse seams, tests/CMake/docs) | correctness/UX/tests and compile-time refactors; no kernel, dequant or decode-loop math changed; `measure.ps1` before/after | same selected kernels; baseline run noisy under concurrent host load (gemv 1.443 ms 23.25 t/s, mem read 21.30 GB/s) | after runs clean: gemv 1.343 ms 24.98 t/s and 1.242 ms 27.02 t/s, mem read 54.43/54.68 GB/s (same kernels; consistent with prior clean 1.483 ms/51.06 GB/s); tests 227 -> 232 + 7 CTest CLI smoke tests | **kept** |
+| 2026-12-17 | Engine/memory safety review batch (per-model prefix cache, session admission, config range checks, Vulkan mutex) | correctness/safety; no kernel, dequant or decode-loop math changed; `measure.ps1` before/after | same selected kernels (`avx2-fma` -> `avx2-fma`, 16 logical, 12 decode); before gemv 1.216 ms 27.61 t/s, mem read 56.89 GB/s | after gemv 1.244 ms 26.98 t/s, mem read 58.72 GB/s (within documented +/-20% noise); tests 232 -> 236 | **kept** |
 
 ## 1. f32 GEMM
 
@@ -13981,3 +13982,39 @@ Changes:
 Validation: 232 unit cases pass (`tge_tests`), 8/8 CTest tests pass including
 the 7 new CLI smoke tests, live checks confirmed strict tokens/conflict/
 context/sequences/help routing exit codes.
+
+## 2026-12-17 - Engine/memory safety review batch
+
+Review-driven fixes from the hard-v4 delegate review of core engine and memory
+safety (`src/models/qwen2.cpp`, `include/tge/models/qwen2.hpp`,
+`src/gpu/vulkan_context.cpp`); no kernel, dequant or decode-loop math changed.
+`scripts/measure.ps1` before the first edit (HEAD `dcf74f1`) and after the
+batch selected the same kernels (`avx2-fma`, 16 logical, 12 decode threads).
+
+Changes:
+- Shared-prefix cache moved from process-global statics into per-`Qwen2`
+  instance state (`PrefixEntry prefix_table_[4]`, tick/hit/saved/populate
+  counters, pending slot, and the per-sequence `PrefixRecord` list). This
+  removes the data race between concurrent model instances and prevents
+  cross-model KV reuse when two different weight streams share geometry/tier;
+  the load-time global clear is gone. `prefill()`/`prefill_run()` clear the
+  pending marker before work and on exception, and batch population now clears
+  stale `last_logits` when a slot is evicted, so a failed prefill or reused
+  slot can never publish mismatched logits.
+- `Qwen2::load` now honours `place().max_sessions`: requesting more KV slots
+  than the memory plan admits fails with the plan reason instead of
+  allocating the overcommitted caches.
+- `read_config` validates metadata integers before narrowing to `int`
+  (rejects negative/`> INT_MAX` values and vocabulary shapes out of range)
+  and requires a positive `feed_forward_length`; load rejects a non-positive
+  vocabulary size after resolving the embedding/output tensors.
+- Vulkan backend adds an internal mutex around `init()`, `shutdown()` and the
+  compute entry points (`run_noop`, `gemv_q8`, `gemm_q8`), with thread-safety
+  contracts documented in `backend.hpp` (no per-token cost when GPU offload is
+  not active; uncontended on the serialized generation path).
+
+Validation: 236/236 unit cases pass (4 new regression tests: per-instance
+prefix isolation, planned session limit, out-of-range config integer, missing
+feed-forward length) and 8/8 CTest tests pass. `measure.ps1` diff: gemv
+1.216 ms (27.61 t/s) -> 1.244 ms (26.98 t/s), mem read 56.89 -> 58.72 GB/s,
+same kernels, within documented +/-20% noise.

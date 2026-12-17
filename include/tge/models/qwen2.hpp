@@ -418,6 +418,36 @@ class Qwen2 {
     Matrix w_down;
   };
 
+  /// One shared-prefix snapshot: tokens plus per-layer K/V rows (f32/f16 or
+  /// quantized i8 form), tier-tagged. Per-model state, so a snapshot can never
+  /// serve another model with the same geometry.
+  struct PrefixEntry {
+    std::vector<int> tokens;
+    std::vector<float> k;
+    std::vector<float> v;
+    std::vector<float> last_logits;
+    std::vector<std::int8_t> k_q8;
+    std::vector<std::int8_t> v_q8;
+    std::vector<float> k_q8_scales;
+    std::vector<float> v_q8_scales;
+    int layers = 0;
+    int kv_dim = 0;
+    bool half = false;
+    bool q8 = false;
+    long last_use = 0;
+    bool valid = false;
+  };
+
+  /// Per-sequence record of the previous prefill_run on this model, used to
+  /// skip an already-resident leading prefix when a call extends it.
+  struct PrefixRecord {
+    int sequence = -1;
+    int start = -1;
+    std::vector<int> tokens;
+  };
+
+  static constexpr int kMultiPrefixSlots = 4;
+
   Qwen2() = default;
 
   template <bool Grouped>
@@ -544,6 +574,19 @@ class Qwen2 {
   int sequence_count_ = 1;
   AttentionMode attention_mode_ = AttentionMode::Auto;
   SparseConfig sparse_;
+  // Shared-prefix cache is per model instance (never process-global): slots
+  // belonging to another weight stream or KV tier must never be reused, and
+  // concurrent instances must not race on a shared table. Lookup/populate run
+  // only on the prefill path, outside the decode hot loop.
+  mutable PrefixEntry prefix_table_[kMultiPrefixSlots];
+  mutable long prefix_tick_ = 0;
+  mutable long prefix_hits_ = 0;
+  mutable long prefix_saved_ = 0;
+  mutable long prefix_populates_ = 0;
+  mutable std::vector<PrefixRecord> prefix_records_;
+  // Set by the populate block; prefill() stores the final-row logits into
+  // that entry once prefill_run returns them, and clears it on failure.
+  int prefix_pending_slot_ = -1;
     bool scalar_kernels_ = false;
     bool vnni_ = false;
     bool kq8_ = true;

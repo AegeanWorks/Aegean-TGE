@@ -1518,7 +1518,7 @@ TGE_TEST(multiprefix_table_populates_and_evicts_lru) {
   // table-test): distinct prefixes populate separate slots, the longest run is
   // selected, a 5th distinct prefix evicts the least-recently-used slot, and a
   // populated prefix can prime a slot's cache while an unknown one cannot.
-  // The table is a process global cleared on load; load() below starts clean.
+  // The table is per model instance; load() below starts clean.
   const TempFile temp(build_phi_model(true), "tge_gguf_phi_mprefix.gguf");
   std::string error;
   std::unique_ptr<tge::models::Qwen2> model =
@@ -1552,6 +1552,117 @@ TGE_TEST(multiprefix_table_populates_and_evicts_lru) {
   const std::vector<int> unknown(16, 63);
   TGE_CHECK(model->prime_cache_from_table(1, prefixes[4].data(), 16));
   TGE_CHECK(!model->prime_cache_from_table(1, unknown.data(), 16));
+}
+
+TGE_TEST(multiprefix_table_is_per_model_instance) {
+  // Regression: the shared-prefix table used to be process-global. A second
+  // model loaded in the same process saw (and could prime from) another
+  // model's KV rows. Each instance must own an empty table.
+  const TempFile temp(build_phi_model(true),
+                      "tge_gguf_phi_mprefix_isolation.gguf");
+  std::string error;
+  std::unique_ptr<tge::models::Qwen2> first =
+      tge::models::Qwen2::load(temp.path(), error, 16);
+  TGE_REQUIRE(first != nullptr);
+  std::unique_ptr<tge::models::Qwen2> second =
+      tge::models::Qwen2::load(temp.path(), error, 16);
+  TGE_REQUIRE(second != nullptr);
+
+  std::vector<int> prefix(16);
+  for (int index = 0; index < 16; ++index) {
+    prefix[static_cast<std::size_t>(index)] = 1 + index % 60;
+  }
+  TGE_REQUIRE(first->prefill(prefix.data(), 16, 0) != nullptr);
+  TGE_CHECK(first->shared_prefix_len(prefix.data(), 16) == 16);
+  TGE_CHECK(second->shared_prefix_len(prefix.data(), 16) == 0);
+  TGE_CHECK(!second->prime_cache_from_table(0, prefix.data(), 16));
+
+  TGE_REQUIRE(second->prefill(prefix.data(), 16, 0) != nullptr);
+  TGE_CHECK(second->shared_prefix_len(prefix.data(), 16) == 16);
+}
+
+TGE_TEST(model_load_honours_planned_session_limit) {
+  // Regression: load() asked place() for N sessions but ignored
+  // decision.max_sessions and allocated all N KV caches anyway. An impossible
+  // session count must fail at load with the plan reason instead of
+  // overcommitting memory.
+  const TempFile temp(build_phi_model(), "tge_gguf_phi_session_limit.gguf");
+  std::string error;
+  const std::unique_ptr<tge::models::Qwen2> model =
+      tge::models::Qwen2::load(temp.path(), error, 16, false, false, false,
+                               1000000000);
+  TGE_CHECK(model == nullptr);
+  TGE_CHECK(error.rfind("plan:", 0) == 0);
+}
+
+TGE_TEST(config_rejects_out_of_range_integers) {
+  // Regression: metadata u64 values narrowed with static_cast<int> could wrap
+  // (2^32 + 1 became 1). Out-of-range integers must be rejected.
+  const auto put_uint = [](std::vector<std::uint8_t>& out, const char* key,
+                           std::uint32_t value) {
+    put_string(out, key);
+    put_u32(out, 4);  // u32
+    put_u32(out, value);
+  };
+  std::vector<std::uint8_t> out;
+  put_u32(out, 0x46554747u);
+  put_u32(out, 3);
+  put_u64(out, 0);  // tensors
+  put_u64(out, 7);  // metadata entries
+  put_string(out, "general.architecture");
+  put_u32(out, 8);
+  put_string(out, "qwen2");
+  put_string(out, "qwen2.block_count");
+  put_u32(out, 10);  // u64
+  put_u64(out, (1ULL << 32) + 1ULL);  // truncates to 1 if narrowed
+  put_uint(out, "qwen2.embedding_length", 32);
+  put_uint(out, "qwen2.feed_forward_length", 16);
+  put_uint(out, "qwen2.attention.head_count", 2);
+  put_uint(out, "qwen2.attention.head_count_kv", 1);
+  put_uint(out, "qwen2.context_length", 16);
+  const TempFile temp(out, "tge_gguf_config_range.gguf");
+  const tge::gguf::File file = tge::gguf::File::open(temp.path());
+  bool threw = false;
+  std::string message;
+  try {
+    (void)tge::models::read_config(file);
+  } catch (const std::exception& exception) {
+    threw = true;
+    message = exception.what();
+  }
+  TGE_CHECK(threw);
+  TGE_CHECK(message.find("out of range") != std::string::npos);
+}
+
+TGE_TEST(config_rejects_missing_feed_forward_length) {
+  const auto put_uint = [](std::vector<std::uint8_t>& out, const char* key,
+                           std::uint32_t value) {
+    put_string(out, key);
+    put_u32(out, 4);
+    put_u32(out, value);
+  };
+  std::vector<std::uint8_t> out;
+  put_u32(out, 0x46554747u);
+  put_u32(out, 3);
+  put_u64(out, 0);  // tensors
+  put_u64(out, 6);  // metadata entries
+  put_string(out, "general.architecture");
+  put_u32(out, 8);
+  put_string(out, "qwen2");
+  put_uint(out, "qwen2.block_count", 1);
+  put_uint(out, "qwen2.embedding_length", 32);
+  put_uint(out, "qwen2.attention.head_count", 2);
+  put_uint(out, "qwen2.attention.head_count_kv", 1);
+  put_uint(out, "qwen2.context_length", 16);
+  const TempFile temp(out, "tge_gguf_config_noffn.gguf");
+  const tge::gguf::File file = tge::gguf::File::open(temp.path());
+  bool threw = false;
+  try {
+    (void)tge::models::read_config(file);
+  } catch (const std::exception&) {
+    threw = true;
+  }
+  TGE_CHECK(threw);
 }
 
 TGE_TEST(phi_style_fused_tensors_load) {  // One-block phi3-shaped file: fused attn_qkv (dim + 2*kv_dim rows) and a

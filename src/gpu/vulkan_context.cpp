@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <vector>
 
 #include "tge_gpu_noop_spv.h"
@@ -31,6 +32,14 @@ namespace tge::gpu {
 namespace {
 
 constexpr std::uint64_t kFenceTimeoutNs = 5000000000ULL;
+
+// Backend state below is process-global. Serialize mutating entry points
+// (init/shutdown/dispatch) so concurrent first init or offload calls from two
+// model instances cannot race descriptor/command/fence/buffer state. Current
+// generation is serialized by the caller, so this lock is uncontended on the
+// normal path; status()/info()/use_gpu() read the cached state and must not
+// race with shutdown().
+std::mutex g_mutex;
 
 GpuStatus g_status = GpuStatus::Disabled;
 GpuInfo g_info;
@@ -342,6 +351,7 @@ void teardown() {
 }  // namespace
 
 GpuStatus init() {
+  std::lock_guard<std::mutex> lock(g_mutex);
   if (g_status != GpuStatus::Disabled) {
     return g_status;
   }
@@ -487,6 +497,7 @@ GpuStatus init() {
 }
 
 void shutdown() {
+  std::lock_guard<std::mutex> lock(g_mutex);
   teardown();
   g_status = GpuStatus::Disabled;
   g_info = GpuInfo{};
@@ -499,6 +510,7 @@ const GpuInfo& info() { return g_info; }
 bool use_gpu() { return g_status == GpuStatus::Ready; }
 
 NoopResult run_noop() {
+  std::lock_guard<std::mutex> lock(g_mutex);
   NoopResult result;
   if (g_status != GpuStatus::Ready) {
     return result;
@@ -1092,6 +1104,7 @@ static bool run_q8_call(VkPipeline pipe, VkPipelineLayout pipe_layout,
 GemvQ8Result gemv_q8(const void* weights, std::size_t weight_bytes, int rows,
                      int cols, std::size_t row_stride_bytes,
                      const float* input, float* output) {
+  std::lock_guard<std::mutex> lock(g_mutex);
   GemvQ8Result result;
   if (g_status != GpuStatus::Ready) {
     return result;
@@ -1187,6 +1200,7 @@ bool ensure_q8gemm_pipeline() {
 GemmQ8Result gemm_q8(const void* weights, std::size_t weight_bytes, int rows,
                      int cols, std::size_t row_stride_bytes,
                      const float* input, float* output, int tokens) {
+  std::lock_guard<std::mutex> lock(g_mutex);
   GemmQ8Result result;
   if (g_status != GpuStatus::Ready) {
     return result;

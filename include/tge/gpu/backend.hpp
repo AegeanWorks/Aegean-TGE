@@ -50,16 +50,21 @@ struct GpuThresholds {
 };
 
 /// Attempt backend bring-up. Safe to call repeatedly; the second call is a
-/// no-op that returns the cached status. Never throws.
+/// no-op that returns the cached status. Never throws. init(), shutdown() and
+/// the compute entry points are serialized by an internal backend mutex, so
+/// concurrent callers cannot race backend state.
 GpuStatus init();
 
 /// Tear down. Safe to call without init.
 void shutdown();
 
 /// Cached status from the last init() (Disabled before the first call).
+/// Reads the cached state without locking; do not call concurrently with
+/// shutdown().
 GpuStatus status();
 
-/// Device facts from the last init(). All zeros when not Ready.
+/// Device facts from the last init(). All zeros when not Ready. The returned
+/// reference stays valid until shutdown().
 const GpuInfo& info();
 
 /// True only when offload is permitted: status() == Ready.
